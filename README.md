@@ -5,7 +5,7 @@
 
 ![Python](https://img.shields.io/badge/Python-3.8B-3776AB?logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Linux-FCC624?logo=linux&logoColor=black)
-![OneBot](https://img.shields.io/badge/OneBot-11%20%7C%2012-blue)
+![OneBot](https://img.shields.io/badge/OneBot-12%20%7C%2011-blue)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
 ---
@@ -23,7 +23,7 @@
 - **`控制台/`** —— 机器人控制台（`服务.py` + `index.html`，`:8100`）
 - **`数据/`** —— 人格级数据与机器级配置（密钥、参数、行为规则）
 
-它不自己连 QQ：所有消息都来自一个 OneBot 端点，往里 POST 事件、往外调 action。11 和 12 都收，12 的事件在入口就翻回 11 形状，内部只有一套代码。所以这个仓库可以配任何 OneBot 实现；我自用的那个是上面的 `persona-bridge`。
+它不自己连 QQ：所有消息都来自一个 OneBot 端点，往里 POST 事件、往外调 action。12 是默认，11 也收；12 的事件在入口就翻回 11 形状，内部只有一套代码。所以这个仓库可以配任何 OneBot 实现；我自用的那个是上面的 `persona-bridge`。
 
 ---
 
