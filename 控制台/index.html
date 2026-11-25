@@ -1172,6 +1172,23 @@ md-outlined-select.selbox {
 }
 .pset > summary::-webkit-details-marker { display: none; }
 .pset > summary > .cnt { margin-inline-start: auto; }
+/* 三级也要有展开引导（2026-11-26 用户：「三级菜单你为什么不做展开引导」）。
+   二级的「组」一直有那个小箭头，三级的「一件本事」和它下面的「设置 N 项」
+   却被 list-style:none 连箭头一起抹了 —— 看着就是两行字，看不出点得开。
+   现在三处同一个箭头、同一个转法：收起朝右下、展开朝右上。 */
+.func > summary::before,
+.pset > summary::before {
+  content: ""; flex: 0 0 auto; align-self: center; width: 6px; height: 6px;
+  margin: 0 6px 0 2px; border-right: 1.6px solid var(--on-surface-variant);
+  border-bottom: 1.6px solid var(--on-surface-variant);
+  transform: rotate(-45deg); transition: transform var(--动) var(--ease);
+}
+.func[open] > summary::before,
+.pset[open] > summary::before { transform: rotate(45deg); }
+/* 设置那行再加一句「点开」，跟箭头一起说清它是可点的 */
+.pset > summary > .点开 {
+  font-weight: 400; color: color-mix(in srgb, var(--on-surface-variant) 70%, transparent);
+}
 .psetform { padding: 0 0 2px 10px; }
 .psetform > .pgrp { margin-bottom: 0; }
 /* 只有数值、没有开关的那几条（名单、并发、备份…）：整行可点开。
@@ -2219,19 +2236,24 @@ md-outlined-segmented-button-set { flex-wrap: wrap; row-gap: var(--相连-缝); 
 /* 页的排版只有两种，跟连接面板一致：
    ① 卡片按内容长高、整页一个滚动条（概览/平台/模型/人格/记忆/情绪/参数）
    ② 撑满一屏、里面自己分块滚（对话/日志） */
-#page-plat.on, #page-model.on, #page-folk.on,
-#page-mem.on, #page-mood.on { display: block; }
+#page-plat.on, #page-model.on, #page-folk.on { display: block; }
 #page-chat.on { display: flex; }
 #page-plat > .card, #page-model > .card, #page-folk > .card,
-#page-mem > .card, #page-mood > .card, #page-chat > .card {
+#page-chat > .card {
   overflow: visible; min-height: 0; height: auto; margin-bottom: 16px;
 }
+/* 记忆 / 情绪那两页搬进扩展块以后（2026-11-26 用户：「记忆管理和情绪状态也迁移进扩展里面啊」）：
+   卡片还是原来那几张，只是现在挂在块里，宽度跟着块走。 */
+.块状态 { padding: 0 6px 10px 10px; }
+.块状态:empty { display: none; }
+.块状态 > .card {
+  overflow: visible; min-height: 0; height: auto; margin-bottom: 14px;
+}
+.块状态 > .card:last-child { margin-bottom: 0; }
 #page-plat > .card:last-child, #page-model > .card:last-child,
-#page-folk > .card:last-child, #page-mem > .card:last-child,
-#page-mood > .card:last-child, #page-chat > .card:last-child { margin-bottom: 0; }
+#page-folk > .card:last-child, #page-chat > .card:last-child { margin-bottom: 0; }
 #page-chat > .card { flex: 1 1 auto; }
-#page-plat > .card, #page-model > .card, #page-folk > .card,
-#page-mem > .card, #page-mood > .card { flex: 0 0 auto; }
+#page-plat > .card, #page-model > .card, #page-folk > .card { flex: 0 0 auto; }
 
 /* 平台账号：一行一个号 —— 号 / 地址 / token / 删，窄了自动叠（主号那颗按钮已删） */
 .eprow {
@@ -2432,8 +2454,6 @@ main:has(> #page-chat.on) { max-width: none; }
       <md-item type="button" data-to="page-log" data-名="运行日志"><md-icon slot="start">description</md-icon><div slot="headline">运行日志</div></md-item>
       <md-item type="button" data-to="page-folk" data-名="人格设定"><md-icon slot="start">face</md-icon><div slot="headline">人格设定</div></md-item>
       <md-item type="button" data-to="page-ext" data-名="插件扩展"><md-icon slot="start">extension</md-icon><div slot="headline">插件扩展</div></md-item>
-      <md-item type="button" data-to="page-mem" data-名="记忆管理"><md-icon slot="start">auto_stories</md-icon><div slot="headline">记忆管理</div></md-item>
-      <md-item type="button" data-to="page-mood" data-名="情绪状态"><md-icon slot="start">sentiment_satisfied</md-icon><div slot="headline">情绪状态</div></md-item>
       <md-item type="button" data-to="page-model" data-名="模型配置"><md-icon slot="start">neurology</md-icon><div slot="headline">模型配置</div></md-item>
       <md-item type="button" data-to="page-cfg" data-名="机器参数"><md-icon slot="start">tune</md-icon><div slot="headline">机器参数</div></md-item>
       <md-item type="button" data-to="page-panel" data-名="面板设置"><md-icon slot="start">settings</md-icon><div slot="headline">面板设置</div></md-item>
@@ -2708,7 +2728,9 @@ main:has(> #page-chat.on) { max-width: none; }
   </section>
   </div><!-- /page-ext -->
 
-  <div class="tabpage" id="page-mem">
+  <!-- 记忆那几张卡原来自己占一页；2026-11-26 起挂在「插件扩展 → 记忆」那个块里，
+       点开块才搬进去（搬一次，id 不变，拉记忆() 照旧按 id 填）。 -->
+  <div id="src_mem" hidden>
   <section class="card">
     <header>
       <h2>记忆统计</h2>
@@ -2756,7 +2778,7 @@ main:has(> #page-chat.on) { max-width: none; }
     </header>
     <div id="mem_learn" class="memscroll"><div class="empty">加载中…</div></div>
   </section>
-  </div><!-- /page-mem -->
+  </div><!-- /src_mem -->
 
   <div class="tabpage" id="page-chat">
   <section class="card">
@@ -2782,7 +2804,8 @@ main:has(> #page-chat.on) { max-width: none; }
   </section>
   </div><!-- /page-chat -->
 
-  <div class="tabpage" id="page-mood">
+  <!-- 情绪那几张卡同理，挂在「插件扩展 → 情绪」那个块里。 -->
+  <div id="src_mood" hidden>
   <section class="card">
     <header>
       <h2>情绪状态</h2>
@@ -2832,7 +2855,7 @@ main:has(> #page-chat.on) { max-width: none; }
     </header>
     <div class="list2" id="mood_promise"></div>
   </section>
-  </div><!-- /page-mood -->
+  </div><!-- /src_mood -->
 
   <div class="tabpage" id="page-cfg">
   <section class="card">
@@ -4753,15 +4776,24 @@ function 画扩展() {
     const 设 = x.设置 || [];
     if (x.只设置) {
       const id = 开坑(设);
-      return '<details class="func"><summary><b>' + 转义(x.名) + '</b>'
+      /* 记忆、情绪这两个块除了参数，还要把它**现在的样子**摆出来（用户 2026-11-26：
+         「记忆管理和情绪状态也迁移进扩展里面啊」）—— 那两页的卡片搬进下面这个状态区，
+         参数在上、状态在下。别的块没有状态区，尾巴是空的。 */
+      const 块 = x.名 === '记忆' ? '记忆' : (x.名 === '情绪' ? '情绪' : '');
+      const 属性 = 块 ? ' data-块="' + 块 + '"' : '';
+      const 尾 = 块
+        ? '<div class="块状态" id="' + (块 === '记忆' ? 'blk_mem' : 'blk_mood') + '"></div>'
+        : '';
+      return '<details class="func"' + 属性 + '><summary><b>' + 转义(x.名) + '</b>'
         + '<span class="一句">' + 转义(x.一句话) + '</span>'
         + '<span class="hint cnt">' + 设.length + ' 项</span></summary>'
-        + '<div class="psetform" id="' + id + '"></div></details>';
+        + '<div class="psetform" id="' + id + '"></div>' + 尾 + '</details>';
     }
     let 尾 = '';
     if (设.length) {
       const id = 开坑(设);
       尾 = '<details class="pset"><summary><span>设置</span>'
+        + '<span class="点开">点开改</span>'
         + '<span class="hint cnt">' + 设.length + ' 项</span></summary>'
         + '<div class="psetform" id="' + id + '"></div></details>';
     }
@@ -4845,6 +4877,26 @@ $('ext_back').addEventListener('click', function () { 刷页('ext', true); });
   const 组 = e.target;
   if (!组 || 组.tagName !== 'DETAILS' || !组.dataset.组) return;
   记展开((组.dataset.台 || '通用') + '·' + 组.dataset.组, 组.open);
+}, true);
+
+/* 记忆 / 情绪这两个块点开时，把原来那两页的卡片搬进来（只搬一次，id 不变，
+   拉记忆() / 拉情绪() 照旧按 id 填内容），再拉一遍真数据。 */
+function 搬状态区(块) {
+  const 名 = 块.dataset.块;
+  if (!名) return;
+  const 源 = $(名 === '记忆' ? 'src_mem' : 'src_mood');
+  const 靶 = 块.querySelector('.块状态');
+  if (源 && 靶 && !靶.dataset.搬过 && (源.children || []).length) {
+    while (源.firstElementChild) 靶.appendChild(源.firstElementChild);
+    靶.dataset.搬过 = '1';
+  }
+  if (名 === '记忆') 拉记忆();
+  else 拉情绪();
+}
+$('ext_list').addEventListener('toggle', function (e) {
+  const 块 = e.target;
+  if (!块 || 块.tagName !== 'DETAILS' || !块.dataset.块 || !块.open) return;
+  搬状态区(块);
 }, true);
 
 $('ext_all').addEventListener('click', function () {
@@ -5031,9 +5083,7 @@ function 刷当前页(强) {
   else if (当前页 === 'page-model') 拉模型(强);
   else if (当前页 === 'page-folk') 拉人格(强);
   else if (当前页 === 'page-ext') 拉扩展();
-  else if (当前页 === 'page-mem') 拉记忆();
   else if (当前页 === 'page-chat') 拉对话();
-  else if (当前页 === 'page-mood') 拉情绪();
   else if (当前页 === 'page-cfg') 拉参数();
   else if (当前页 === 'page-log') 拉日志();
 }

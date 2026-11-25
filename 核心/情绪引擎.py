@@ -17,6 +17,14 @@ from 核心.运行状态 import (CFG, GLOBAL, _data_path, cfg_get, log,
 
 # ---------------------------------------------------------------- 心情卡
 
+def _档(键, 默认):
+    """情绪这几档可调的数 | 读不到就用默认值，不让面板少了某个键就崩。"""
+    try:
+        return float(cfg_get("情绪." + 键))
+    except Exception:                     # noqa: BLE001
+        return float(默认)
+
+
 # 情绪单独存一张卡：情绪.yaml（不再塞进 全局.yaml）
 MOOD_PATH = _data_path("情绪状态.yaml")
 _MOOD = {"mood": "normal", "reason": "", "since": 0.0, "until": 0.0}
@@ -86,12 +94,14 @@ def feels():
     if minutes > 0:
         # 疲惫只拖慢别人的衰减（红线①），自己线性恢复
         slow = 1.0 + float(_FEELS.get("疲惫", 0.0)) / 150.0
+        快慢 = max(0.1, _档("凉得快慢", 1.0))      # 半衰期倍数：调大凉得快
+        恢复 = _档("疲惫恢复", 2.0)               # 疲惫每 30 分钟回多少
         for k, (base, half) in FEEL_DEFS.items():
             v = float(_FEELS.get(k, base))
             if half > 0:
-                v = base + (v - base) * (0.5 ** (minutes / (half * slow)))
+                v = base + (v - base) * (0.5 ** (minutes / (half * slow / 快慢)))
             elif k == "疲惫":
-                v = v - 2.0 * minutes / 30.0
+                v = v - 恢复 * minutes / 30.0
             elif k == "压力":
                 v = v - 1.0 * minutes / 30.0
             _FEELS[k] = max(0.0, min(100.0, v))
@@ -206,9 +216,10 @@ def _trust_load():
     doc = yaml_load(MOOD_PATH, {}) or {}
     if isinstance(doc, dict):
         try:
-            _TRUST["v"] = float(doc.get("trust") if doc.get("trust") is not None else 60.0)
+            _TRUST["v"] = float(doc.get("trust") if doc.get("trust") is not None
+                               else _档("信任起手", 60.0))
         except (TypeError, ValueError):
-            _TRUST["v"] = 60.0
+            _TRUST["v"] = _档("信任起手", 60.0)
 
 
 def trust():
@@ -259,7 +270,7 @@ def 说话系数():
 def 想说():
     """0~1：这会儿有多想主动开口找他。看情绪和信任，不看钟。"""
     f = feels()
-    v = 0.22
+    v = _档("开口基线", 0.22)
     v += 0.40 * (f["开心"] / 100.0)
     v += 0.35 * (f["好奇"] / 100.0)
     v += 0.30 * min(1.0, f["吃醋"] / 40.0)      # 吃醋满格按 40 算，比其他柱子容易满
