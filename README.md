@@ -1,11 +1,11 @@
 # 机器 · persona-machine —— 让一个 AI 人格住进你自己的账号
 
 > 机器人本体：人格、记忆、情绪、日程、学习，加一个 Web 控制台。
-> 配套仓库：[**persona-bridge**](https://github.com/ciaotanjiajun/persona-bridge) —— 把 QQ / 哔哩哔哩接成 **OneBot 11** 的那一半（桥 / 协议端）。
+> 配套仓库：[**persona-bridge**](https://github.com/ciaotanjiajun/persona-bridge) —— 把 QQ / 哔哩哔哩接成 **OneBot** 的那一半（桥 / 协议端）。
 
 ![Python](https://img.shields.io/badge/Python-3.8B-3776AB?logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Linux-FCC624?logo=linux&logoColor=black)
-![OneBot](https://img.shields.io/badge/OneBot-11-blue)
+![OneBot](https://img.shields.io/badge/OneBot-11%20%7C%2012-blue)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
 ---
@@ -23,7 +23,7 @@
 - **`控制台/`** —— 机器人控制台（`服务.py` + `index.html`，`:8100`）
 - **`数据/`** —— 人格级数据与机器级配置（密钥、参数、行为规则）
 
-它不自己连 QQ：所有消息都来自一个 OneBot 11 端点，往里 POST 事件、往外调 action。所以这个仓库可以配任何 OneBot 实现；我自用的那个是上面的 `persona-bridge`。
+它不自己连 QQ：所有消息都来自一个 OneBot 端点，往里 POST 事件、往外调 action。11 和 12 都收，12 的事件在入口就翻回 11 形状，内部只有一套代码。所以这个仓库可以配任何 OneBot 实现；我自用的那个是上面的 `persona-bridge`。
 
 ---
 
