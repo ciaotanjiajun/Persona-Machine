@@ -162,7 +162,7 @@ def deepseek_chat(messages, max_tokens=None):
                  if m.get("role") == "system" else m) for m in messages]
     key = CFG["deepseek"].get("api_key", "").strip()
     if not key:
-        return "（还没配置 DeepSeek API Key，请在 bot/config.json 里填 deepseek.api_key）"
+        return "（还没配置模型接口的 Key：填在 密钥配置.yaml 的 brain_key）"
     url = CFG["deepseek"]["base_url"].rstrip("/") + "/chat/completions"
     payload = {
         "model": CFG["deepseek"]["model"],
@@ -181,13 +181,13 @@ def deepseek_chat(messages, max_tokens=None):
         detail = e.read().decode("utf-8", "replace")
         log("DeepSeek HTTP %s: %s" % (e.code, detail))
         if e.code == 401:
-            return "（DeepSeek API Key 无效，请检查 bot/config.json）"
+            return "（模型接口的 Key 无效：看 密钥配置.yaml 的 brain_key）"
         if e.code == 402:
-            return "（DeepSeek 账户余额不足）"
-        return "（DeepSeek 接口报错 %s，请查看 bot.log）" % e.code
+            return "（模型接口账户余额不足）"
+        return "（模型接口报错 %s，看 bot.log）" % e.code
     except Exception as e:
         log("DeepSeek 请求异常: %s" % e)
-        return "（网络异常，暂时没能问到 DeepSeek，稍后再试）"
+        return "（网络异常，暂时没问到模型接口，稍后再试）"
 
 def _thinking_param(mode):
     """要不要关掉"思考"。

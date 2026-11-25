@@ -745,7 +745,7 @@ def 概览(要求人格=""):
     看 = 选人格(要求人格, 名们)
     人设 = 读状态(_人格目录(看, "配置", "人工维护", "人设卡片.yaml"))
     模型 = 读状态(_人格目录(看, "配置", "人工维护", "模型配置.yaml"))
-    深 = (模型.get("deepseek") or {}) if isinstance(模型, dict) else {}
+    深 = _模型段(模型)
     自动 = 读状态(_人格目录(看, "配置", "自动维护", "自动状态.yaml"))
     今 = 自动.get("today") if isinstance(自动.get("today"), dict) else {}
     行们 = _读尾巴(os.path.join(日志根, "bot.log"), 4000)
@@ -820,6 +820,18 @@ def 平台页(要求人格=""):
             "跑着的": 运行中的人格(), "单元": 机器人单元(看)}
 
 
+def _模型段(深):
+    """模型那段拿出来。段名写 模型 / llm / deepseek 都行 —— 这一格装的是
+    「任意 OpenAI 兼容接口」，不是只有 DeepSeek（2026-11-26 用户：
+    「模型不只有 ds，想换其他模型都行」）。三个名字按顺序认，谁先有谁是。"""
+    if not isinstance(深, dict):
+        return {}
+    for 名 in ("模型", "llm", "deepseek"):
+        if isinstance(深.get(名), dict):
+            return 深.get(名)
+    return {}
+
+
 def 模型页(要求人格=""):
     """模型：接口地址、模型名、采样参数（按人格各一份）+ 两把 key（机器级、共用）。"""
     名们 = 人格们()
@@ -827,7 +839,7 @@ def 模型页(要求人格=""):
     模路 = _人格目录(看, "配置", "人工维护", "模型配置.yaml")
     密路 = os.path.join(数据根, "密钥配置.yaml")
     深 = 读状态(模路)
-    深 = 深.get("deepseek") if isinstance(深.get("deepseek"), dict) else {}
+    深 = _模型段(深)
 
     # key 不回真值：给出前 6 后 4 的掩码，前端那个框留空＝不改
     密 = []
@@ -839,7 +851,7 @@ def 模型页(要求人格=""):
             "摘要": {"模型": 深.get("model") or "", "地址": 深.get("base_url") or "",
                      "温度": 深.get("temperature"), "回复上限": 深.get("max_tokens"),
                      "上下文": 深.get("context_window_tokens"),
-                     "思考": 深.get("thinking"), "短判定思考": 深.get("quick_thinking")},
+                     "思考": 深.get("thinking"), "判定思考": 深.get("quick_thinking")},
             "表": [{"文件": "模型配置.yaml", "档": "人格", "人格": 看,
                     "标题": "模型与采样", "组名": 配置名词.分组名,
                     "字段": 出字段(扫参数(模路)), "组开关": _组开关(扫参数(模路))},

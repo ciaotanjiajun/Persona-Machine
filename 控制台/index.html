@@ -1177,6 +1177,11 @@ md-outlined-select.selbox {
 .pitem > .lbl { flex: 1 1 200px; }
 /* 参数行的「原名」：跟中文名同一行、同一基线，窄了走省略号。
    以前它挂在 title 属性上（原生悬停框），规格里明确不要那种浮层。 */
+/* 中文名那一格按四字定宽（2026-11-26 用户：「我说了字数对齐」）：
+   标签字数不一，后面那列原名就一列一列地参差不齐。名字统一到四个字之后，
+   这里再兜一道 —— 三字、五字的标签也把原名顶到同一根竖线上。 */
+.pitem > .lbl > b { flex: none; min-inline-size: 4.6em; }
+.pitem > .lbl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0; }
 .pitem > .lbl .rawkey {
   display: inline-block; margin-inline-start: 8px; max-width: 58%;
   font-family: ui-monospace, "JetBrains Mono", Consolas, monospace;
@@ -2561,6 +2566,13 @@ main:has(> #page-chat.on) { max-width: none; }
     <div class="segbar"><span class="loglab">改哪份</span>
       <md-outlined-segmented-button-set id="model_seg"></md-outlined-segmented-button-set>
     </div>
+    <!-- 这一格不是「DeepSeek 专用」（2026-11-26 用户：「模型不只有 ds，想换其他模型都行」）。
+         说明用 margin 不给 padding：卡里别的内容都贴卡的内边距，单给这一段加内边距就整段右缩。 -->
+    <p class="hint" style="margin:12px 0 0">
+      这一格装的是任意 OpenAI 兼容接口：OpenAI、Claude 兼容层、Gemini、通义、Kimi、
+      中转站、本机 llama.cpp / vLLM 都行。换一家就改「接口地址」和「模型名称」两行，代码一处不用动；
+      段名写 模型 或 llm 或 deepseek 都认。
+    </p>
     <div class="pform" id="model_form"><div class="empty">加载中…</div></div>
   </section>
   </div><!-- /page-model -->
@@ -3900,11 +3912,12 @@ async function 拉模型() {
     模型表 = d;
     同步人格(d.人格们, d.看的);
     const 摘 = d.摘要 || {};
+    /* 六行标签一律四个字（「我说了字数对齐」），值那格靠右成一根竖线 */
     换内容('model_sum', 数行([
-      ['模型', 摘.模型 || '—'], ['接口地址', 摘.地址 || '—'],
-      ['温度', 摘.温度 === null || 摘.温度 === undefined ? '—' : 摘.温度],
+      ['模型名称', 摘.模型 || '—'], ['接口地址', 摘.地址 || '—'],
+      ['采样温度', 摘.温度 === null || 摘.温度 === undefined ? '—' : 摘.温度],
       ['回复上限', 摘.回复上限 ? 摘.回复上限 + ' 字' : '—'],
-      ['主对话思考', 摘.思考 || '—'], ['短判定思考', 摘.短判定思考 || '—'],
+      ['思考开关', 摘.思考 || '—'], ['判定思考', 摘.判定思考 || '—'],
     ]));
     换内容('model_seg', 段们((d.表 || []).map(function (x, i) {
       return {值: String(i), 字: x.标题};
