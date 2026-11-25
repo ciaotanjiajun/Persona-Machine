@@ -4550,7 +4550,8 @@ function 台段们(条们) {
   });
   const 顺 = 序.filter(function (t) { return 桶[t] && 桶[t].length; })
     .concat(Object.keys(桶).filter(function (t) { return 序.indexOf(t) < 0; }));
-  return 顺.map(function (台) { return {台: 台, 条们: 桶[台]}; });
+  const 说明 = (扩展表 && 扩展表.台说明) || {};
+  return 顺.map(function (台) { return {台: 台, 说明: 说明[台] || '', 条们: 桶[台]}; });
 }
 
 function 画扩展() {
@@ -4574,7 +4575,8 @@ function 画扩展() {
       + '按「通用 / QQ / 哔哩哔哩」分段摆，QQ 的空间与群、哔哩哔哩的投币点赞各归各家；'
       + '上面那段已经做成开关的键不在这儿再摊一遍。'
     : '一个本事一个开关，按「通用 / QQ / 哔哩哔哩」分三段：通用是两家都照办的本事，'
-      + 'QQ 是群、戳一戳、说说、空间、语音这些那边才有的，哔哩哔哩是逛 B 站那一摊。'
+      + 'QQ 是主线聊天的地方，群、戳一戳、说说、空间、语音、主动问候只在这边；'
+      + '哔哩哔哩是视频分享与次聊天，逛 B 站、发视频卡在那边。'
       + '拨完立刻写进「行为规则.yaml」，她下一轮就会按新样子干活；'
       + '上级关掉时，下面那些开关的值不变、只是暂时不生效。';
   $('ext_hint').textContent = (扩展表.文件 || '行为规则.yaml') + ' | 共 '
@@ -4617,6 +4619,7 @@ function 画扩展() {
     }, 0);
     return '<div class="台块" data-台="' + 转义(段.台) + '">'
       + '<div class="台头"><b>' + 转义(段.台) + '</b>'
+      + (段.说明 ? '<span class="hint">' + 转义(段.说明) + '</span>' : '')
       + '<span class="hint cnt">' + 开数 + ' / ' + 项数 + ' 开着</span></div>'
       + 段.条们.map(画组).join('') + '</div>';
   }).join('') || '<div class="empty">这个人格没有可拨的扩展</div>';
@@ -4636,6 +4639,7 @@ function 画细则(靶, 字们) {
   换内容(靶, 段们.map(function (段, i) {
     return '<div class="台块" data-台="' + 转义(段.台) + '">'
       + '<div class="台头"><b>' + 转义(段.台) + '</b>'
+      + (段.说明 ? '<span class="hint">' + 转义(段.说明) + '</span>' : '')
       + '<span class="hint cnt">' + 段.条们.length + ' 项</span></div>'
       + '<div class="pform" id="' + 靶 + '_台' + i + '"></div></div>';
   }).join(''));

@@ -393,12 +393,20 @@ const 无线台 = ((扩展表 && 扩展表.组) || []).filter((g) => !g.台);
 说(无线台.length === 0, '没有哪一组漏了台（漏了就是「undefined」三段）');
 const 细则无台 = ((扩展表 && 扩展表.细则) || []).filter((x) => !x.台);
 说(细则无台.length === 0, '细则每一条也带台（' + 细则无台.length + ' 条没带）');
-说(((扩展表 && 扩展表.细则) || []).every((x) => x.台 !== 'QQ' || /^(auto\.(qzone|qzone_browse|qzone_comment|profile_like|signature|poke)|poke|group_|voice|forward)/.test(x.路径)),
-  '归 QQ 的细则确实是 QQ 那边的键（空间 / 群 / 戳一戳 / 语音 / 转发）');
+说(((扩展表 && 扩展表.细则) || []).every((x) => x.台 !== 'QQ' || /^(auto\.(qzone|qzone_browse|qzone_comment|profile_like|signature|poke|daily_greet)|poke|group_|voice|forward)/.test(x.路径)),
+  '归 QQ 的细则确实是 QQ 那边的键（空间 / 群 / 戳一戳 / 语音 / 转发 / 主动问候）');
 说(((扩展表 && 扩展表.细则) || []).every((x) => x.台 !== '哔哩哔哩' || /^auto\.bili/.test(x.路径)),
   '归哔哩哔哩的细则全是 auto.bili 那一棵');
 说(页.includes('function 台段们(') && 页.includes('class="台头"') && 页.includes('data-台='),
   '页面按台画段（台段们 / 台头 都在）');
+/* 分工是用户定的：QQ 是主线聊天，哔哩哔哩是视频分享与次聊天（2026-11-26）。
+   所以「每日问候」只在 QQ 上成立，B 站那段不该出现「主动找你说话」这类开关。 */
+const 问候 = ((扩展表 && 扩展表.组) || []).flatMap((g) => g.项).find((x) => x.键 === 'auto.daily_greet');
+说(!!问候 && 问候.台 === 'QQ', '每日问候归 QQ（实得：' + (问候 && 问候.台) + '）');
+const 台说明 = (扩展表 && 扩展表.台说明) || {};
+说(台说明['QQ'] && 台说明['哔哩哔哩'] && /视频分享/.test(台说明['哔哩哔哩']),
+  '每段都带一句「这段是干什么的」（哔哩哔哩 = ' + (台说明['哔哩哔哩'] || '没写') + '）');
+说(页.includes('段.说明 ?') && 页.includes('段.说明'), '段头把那句说明画出来（不是只存在后端）');
 /* 段组标签被压成竖排那次（2026-11-26 截图）：.loglab 的 2.6em 是日志页对齐用的，
    段组旁边必须按内容宽、单行，不然「看哪样」变「看哪 / 样」压在下面那段说明上。 */
 说(/\.segbar\s*>\s*\.loglab\s*\{[^}]*white-space:\s*nowrap/.test(页)
