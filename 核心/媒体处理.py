@@ -98,8 +98,8 @@ def describe_image(url):
     """一张图 → 一句描述；看不出来或接口失败返回空串。"""
     if not shot_enabled():
         return ""
-    from 通道.消息通道 import _fetch_bytes            # 延迟导入，避免循环依赖
-    raw = _fetch_bytes(url, float(_shot_cfg("desc_max_mb", 8) or 8))
+    from 通道.消息通道 import _fetch_bytes, image_real_url   # 延迟导入，避免循环依赖
+    raw = _fetch_bytes(image_real_url(url), float(_shot_cfg("desc_max_mb", 8) or 8))
     if not raw:
         return ""
     digest = hashlib.sha1(raw).hexdigest()

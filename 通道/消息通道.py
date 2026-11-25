@@ -31,6 +31,17 @@ from 核心.日程管理 import current_activity
 
 _T_API = float(cfg_get("超时.接口请求"))
 
+# 本机直连用的 opener（不经过任何代理）：协议端在自己机器上，走代理只会 502。
+_直连 = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _是回环(url):
+    try:
+        主机 = urllib.parse.urlparse(str(url)).hostname or ""
+    except Exception:                             # noqa: BLE001
+        return False
+    return 主机 in ("127.0.0.1", "localhost", "::1", "0.0.0.0")
+
 
 def http_json(url, payload=None, token=None, timeout=60):
     data = None if payload is None else json.dumps(payload).encode("utf-8")
@@ -39,8 +50,15 @@ def http_json(url, payload=None, token=None, timeout=60):
         headers["Authorization"] = "Bearer %s" % token
     req = urllib.request.Request(url, data=data, headers=headers,
                                  method="POST" if data is not None else "GET")
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        body = r.read().decode("utf-8", "replace")
+    # 回环地址（协议端口 3000/4000）绝不能被塞进系统代理：桌面上 http_proxy 常是
+    # 梯子（127.0.0.1:12334），Python 又不认 no_proxy 里的 127.0.0.0/8 —— 结果
+    # 连自己的协议端都走代理，代理回 502，一条消息也发不出去。
+    if _是回环(url):
+        with _直连.open(req, timeout=timeout) as r:
+            body = r.read().decode("utf-8", "replace")
+    else:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            body = r.read().decode("utf-8", "replace")
     return json.loads(body) if body.strip() else {}
 
 def onebot_api(action, timeout=None, **params):
@@ -247,6 +265,12 @@ def collect_images(message):
             mm = re.search(r"url=([^,\]]+)", m)
             if mm:
                 urls.append(mm.group(1))
+                continue
+            # 直链缺 rkey 时协议端给的就是 url= 空的 —— 这时退回 file= 的
+            # 文件名（QQ 本地缓存按 md5 命名），让 get_image 去本机缓存捞。
+            ff = re.search(r"file=([^,\]]+)", m)
+            if ff and ff.group(1):
+                urls.append(ff.group(1))
     out, seen = [], set()
     for u in urls:
         if u in seen:
@@ -491,15 +515,35 @@ def save_incoming_files(key, files):
     return out
 
 
+def image_real_url(addr):
+    """CQ 里的 file=<md5 名> 这种「不是地址的地址」→ 能直接取的地址。
+
+    协议端 get_image 会去 QQ 本机缓存里按 md5 找原图，回的是
+    {file: 名, path: 真实路径, url: file://真实路径}；以前只取 file 字段
+    （那还是文件名，不是路径），等于白拿一次多绕一圈。认不出就原样返回，
+    让 _fetch_bytes 自己去报错。
+    """
+    文 = str(addr or "")
+    if not 文 or 文.startswith(("http://", "https://", "base64://", "file://", "/")):
+        return 文
+    名 = os.path.splitext(os.path.basename(文))[0].lower()
+    if len(名) != 32 or any(c not in "0123456789abcdef" for c in 名):
+        return 文                    # 不是 md5 命名（比如 image.jpg），问也没用
+    try:
+        info = onebot_api("get_image", file=文)
+    except Exception as e:                        # noqa: BLE001
+        log("取图片失败(%s): %s" % (文, e))
+        return 文
+    数据 = (info or {}).get("data") or {}
+    return str(数据.get("url") or 数据.get("path") or 文)
+
+
 def save_incoming_images(key, urls):
     if not urls:
         return []
     out = []
     for i, url in enumerate(urls, 1):
-        real = url
-        if not str(url).startswith(("http", "base64://", "file://", "/")):
-            info = onebot_api("get_image", file=url)
-            real = ((info or {}).get("data") or {}).get("file") or ""
+        real = image_real_url(url)
         raw = _fetch_bytes(real)
         if not raw:
             continue
