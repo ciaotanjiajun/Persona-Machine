@@ -1,0 +1,34 @@
+MIT License
+
+Copyright (c) 2026 Rinagi
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+注意 / Note
+
+本仓库包含与第三方客户端进程交互的逆向工程与注入代码，仅用于学习与研究
+使用者本人在自己设备上的通信。使用本项目可能违反该客户端的服务条款，
+风险（包括但不限于账号封禁、数据损坏、客户端崩溃）由使用者自行承担。
+
+This repository contains reverse-engineering and process-injection code that
+interacts with a third-party client. It is provided for study and research on
+devices you own. Using it may violate that client's terms of service; all risks
+(account bans, data damage, crashes) are borne by the user.
