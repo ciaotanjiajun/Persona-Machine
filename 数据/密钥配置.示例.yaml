@@ -1,0 +1,17 @@
+# 密钥配置 · 模板 | 复制成 密钥配置.yaml 再填（那个文件名已在 .gitignore 里，不会被提交）
+#
+# 这份文件是**样例**，只有注释和空值：仓库里永远不会出现真钥匙。
+
+# Bot 脑子（对话模型）。填了它才回话。
+brain_key: ''
+
+# Bot 生图（多模态/画图那条链路）。
+image_key: ''
+
+# 哔哩哔哩登录态：浏览器登录 B 站 → F12 → Application → Cookies → .bilibili.com
+# 也可以在连接控制台「平台账号」里逐号填，那份会写进 连接/账号/哔哩哔哩/<uin>/账号信息.yaml
+bilibili_sessdata: ''
+
+# 官方搜索/抓取用的 key（/v1/tools/search 与 /v1/tools/fetch）。
+# 对话走中转站时可以先不填；填了会优先走官方接口，失败才回落到自建抓取。
+search_key: ''

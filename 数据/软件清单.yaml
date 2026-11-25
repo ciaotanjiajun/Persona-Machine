@@ -1,0 +1,343 @@
+# 软件清单 | 自动维护：否 | 本机已装桌面软件：中文名、启动命令、desktop 文件
+# desc = 这句软件是干什么的 | .desktop 的 Comment/GenericName，cats = Categories
+apps:
+  - name: Hiddify
+    exec: hiddify
+    desktop: hiddify.desktop
+    cats:
+      - Network
+  - name: OBS Studio
+    exec: obs
+    desktop: com.obsproject.Studio.desktop
+    desc: 自由且开源的直播/录制软件
+    cats:
+      - AudioVideo
+      - Recorder
+  - name: Onboard
+    exec: onboard
+    desktop: onboard.desktop
+    desc: Flexible onscreen keyboard
+    cats:
+      - Utility
+      - Accessibility
+  - name: Onboard 设置
+    exec: onboard-settings
+    desktop: onboard-settings.desktop
+    desc: 更改 Onboard 设置
+    cats:
+      - Settings
+      - Accessibility
+  - name: QQ
+    exec: /opt/apps/linux.qq.com/files/qq
+    desktop: qq.desktop
+    cats:
+      - Network
+  - name: SPlayer-Next
+    exec: /opt/SPlayer-Next/SPlayer-Next
+    desktop: top.imsyy.splayer_next.desktop
+    desc: Cross-platform desktop music player with
+    cats:
+      - Audio
+      - Music
+      - AudioVideo
+  - name: Steam
+    exec: /usr/bin/steam
+    desktop: steam.desktop
+    desc: 管理和进行 Steam 游戏的应用程序
+    cats:
+      - Network
+      - FileTransfer
+      - Game
+  - name: ToDesk
+    exec: /opt/apps/com.todesk/files/bin/ToDesk
+    desktop: todesk.desktop
+    desc: ToDesk远程控制软件
+    cats:
+      - Network
+  - name: UXTerm
+    exec: uxterm
+    desktop: debian-uxterm.desktop
+    desc: xterm wrapper for Unicode environments
+    cats:
+      - System
+      - TerminalEmulator
+  - name: Ventoy
+    exec: /opt/apps/com.github.ventoy/files/VentoyGUI.x86_64
+    desktop: com.github.ventoy.desktop
+    desc: A new bootable USB solution.
+    cats:
+      - System
+  - name: WPS Office
+    exec: /opt/apps/cn.wps.wps-office/files/bin/wps
+    desktop: wps-office-prometheus.desktop
+    desc: 使用 WPS Office进行办公
+    cats:
+      - WordProcessor
+      - Qt
+  - name: WPS PDF
+    exec: /opt/apps/cn.wps.wps-office/files/bin/wpspdf
+    desktop: wps-office-pdf.desktop
+    desc: WPS PDF阅读器
+    cats:
+      - WordProcessor
+      - Qt
+  - name: WPS 文字
+    exec: /opt/apps/cn.wps.wps-office/files/bin/wps
+    desktop: wps-office-wps.desktop
+    desc: 使用 WPS 文字编写报告，排版文章
+    cats:
+      - WordProcessor
+      - Qt
+  - name: WPS 演示
+    exec: /opt/apps/cn.wps.wps-office/files/bin/wpp
+    desktop: wps-office-wpp.desktop
+    desc: 使用 WPS 演示编辑、播放演示文稿
+    cats:
+      - Presentation
+      - Qt
+  - name: WPS 表格
+    exec: /opt/apps/cn.wps.wps-office/files/bin/et
+    desktop: wps-office-et.desktop
+    desc: 使用WPS表格分析、管理数据
+    cats:
+      - Spreadsheet
+      - Qt
+  - name: XTerm
+    exec: xterm
+    desktop: debian-xterm.desktop
+    desc: standard terminal emulator for the X win
+    cats:
+      - System
+      - TerminalEmulator
+  - name: balenaEtcher 镜像刻录
+    exec: /opt/apps/com.github.balena-etcher/files/balenaEtcher/balena-etcher
+    desktop: com.github.balena-etcher.desktop
+    desc: 将系统镜像刻录到SD卡、USB设备，安全快捷。
+    cats:
+      - System
+      - Utility
+  - name: 下载器
+    exec: downloader
+    desktop: downloader.desktop
+    cats:
+      - downloader
+      - Network
+    proc: downloader
+  - name: 向日葵远程控制
+    exec: /opt/apps/com.oray.sunlogin.client/files/bin/sunloginclient
+    desktop: com.oray.sunlogin.client.desktop
+    desc: 向日葵远程控制软件是一个支持移动设备、Windows、Mac、Linux等多系统
+    cats:
+      - Network
+      - RemoteControl
+    proc: sunloginclient
+  - name: 哔哩哔哩
+    exec: /opt/apps/io.github.msojocs.bilibili/files/bin//bin/bilibili
+    desktop: io.github.msojocs.bilibili.desktop
+    desc: 哔哩哔哩桌面版
+    cats:
+      - AudioVideo
+      - Video
+      - TV
+    proc: bilibili
+  - name: 回收站
+    exec: dfm-trash.sh
+    desktop: dde-trash.desktop
+    desc: 打开回收站
+    cats:
+      - System
+    proc: dfm-trash.sh
+  - name: 备份还原
+    exec: uos-recovery-gui
+    desktop: uos-recovery-gui.desktop
+    cats:
+      - System
+    proc: uos-recovery-gui
+  - name: 小U同学
+    exec: /usr/bin/uos-ai-assistant --activate
+    desktop: uos-ai-assistant.desktop
+    desc: 全场景智能办公助理，您的系统级生产力引擎。
+    cats:
+      - Utility
+      - AI
+  - name: 应用商店
+    exec: /usr/bin/deepin-home-appstore-client
+    desktop: deepin-app-store.desktop
+    desc: Linux通用软件管理器
+    cats:
+      - Qt
+      - System
+    proc: deepin-home-appstore-client
+  - name: 归档管理器
+    exec: /usr/bin/deepin-compressor
+    desktop: deepin-compressor.desktop
+    desc: 管理压缩文件
+    cats:
+      - Qt
+      - Archiving
+      - Compression
+    proc: deepin-compressor
+  - name: 微信
+    exec: /usr/bin/wechat
+    desktop: com.tencent.wechat.desktop
+    desc: 微信桌面版
+    cats:
+      - Chat
+    proc: wechat
+  - name: 截图录屏
+    exec: deepin-screen-recorder
+    desktop: deepin-screen-recorder.desktop
+    cats:
+      - AudioVideo
+      - Recorder
+    proc: deepin-screen-recorder
+  - name: 打印管理器
+    exec: /bin/sh -c 'if [ -x /usr/bin/deepin-security-loader ]; then /usr/bin/deepin-security-loader --group deepin-daemon -- /usr/bin/dde-printer; else /usr/bin/dde-printer; fi'
+    desktop: dde-printer.desktop
+    cats:
+      - Utility
+      - System
+    proc: sh
+  - name: 文件管理器
+    exec: /usr/bin/dde-file-manager -n
+    desktop: dde-file-manager.desktop
+    desc: 浏览文件系统
+    cats:
+      - Utility
+    proc: dde-file-manager
+  - name: 文档扫描仪
+    exec: simple-scan
+    desktop: simple-scan.desktop
+    desc: 将您的照片与文档数字化后保存在计算机里
+    cats:
+      - GNOME
+      - GTK
+      - Graphics
+      - Scanning
+    proc: simple-scan
+  - name: 日志收集工具
+    exec: deepin-log-viewer
+    desktop: deepin-log-viewer.desktop
+    cats:
+      - Utility
+    proc: deepin-log-viewer
+  - name: 深度控制中心
+    exec: /usr/bin/dde-control-center --show
+    desktop: org.deepin.dde.control-center.desktop
+    desc: 深度桌面环境控制中心
+    cats:
+      - Application
+      - System
+      - Settings
+    proc: dde-control-center
+  - name: 深度欢迎
+    exec: dde-introduction
+    desktop: dde-introduction.desktop
+    desc: 欢迎
+    cats:
+      - Utility
+    proc: dde-introduction
+  - name: 深度磁盘管理器
+    exec: deepin-diskmanager
+    desktop: deepin-diskmanager.desktop
+    desc: 磁盘管理器
+    cats:
+      - Utility
+      - System
+    proc: deepin-diskmanager
+  - name: 深度软件包安装器
+    exec: deepin-deb-installer
+    desktop: deepin-deb-installer.desktop
+    desc: 软件包安装器用于帮助用户安装和卸载本地软件，支持批量安装。
+    cats:
+      - System
+    proc: deepin-deb-installer
+  - name: 爱思助手
+    exec: /opt/apps/cn.i4.i4tools/run.sh
+    desktop: cn.i4.i4tools.desktop
+    desc: 苹果设备管理工具
+    cats:
+      - utils
+    proc: run.sh
+  - name: 电脑管家
+    exec: deepin-pc-manager-launch
+    desktop: deepin-pc-manager.desktop
+    desc: 检测、优化和修复系统
+    cats:
+      - System
+    proc: deepin-pc-manager-launch
+  - name: 系统监视器
+    exec: deepin-system-monitor
+    desktop: deepin-system-monitor.desktop
+    desc: 监控系统进程状态
+    cats:
+      - System
+      - Qt
+    proc: deepin-system-monitor
+  - name: 终端
+    exec: deepin-terminal
+    desktop: deepin-terminal.desktop
+    desc: 使用命令行
+    cats:
+      - DDE
+      - Utility
+      - System
+      - TerminalEmulator
+    proc: deepin-terminal
+  - name: 统信Windows应用兼容引擎
+    exec: deepin-wine-builder
+    desktop: deepin-wine-builder.desktop
+    desc: Run Windows software with deepin-wine Li
+    cats:
+      - System
+      - Utility
+  - name: 统信Windows应用兼容引擎调试运行
+    exec: deepin-wine-builder --debug
+    desktop: deepin-wine-builder-debug-mode.desktop
+    desc: Run Windows software with deepin-wine Li
+    cats:
+      - System
+      - Utility
+  - name: 腾讯会议
+    exec: /opt/apps/com.qq.wemeet/files/wemeetapp.sh
+    desktop: com.qq.wemeet.desktop
+    cats:
+      - Office
+    proc: wemeetapp.sh
+  - name: 计算机
+    exec: xdg-open computer:///
+    desktop: dde-computer.desktop
+    desc: 显示计算机的基本信息
+    cats:
+      - System
+    proc: xdg-open
+  - name: 设备管理器
+    exec: deepin-devicemanager
+    desktop: deepin-devicemanager.desktop
+    desc: 设备管理器是查看、管理硬件设备的工具软件。
+    cats:
+      - Utility
+    proc: deepin-devicemanager
+  - name: 跨端协同
+    exec: /usr/bin/dde-cooperation
+    desktop: dde-cooperation.desktop
+    desc: 跨端协同是一款强大的跨终端办公工具，可帮助您在不同设备之间实现文件投送、共享键鼠
+    cats:
+      - Network
+      - RemoteControl
+    proc: dde-cooperation
+  - name: 迅雷
+    exec: /opt/apps/com.xunlei.download/files/start.sh  --no-sandbox
+    desktop: com.xunlei.download.desktop
+    desc: 迅雷下载
+    cats:
+      - net
+    proc: start.sh
+  - name: 钉钉
+    exec: /opt/apps/com.alibabainc.dingtalk/files/Elevator.sh
+    desktop: com.alibabainc.dingtalk.desktop
+    desc: dingtalk
+    cats:
+      - Chat
+      - Office
+    proc: Elevator.sh

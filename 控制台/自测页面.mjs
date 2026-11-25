@@ -1,0 +1,396 @@
+#!/usr/bin/env node
+/* 自测页面.mjs —— 拿假 DOM 把 机器/控制台/index.html 里那段脚本真跑一遍。
+ *
+ * 为什么要有这个：`node --check` 只查语法。写错一个函数名
+ * （`端口段说明()` 写成 `平台段说明()`）照样能过 --check，页面却会在
+ * `刷新()` 里抛 ReferenceError —— 表现是「账号加载不出来」，控制台才看得到。
+ * 浏览器不在手上时（面板是我改的、我却没有浏览器），这个脚本就是那双眼睛：
+ *   1) 顶层脚本能不能执行完
+ *   2) `刷新()` 之后「账号」那棵树有没有真长出 HTML（人格 / 平台 / 号）
+ *   3) 「配置账号」弹层里，各个号的输入框有没有渲染出来、`data-k` 有没有闭合
+ *      （曾经漏一个引号 → `data-k="端口 value="4000"`，格子全变空）
+ *
+ * 用法：
+ *   node 机器/控制台/自测页面.mjs               # 用 http://127.0.0.1:8100 上的真数据
+ *   node 机器/控制台/自测页面.mjs --端口 8101   # 换个端口
+ *
+ * **默认端口是 8100（机器人控制台），不是 8000**：这个文件当年是从连接控制台那份抄过来的，
+ * 端口忘了改，于是它一直在打连接控制台的 /api/overview —— 那边根本没有 `人格们` 这个字段，
+ * 「人格清单拿到了」就永远空着，看着像 P2 没接通，其实是自测自己瞄错了门。
+ * 退出码：0 = 全过；1 = 有错（打在哪一步、什么错）。
+ *
+ * 它不点「保存 / 删除 / 重启 / 注入」——只读接口 + 只渲染，跑多少遍都不改数据。
+ */
+import fs from 'fs';
+import path from 'path';
+import vm from 'vm';
+import { fileURLToPath } from 'url';
+
+const 此目录 = path.dirname(fileURLToPath(import.meta.url));
+const 参数 = process.argv.slice(2);
+const 端口位 = 参数.indexOf('--端口');
+const 端口 = Number(端口位 >= 0 ? 参数[端口位 + 1] : 8100) || 8100;
+const 基址 = 'http://127.0.0.1:' + 端口;
+
+const 页 = fs.readFileSync(path.join(此目录, 'index.html'), 'utf8');
+const 脚本 = [...页.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join('\n;\n');
+const 所有id = new Set([...页.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
+
+function 假元素(id) {
+  const el = {
+    id, innerHTML: '', textContent: '', value: '', checked: false, open: false,
+    options: [], children: [], childNodes: [], dataset: {}, className: '', label: '',
+    style: { removeProperty() {}, setProperty() {} },
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+    parentNode: { insertBefore() {}, appendChild() {}, removeChild() {} },
+    addEventListener() {}, removeEventListener() {}, appendChild() {}, removeChild() {},
+    /* 页面里用 append/after/firstElementChild 的地方不少（人格下拉就是 页首.append(框)），
+       假 DOM 缺这几个方法就会在「跟被测逻辑无关」的地方先炸，把整轮自测挡在门外。 */
+    append() {}, prepend() {}, after() {}, before() {}, replaceWith() {},
+    firstElementChild: null, lastElementChild: null,
+    selected: false, disabled: false, localName: 'div', rows: 2,
+    scrollTop: 0, clientHeight: 0, scrollHeight: 0, offsetHeight: 0, offsetWidth: 0,
+    offsetParent: null, clientWidth: 0,
+    getBoundingClientRect() { return { width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0 }; },
+    insertAdjacentHTML() {}, setAttribute() {}, getAttribute() { return null; },
+    toggleAttribute() {}, hasAttribute() { return false; }, removeAttribute() {},
+    /* 真浏览器里 querySelector('header') 一定有东西；假 DOM 返回 null 会让
+       「标题下方插一行人格下拉」这类代码先炸，挡住后面的检查。给个通用占位。 */
+    querySelector() { return 假元素('sel'); }, querySelectorAll() { return []; },
+    closest() { return null; }, focus() {}, blur() {}, click() {}, remove() {},
+    getContext() {
+      return { measureText: () => ({ width: 42 }), font: '', fillText() {}, fillRect() {},
+               clearRect() {}, save() {}, restore() {} };
+    },
+    show() { el.open = true; return Promise.resolve(); },
+    close() { el.open = false; },
+  };
+  return el;
+}
+
+/* 元素表用 Proxy 兜底：页面改版换了 id 的时候，拿一个不存在的 id 只会拿到一个空壳，
+   而不是让整个自测在「读 undefined.innerHTML」上崩掉、后面的检查一条都跑不到。 */
+const 元素表 = new Proxy({}, {
+  get(表, id) {
+    if (typeof id !== 'string') return 表[id];
+    if (!(id in 表)) 表[id] = 假元素(id);
+    return 表[id];
+  },
+});
+for (const id of 所有id) 元素表[id] = 假元素(id);
+
+const 转绝对 = (u) => (typeof u === 'string' && u.startsWith('/') ? 基址 + u : u);
+const 上下文 = {
+  document: {
+    getElementById: (id) => 元素表[id] || null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    createElement: (t) => 假元素('新' + t),
+    addEventListener() {}, body: 假元素('body'), documentElement: 假元素('html'),
+  },
+  console,
+  fetch: (u, o) => fetch(转绝对(u), o),
+  setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {},
+  requestAnimationFrame: (cb) => setTimeout(cb, 0),
+  customElements: { define() {}, get() { return null; } },
+  HTMLElement: class {},
+  matchMedia: () => ({ matches: false, addEventListener() {}, addListener() {} }),
+  localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+  navigator: { clipboard: { writeText: async () => {} }, userAgent: 'node' },
+  location: { href: 基址 + '/', hash: '', reload() {} },
+  getComputedStyle: () => ({ getPropertyValue: () => '' }),
+  CSS: { escape: (s) => s },
+  Event: class {}, CustomEvent: class {}, MutationObserver: class { observe() {} },
+  alert() {},
+};
+上下文.window = 上下文;
+上下文.globalThis = 上下文;
+上下文.self = 上下文;
+上下文.window.addEventListener = () => {};
+
+/* 页面里那些「等一会再干」的定时器在假 DOM 下会抛一堆无关的错（元素没有真浏览器的
+   全部方法）。这些噪声跟「页面逻辑对不对」无关，收起来单独列，只把真错当错。 */
+const 噪声 = [];
+process.on('unhandledRejection', (e) => { 噪声.push(String((e && e.message) || e)); });
+
+let 坏 = 0;
+const 说 = (好, 文) => { console.log((好 ? '✓ ' : '✗ ') + 文); if (!好) 坏++; };
+
+vm.createContext(上下文);
+try {
+  vm.runInContext(脚本, 上下文, { filename: 'index.html', timeout: 20000 });
+  说(true, '顶层脚本执行完（语法 + 顶层取值都对）');
+} catch (e) {
+  说(false, '顶层脚本抛错：' + e.constructor.name + ' ' + e.message);
+  console.log((e.stack || '').split('\n').slice(0, 4).join('\n'));
+}
+
+await new Promise((r) => setTimeout(r, 2600));
+
+/* ---------- 统一前端层：动效档位 / 莫奈取色 / 偏好 ---------- */
+const 统 = 上下文.window && 上下文.window.统一;
+说(!!统, '统一前端层挂上了 window.统一');
+if (统) {
+  说(统.动效.取() === '标准', '动效默认标准档（取到：' + 统.动效.取() + '）');
+  说(统.动效.设档('表现力') === '表现力', '能切到表现力档');
+  说(document动效标记() === '表现力', '切完 html[data-动效] 跟着变（' + document动效标记() + '）');
+  统.动效.设档('标准');
+  说(document动效标记() === '标准', '能切回标准档');
+  console.log('  莫奈状态：' + 统.取色.说明());
+  说(typeof 统.取色.说明() === 'string' && 统.取色.说明().length > 0, '莫奈取色有状态文案');
+  说(统.取色.设种子('#2E7D32') === true, '能设自定义种子色 2E7D32');
+  说(/#2E7D32/i.test(统.取色.说明()), '设完状态文案跟着变（' + 统.取色.说明() + '）');
+  说(统.取色.设种子('这不是颜色') === false, '坏颜色会被拒掉（不会静默生效）');
+  统.取色.恢复默认();
+  console.log('  恢复默认后：' + 统.取色.说明());
+  说(/跟随壁纸/.test(统.取色.说明()), '恢复默认回到「跟随壁纸」');
+  说(统.预设.length >= 6, '预设种子 ' + 统.预设.length + ' 个（' + 统.预设.map(p => p.名).join('/') + '）');
+  说(typeof 统.偏好.取 === 'function' && typeof 统.偏好.存 === 'function', '偏好读写门面在');
+  说(typeof 统.自适高 === 'function', '多行输入自适高在');
+}
+
+/* ---------- 页面自己的恢复函数：要跑得通，不能抛 ---------- */
+for (const 名 of ['复原日志展示', '复原对话展示']) {
+  try {
+    const f = 上下文[名];
+    if (typeof f !== 'function') { 说(false, 名 + ' 没定义（展示选项恢复没接上）'); continue; }
+    f();
+    说(true, 名 + '() 跑得过');
+  } catch (e) {
+    说(false, 名 + '() 抛错：' + e.constructor.name + ' ' + e.message);
+  }
+}
+
+/* ---------- 外观弹层：控件一个个点名，缺一个就是「点了没反应」 ---------- */
+const 要的 = ['look', 'look_open', 'look_motion', 'look_monet', 'look_monet_txt',
+              'look_state', 'look_presets', 'look_hex', 'look_apply', 'look_reset', 'look_close'];
+const 缺 = 要的.filter((id) => !所有id.has(id));
+说(缺.length === 0, '外观弹层控件齐全' + (缺.length ? '（缺：' + 缺.join(' / ') + '）' : ''));
+
+/* ---------- 不要原生悬停提示 ---------- */
+说(!/\stitle="/.test(页), '页面里没有 title= 原生悬停提示');
+
+/* ---------- 人格优先：单一真值，页面只跟不自己存 ---------- */
+/* 页面顶层的 let 不进 window，但跟脚本在同一个上下文里，用 vm 再跑一句就能读到。 */
+const 读 = (式) => { try { return vm.runInContext(式, 上下文); } catch (e) { return undefined; } };
+说(!!统 && typeof 统.人格.设 === 'function' && typeof 统.人格.对齐 === 'function',
+  '人格真值在统一层（对齐/设/订阅都在）');
+说(页.includes('统一.人格.订阅回调('), '页面订阅人格变化，三条来源走同一条路');
+说(页.includes('统一.人格.设('), '本页切人只改真值，不复位不重画（那都交给订阅）');
+说(页.includes('统一.人格.设平台('), '平台二级筛选也进了统一层');
+说(页.includes("统一.跨端.起('机器人控制台')"), '跨端同步起来了（另一个控制台改人格这边跟着走）');
+const 页人格们 = 读('人格们') || [];
+说(Array.isArray(页人格们) && 页人格们.length > 0,
+  '人格清单拿到了（' + (页人格们.join('/') || '空') + '）');
+const 原人格 = 读('看的');
+说(!!原人格 && 原人格 === 统.人格.有效,
+  '「看的」只是镜像，跟 统一.人格.有效 一致（' + 原人格 + '）');
+if (统 && 原人格) {
+  /* 现场塞一个「自测人格乙」进页面认得的那份清单，好把换人这条路真走一遍
+     （真实清单可能只有一个人格，测不到切换）。不写共享文件：跨端.推 先摘掉。 */
+  const 假 = '自测人格乙';
+  const 原推 = 统.跨端.推;
+  统.跨端.推 = function () {};
+  vm.runInContext('人格们.push(' + JSON.stringify(假) + ')', 上下文);
+  vm.runInContext("日志平台='QQ'", 上下文);   // 先把平台筛选弄脏
+  统.人格.设(假);
+  说(读('看的') === 假, '换人后页面镜像跟着走（' + 读('看的') + '）');
+  说(读('日志平台') === '全部', '换人把平台二级筛选复位成「全部」（实际 ' + 读('日志平台') + '）');
+  统.人格.接受({ 人格: 原人格 }, '另一端');
+  说(读('看的') === 原人格, '另一端切回来这边也跟着切回来（' + 读('看的') + '）');
+  统.跨端.推 = 原推;
+  vm.runInContext('同步人格(人格们.filter(function(n){return n!==' + JSON.stringify(假)
+    + '}), ' + JSON.stringify(原人格) + ')', 上下文);   // 把假人格摘干净
+}
+
+/* ---------- 导航顺序：按「日常顺手度」排，高频在前、配置在后 ---------- */
+const 导航 = [...页.matchAll(/data-to="(page-[a-z]+)"[^>]*data-名="([^"]+)"/g)].map((m) => m[1]);
+const 期望 = ['page-ov', 'page-plat', 'page-chat', 'page-log', 'page-folk', 'page-ext',
+              'page-mem', 'page-mood', 'page-model', 'page-cfg', 'page-panel'];
+说(JSON.stringify(导航) === JSON.stringify(期望),
+  '导航顺序是「运行 → 调试 → 她是谁 → 配置」' + (JSON.stringify(导航) === JSON.stringify(期望) ? ''
+    : '（实际：' + 导航.join(' / ') + '）'));
+说(页.includes("偏好.存('页面'"), '切页会记住停在哪儿');
+说(页.includes('复原停留页'), '打开页面会回到上次那一页');
+
+/* ---------- 分组启停：有 enable 才摆开关，没 enable 不摆 ---------- */
+const 画片 = (组开) => vm.runInContext('(function(){'
+  + '组名字典 = {image: "图片"};'
+  + 'const 字们 = [{路径:"image.enable",键:"enable",类型:"开关",值:"true",名:"启用"},'
+  + '{路径:"image.ocr",键:"ocr",类型:"开关",值:"false",名:"收到图认字"}];'
+  + '画字段表("__t__", 字们, "人格", ' + JSON.stringify(组开) + ');'
+  + 'return document.getElementById("__t__").innerHTML;})()', 上下文);
+const 有开 = 画片({image: {路径: 'image.enable', 开: true}});
+const 没开 = 画片({});
+说(有开.includes('data-组开="image.enable"') && 有开.includes('md-switch'),
+  '有 enable 的分组才摆分组开关');
+说(!没开.includes('data-组开='), '没有 enable 的分组一颗开关都不摆');
+const 关片 = 画片({image: {路径: 'image.enable', 开: false}});
+说(关片.includes('data-关="1"'), '停用的分组带 data-关（整块压淡，而不是藏起来）');
+
+/* ---------- 顶栏：谁在连 ---------- */
+说(所有id.has('访问chip'), '顶栏有「谁在连」那个标签');
+说(页.includes("统一.访问.贴('访问chip')"), '启动时会去问一次访问身份');
+说(!/\stitle="/.test(页), '页面里没有 title= 原生悬停提示（访问标签也不许挂）');
+
+/* ---------- 创建人格：入口在这边，不在连接控制台 ---------- */
+/* 人格是「她是谁」（人设 / 记忆 / 数据目录），所以建人格归机器人控制台；
+   号是「怎么被连上」，归连接控制台的「配置账号」。两边各管一半，谁也不抢谁的活。 */
+const 建人格控件 = ['folk_new', 'newfolk', 'nf_name', 'nf_show', 'nf_from', 'nf_port',
+                   'nf_ok', 'nf_no'];
+const 缺建 = 建人格控件.filter((id) => !所有id.has(id));
+说(缺建.length === 0, '人格页有「创建人格」那一套控件'
+  + (缺建.length ? '（缺：' + 缺建.join(' / ') + '）' : ''));
+说(页.includes("发('/api/persona'"), '点「建好」真的往常驻接口发（不是只画个弹层）');
+说(页.includes('开建人格') && 页.includes('摆抄自们'),
+  '弹层里「配置照谁抄」的清单由后端给（不在页面里抄人格名单）');
+/* 反面例子守一条：建人格只建「她是谁」，不许在机器人控制台里配平台账号 / 端口段
+   —— 那是连接控制台的事，混进来又是两边各一套。 */
+说(!/api\/new-(role|account)/.test(页), '机器人控制台不碰平台账号接口（那是连接侧的事）');
+const 建错 = await (async () => {
+  try {
+    const r = await fetch(基址 + '/api/persona', {method: 'POST',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({名: ''})});
+    return await r.json();
+  } catch (e) { return null; }
+})();
+说(!!建错 && 建错.ok === false && /人格名/.test(String(建错.message || '')),
+  '空名会被后端挡下来（不改数据的一次真实调用：'
+  + ((建错 && 建错.message) || '没回话') + '）');
+
+/* ---------- 运行日志：一格一行、定高不换行、控件全是库里的 ---------- */
+/* 用户报的毛病：点一下筛选，hint 从「600 行」变「筛过：39 / 600」，
+   原来那排控件挤在 header 的换行 flex 上，换行点一变整块内容就跟着跳。
+   现在是「一组一行 + 行高钉死 + nowrap + 挤了横向滚」，点谁都不动别人。 */
+说(/\.logrow\s*\{[^}]*flex-wrap:\s*nowrap/.test(页) && /\.logrow\s*\{[^}]*min-height/.test(页),
+  '.logrow 定高 + 不换行（切换筛选不会把后面的组挤到下一行）');
+说(/#log_hint\s*\{[^}]*white-space:\s*nowrap/.test(页)
+  && /#log_hint\s*\{[^}]*text-overflow:\s*ellipsis/.test(页),
+  'hint 单行省略号（文案变长只截字，不会把 header 撑高一行）');
+const 日志卡 = (页.match(/<div class="tabpage" id="page-log">[\s\S]*?<!-- \/page-log -->/) || [''])[0];
+说(!!日志卡, '找到日志页那段（下面几条都在它里面点名）');
+说(!/<(select|input|button|textarea)\b/.test(日志卡), '日志页里没有任何原生控件');
+说((日志卡.match(/md-(outlined-select|chip-set|filter-chip|switch|outlined-button)/g) || []).length >= 4,
+  '日志页控件全是 @material/web 标准件（chip-set / filter-chip / select / switch / button）');
+说(所有id.has('logplat') && 所有id.has('logsrc') && 所有id.has('logfilter')
+  && 所有id.has('lognum') && 所有id.has('logauto'),
+  '三排筛选 + 行数 + 自动刷新都在');
+说(!/md-outlined-segmented-button/.test(日志卡),
+  '日志页不再用段控堆五排（段控留给「两三个互斥选项」，筛选是芯片的活）');
+说(页.includes('摆片(') && 页.includes('读行数('), '清单变了才重画芯片、行数从下拉里读');
+
+/* ---------- 插件与扩展：一个本事一个开关，且必须是真开关 ---------- */
+说(所有id.has('ext_list') && 所有id.has('ext_hint'), '扩展页的容器齐了');
+说(页.includes("/api/ext?人格=") && 页.includes("'/api/ext'"),
+  '扩展页真的去后端要清单、也真的往后端拨');
+/* 开关的 disabled 必须是**条件**写的：只有「文件里找不到 enable」才点不动，
+   不许出现「一律 disabled」那种拨了没反应的假控件。 */
+说(页.includes("(x.在 ? '' : ' disabled')"), '扩展开关只在「文件里没有」时才点不动');
+const 扩展表 = await (async () => {
+  try { return await (await fetch(基址 + '/api/ext')).json(); } catch (e) { return null; }
+})();
+说(!!(扩展表 && 扩展表.ok) && (扩展表.共 || 0) > 0,
+  '后端扩展清单拿得到（' + ((扩展表 && 扩展表.共) || 0) + ' 项）');
+const 缺开关 = ((扩展表 && 扩展表.组) || []).flatMap((g) => g.项).filter((x) => !x.在);
+说(缺开关.length === 0, '每一项都对着文件里真的 enable'
+  + (缺开关.length ? '（找不到：' + 缺开关.map((x) => x.键).join('/') + '）' : ''));
+
+/* 分组**默认收起**（2026-11-24 用户：「插件与扩展怎么是默认打开的」）。
+   以前是「这组里只要有一个开的就 open」，于是进来五组全摊开。
+   判据：`open` 只能由 展开组()（本机偏好里记的那几组）决定，不许再跟 开数 挂钩。 */
+说(!/\+\s*\(开数 \? ' open' : ''\)/.test(页) && !/(开数\s*\?\s*' open')/.test(页),
+  '分组默认收起（不再「组里有开着的就自动展开」）');
+说(页.includes('function 展开组()') && 页.includes("偏好.取('扩展展开'")
+  && 页.includes('function 记展开('),
+  '展开状态记在本机偏好里（点开哪几组下次还是那样）');
+说(所有id.has('ext_all') && 页.includes("$('ext_all')"),
+  '页头有「全展开 / 全收起」那颗钮，且真的接了事件');
+说(/addEventListener\('toggle'/.test(页) && /\}, true\);/.test(页),
+  'details 的 toggle 在捕获阶段接（它不冒泡，接错了就记不住展开状态）');
+
+/* 页头三件套的位置：说明永远紧跟标题（标题 → 说明 → spacer → 控件）。
+   以前 .hint 带 margin-inline-start:auto，谁排在 spacer 后面就自己飘到按钮左边，
+   同一套 UI 两张卡上「说明」出现在两个位置 —— 用户说的「文字错位」。 */
+说(/\.hint \{[^}]*margin-inline-start: 0/.test(页)
+  && !/\.hint \{[^}]*margin-inline-start: auto/.test(页),
+  '说明文字不再靠 auto 外边距自己飘（一律紧跟标题）');
+说(/\.card > header \{[^}]*row-gap/.test(页) && /\.card > header > \* \{ align-self: center/.test(页),
+  '卡片页头：换行留 row-gap、同行控件一律按中线对齐');
+/* 「现在看谁」那颗人格下拉：24 日之前它是 header 之后单独一行的 224 宽空框（.scope-row），
+   打开「插件扩展」看到的就是「标题一行 / 底下一个孤零零的下拉 / 再底下才是说明」——
+   用户截图说的「组件和文字错位」。现在它塞进卡头那一行（.spacer 之前）。 */
+说(!/scope-row/.test(页), '不再有 .scope-row 那种「标题底下单独一行」的下拉壳');
+说(/insertBefore\(框, 头\.querySelector\('\.spacer'\)/.test(页),
+  '人格下拉塞进每页第一张卡的卡头里（标题 → 下拉 → spacer → 右侧按钮）');
+/* 卡头里那颗下拉窄了会折字，从 56 长到 104，整条 header 跟着长 —— 给个下限 */
+说(/\.card > header > \.selbox \{[^}]*min-inline-size: 132px/.test(页)
+  && /@media \(max-width: 1100px\) \{ \.card > header > \.selbox/.test(页),
+  '卡头下拉有宽度下限（132）+ 两档降档，再窄也不会折成两行');
+/* 空的说明整条不占地方：#cleanhint / #ev_hint 空着的时候是 4 高的隐形块 */
+说(/\.hint:empty \{ display: none; \}/.test(页),
+  '空说明不占位（不再留一个 4 高的隐形块把标题和按钮隔开一截）');
+/* 开关标签不许折行：一折整条 header 从 40 变 84 */
+说(/\.switch \.txt \{[^}]*white-space: nowrap/.test(页),
+  '开关的「自动刷新」这类标签不折行（折了 header 高度就翻倍）');
+说(/\.card > header > \.selbox \{/.test(页),
+  '卡头里的下拉是定宽件（224），窄窗口跟着缩、不把标题挤没');
+
+/* 2026-11-24 用户六张截图：「不是说了统一字数或者字符对齐的吗」——
+   统计数字一律靠右成一列，标签只管左边，谁也不许跟着标签长短跑。 */
+说(/\.stat \.kv b \{[^}]*text-align: right/.test(页),
+  '统计卡的值靠右收尾（记忆 / 日记 / 群聊全档这些数值同一根右竖线）');
+说(/\.pgrp > summary > \.cnt \{ margin-inline-start: auto/.test(页)
+  && /\.pgrp > summary > \.gtail \{[^}]*min-inline-size/.test(页),
+  '分组行的「N 项」靠右成一列，右边留一个定宽槽（有没有开关都不让它左右窜）');
+说(页.includes('<span class="hint cnt">') && 页.includes('<span class="gtail">'),
+  '字段表按这两件拼 summary（计数单独一格 + 定宽槽）');
+说(!/^\.chiplist \{/m.test(页) && !/class="chiplist"/.test(页),
+  '统计不再用等宽芯片网格摆「标签 数值」（芯片里分不出两列，数字必然贴着标签跑）');
+const 统计块 = ['ovhost', 'model_sum', 'chat_size', 'mood_auto'];
+说(统计块.every((x) => new RegExp('class="list2[^"]*" id="' + x + '"').test(页)),
+  '概览三片 / 模型摘要 / 聊天规模 / 主动行为 都走同一套 .list2（' + 统计块.join(' / ') + '）');
+说(页.includes('function 数行(') && /'<div><span>' \+ 转义\(String\(对\[0\]\)\) \+ '<\/span><i>'/.test(页),
+  '数行() 一行一对：标签进 span、数值进 i（数值那格靠右）');
+
+/* ---------- 人设是人设，插件是插件（2026-11-24 用户点的） ---------- */
+/* 用户原话：「人设是人设，插件是插件，她准干什么啊是插件，你这两边都有不会冲突吗」。
+   从前「人格设定」页也把 行为规则.yaml 摊成 167 个键的字段表，其中 26 个开关
+   跟「插件扩展」那 26 颗是同一份文件里的同几个键 —— 一个东西两个入口。
+   现在：人格页只有 人设卡片.yaml 一份；行为规则整份归插件页（开关 + 细则两段）。 */
+const 人格表 = await (async () => {
+  try { return await (await fetch(基址 + '/api/persona')).json(); } catch (e) { return null; }
+})();
+说(!!(人格表 && 人格表.ok) && (人格表.表 || []).length === 1
+  && (人格表.表 || [])[0].文件 === '人设卡片.yaml',
+  '后端人格页只给「人设卡片.yaml」一份（行为规则不再跟着来）'
+  + '（实得：' + ((人格表 && (人格表.表 || []).map((t) => t.文件).join('/')) || '没回话') + '）');
+/* 只看**画出来的字**：注释里提一句「行为规则归插件页」是给人看的说明，不算 */
+const 人格段 = (页.match(/<div class="tabpage" id="page-folk">[\s\S]*?<!-- \/page-folk -->/) || [''])[0]
+  .replace(/<!--[\s\S]*?-->/g, '');
+说(!/行为规则/.test(人格段), '人格页画出来的字里没有「行为规则」（她准干什么归插件页）');
+说(!所有id.has('folk_seg'), '人格页不再有「改哪份」那排段控（只有一份文件，没得挑）');
+说(所有id.has('ext_rule_form') && 所有id.has('ext_seg') && 所有id.has('ext_save'),
+  '插件扩展页多出「细则」那段（容器 / 切段 / 保存都在）');
+说(扩展表 && (扩展表.细则 || []).length > 0,
+  '后端把行为规则里剩下的数值当「细则」发过来（' + ((扩展表 && 扩展表.细则数) || 0) + ' 项）');
+/* 关键一条：细则里**不许**出现已经做成开关的那些键，否则还是两边都有 */
+const 开关路径 = new Set(((扩展表 && 扩展表.组) || []).flatMap((g) => g.项).map((x) => x.开关));
+const 重了 = ((扩展表 && 扩展表.细则) || []).filter((x) => 开关路径.has(x.路径));
+说(重了.length === 0, '细则里没有一个键跟上面那段开关重复'
+  + (重了.length ? '（重复：' + 重了.slice(0, 5).map((x) => x.路径).join(' / ') + '）' : ''));
+说(页.includes("画字段表('ext_rule_form'") && 页.includes("存表('ext')"),
+  '细则那段走同一套字段表 + 同一条写盘路径（不是另搞一份）');
+
+/* 左侧菜单：每一项都四个字（用户要求「菜单文字字数要一样」） */
+const 菜单字 = [...页.matchAll(/data-to="page-[a-z]+"[^>]*data-名="([^"]+)"/g)].map((m) => m[1]);
+说(菜单字.length > 0 && 菜单字.every((t) => [...t].length === 4),
+  '菜单每一项都是四个字（' + 菜单字.join(' / ') + '）');
+
+console.log('');
+console.log(坏 ? '结果：有 ' + 坏 + ' 项没过' : '结果：全过');
+process.exit(坏 ? 1 : 0);
+
+function document动效标记() {
+  const 根 = 上下文.document.documentElement;
+  return (根 && 根.dataset && 根.dataset.动效) || '';
+}

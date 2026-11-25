@@ -1,0 +1,159 @@
+"""唯一启动入口：拉起 HTTP 回调服务与各后台线程。
+
+一个人格一个进程：`启动入口.py --人格 伊蕾娜`。
+
+为什么人格必须由启动参数定、不能"进程里切"：
+    路径、配置、数据目录、HTTP 口全是导入期就绑死的模块级常量，
+    进程里切换人格等于把一堆单例原地换血 —— 那是最容易出幽灵 bug 的写法。
+    一人格一进程，各自读自己的 数据/<人格>/网络配置.yaml，端口互不相干，
+    崩一个也不带走另一个。
+"""
+
+import os
+import sys
+import threading
+from http.server import ThreadingHTTPServer
+
+# 人格必须**在导入任何核心模块之前**定下来：路径与配置都是导入期就绑死的。
+# 所以这里先啃一遍命令行（--人格 X / --人格=X），再用环境变量传给 运行状态。
+def _定人格(参):
+    for i, 词 in enumerate(参):
+        if 词 == "--人格" and i + 1 < len(参):
+            return 参[i + 1].strip()
+        if 词.startswith("--人格="):
+            return 词.split("=", 1)[1].strip()
+    return ""
+
+
+_人格 = _定人格(sys.argv[1:])
+if not _人格 and ("-h" in sys.argv or "--help" in sys.argv):
+    print("用法：启动入口.py [--人格 <人格名>]\n"
+          "  不给 --人格 就按 数据/网络配置.yaml 里写的 人格（老用法），再不然取第一个数据目录。")
+    sys.exit(0)
+if _人格:
+    os.environ["QQBOT_人格"] = _人格
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from 核心.运行状态 import CFG, log
+from 通道.消息通道 import (Handler, heart_age_loop, )
+from 核心.定时任务 import auto_loop, daily_greet_loop, reminder_loop
+from 核心.好友申请 import request_loop
+from 核心.生活现场 import goal_loop as purpose_loop
+from 核心.夜间维护 import loop as night_loop
+from 核心.日程管理 import warm_up
+
+from 核心.学习引擎 import learning_loop
+
+def main():
+    # 跨会话上下文：把每人说过的话从聊天档案回填（模块加载完之后再做，避免循环导入）
+    try:
+        from 核心.运行状态 import load_user_lines
+        load_user_lines()
+    except Exception as e:                       # noqa: BLE001
+        log("回填跨会话发言失败: %s" % e)
+    port = int(CFG.get("listen_port"))
+    host = CFG.get("listen_host")
+    # 几个人格各跑一个进程，端口撞了第二个根本绑不上 —— 说清是谁占了，别让人对着
+    # "Address already in use" 猜是哪一个她。
+    try:
+        from 核心.运行状态 import 人格 as _人格名, 端口占用者 as _占
+        _别人 = _占(port, 排除=_人格名)
+        if _别人:
+            log("端口 %s 已经被「%s」占了（数据/%s/网络配置.yaml 里写着同一个 listen_port）"
+                % (port, _别人, _别人))
+            log("一个人格一个进程：把这个人格的 listen_port 改成别的口，再启一次。")
+            sys.exit(1)
+        log("人格：%s（数据/%s/）| 监听 %s:%s" % (_人格名, _人格名, host, port))
+    except SystemExit:
+        raise
+    except Exception as e:                       # noqa: BLE001
+        log("端口检查没做成（照常启动）：%s" % e)
+    try:
+        from 系统.能力桥接 import summary as mcp_summary
+        log("MCP 平台：%s" % mcp_summary())
+    except Exception as e:                       # noqa: BLE001
+        log("MCP 探测失败: %s" % e)
+    try:
+        from 核心.运行状态 import endpoint_summary
+        log("端点：%s" % endpoint_summary())        # 一个号一段，各报各的
+    except Exception as e:                       # noqa: BLE001
+        log("端点探测失败: %s" % e)
+    try:
+        # 探一下对面有哪些扩展接口（空间/戳一戳这些）——只问接口，不问它是谁
+        from 通道.协议适配 import probe as _proto_probe
+        from 通道.消息通道 import onebot_api as _proto_api
+        _proto_probe(_proto_api)
+    except Exception as e:                       # noqa: BLE001
+        log("扩展接口探测失败: %s" % e)
+    try:
+        from 系统 import 桌面能力 as 屏幕工具
+        log("动手通道：%s" % 屏幕工具.capabilities_text())   # 输入/窗口/截图各走哪条路
+        if getattr(屏幕工具, "TESSDATA", ""):
+            log("OCR 语料：chi_sim 可用（%s）" % 屏幕工具.TESSDATA)
+        else:
+            # 少了中文语料，tesseract 会把中文图认成一串乱码英文，比认不出更误导
+            log("OCR 语料：缺 chi_sim，中文图认不了——把 chi_sim.traineddata 放进 "
+                "素材/文字语料/ 就好")
+    except Exception as e:                       # noqa: BLE001
+        log("动手通道探测失败: %s" % e)
+    log("=" * 56)
+    log("DeepSeek x QQ 机器人启动: http://%s:%s%s" % (host, port, CFG.get("listen_path")))
+    if CFG.get("group_enable"):
+        group_desc = "开启（@ 必回，其余由模型判断接不接）"
+    else:
+        group_desc = "关闭"
+    log("模型: %s | API Key: %s | 私聊白名单: %s | 私聊黑名单: %s | 群聊: %s | 群白名单: %s | %s" % (
+        CFG["deepseek"]["model"],
+        "已配置" if CFG["deepseek"].get("api_key") else "未配置",
+        CFG.get("private_whitelist"),
+        CFG.get("private_blacklist"),
+        group_desc,
+        CFG.get("group_whitelist"),
+        "群引用: %s | 私聊引用: %s"
+        % ("开" if CFG.get("reply_quote_group") else "关",
+           "开" if CFG.get("reply_quote_private") else "关")))
+    log("=" * 56)
+    try:                       # 群近况、会话历史都是 聊天全档 的视图：全部模块加载完之后再派生
+        from 核心.运行状态 import load_group_recent, rebuild_sessions
+        load_group_recent()
+        rebuild_sessions()
+    except Exception as e:     # noqa: BLE001
+        log("从聊天全档派生失败: %s" % e)
+    threading.Thread(target=auto_loop, daemon=True, name="auto-tasks").start()
+    threading.Thread(target=reminder_loop, daemon=True, name="reminders").start()
+    threading.Thread(target=daily_greet_loop, daemon=True, name="daily-greet").start()
+    threading.Thread(target=learning_loop, daemon=True, name="learning").start()
+    threading.Thread(target=warm_up, daemon=True, name="schedule").start()
+    threading.Thread(target=heart_age_loop, daemon=True, name="proto-watch").start()
+    threading.Thread(target=request_loop, daemon=True,
+                     name="friend-requests").start()
+    threading.Thread(target=purpose_loop, daemon=True, name="purpose").start()
+
+    threading.Thread(target=night_loop, daemon=True, name="night-work").start()
+
+    def _warm_meme():
+        try:                       # 梗词典的索引有 6881 个键，提前建好，别让第一条消息等
+            from 核心.网络梗库 import available, _index
+            if available():
+                _index()
+        except Exception as e:     # noqa: BLE001
+            log("梗词典预热失败: %s" % e)
+
+    threading.Thread(target=_warm_meme, daemon=True, name="meme-warm").start()
+    log("协议端看门狗已启动：只看心跳（协议端每 30 秒推一次），不再轮询 get_status")
+    # 备份和记忆维护都不再单独定时：她睡着以后由「夜间维护」一起做
+    # （睡着的时段没人说话、磁盘闲着，正是搬几十上百兆的时候）
+    log("备份排在睡眠时段：每夜一份，保留最近 %s 份（不按小时算）"
+        % CFG.get("上限")["备份保留份数"])
+    srv = ThreadingHTTPServer((host, port), Handler)
+    srv.daemon_threads = True
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        log("收到退出信号，正在关闭")
+    finally:
+        srv.server_close()
+
+if __name__ == "__main__":
+    main()

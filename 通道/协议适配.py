@@ -1,0 +1,157 @@
+"""协议适配：把「我们用的 action」和「对面支持什么」隔开一层。
+
+机器人眼里只有一个 OneBot 端点，**不知道底下装的是谁**（自研的、NapCat、还是别家）。
+换端真正的麻烦不是标准接口，而是我们顺手用惯的那些**扩展**：
+空间（说说/点赞/评论）、正在输入、戳一戳、好友申请扩展……各家叫法都不一样。
+
+所以这里做三件事：
+  1. 启动时探一下端点（get_version 只用来打日志；扩展能力**问接口**，不问名字）；
+  2. 扩展 action 统一走别名表（能映射的映射，映射不了的返回 None 让调用方降级）；
+  3. 端点上没有的扩展默认关掉 —— 宁可少一个功能，也不要每次调用都报一堆错。
+"""
+
+import time
+
+from 核心.运行状态 import log
+
+# OneBot11 标准动作：换谁都得有
+STANDARD = {
+    "get_login_info", "get_group_list", "get_friend_list", "get_group_member_list",
+    "get_forward_msg", "get_image", "get_file", "send_msg", "send_private_msg",
+    "send_group_msg", "set_group_add_request", "set_friend_add_request",
+    "delete_msg", "get_msg", "set_group_ban",
+}
+
+# 各家自己加的：名字一样不多，功能一样更少
+ALIAS = {
+    # 戳一戳：有的端分 group_poke / friend_poke，有的统一 send_poke
+    "group_poke": "send_poke",
+    "friend_poke": "send_poke",
+    # 正在输入：有的端叫 set_input_status，有的没有
+    "set_input_status": "set_input_status",
+}
+
+# 我们额外用到的扩展动作（OneBot 11 标准里没有这些，实测有的端实现了）
+扩展动作 = {
+    "send_qzone_msg", "delete_qzone_msg", "get_qzone_feeds", "get_qzone_msg_list",
+    "like_qzone", "comment_qzone", "get_profile_like",
+    "set_doubt_friends_add_request", "get_doubt_friends_add_request",
+    "set_self_longnick",
+}
+
+PROTO = {"按端": {}, "ts": 0.0}
+_warned = set()
+
+
+def _条(号=""):
+    """一个号一段：能力**按端点各记各的**。
+
+    以前是一份全局 PROTO：两个号一起跑时，A 号没有空间接口被判死，
+    B 号有也一起被关掉 —— 一个号的短板拖累另一个号。
+    """
+    from 核心.运行状态 import 当前号, 主号
+    名 = str(号 or 当前号() or 主号() or "默认")
+    return PROTO["按端"].setdefault(名, {"name": "", "ext": True, "ts": 0.0})
+
+
+def probe(onebot_api):
+    """启动时把端点表里的**每个号**各探一遍：名字只进日志，扩展能力拿只读接口试。
+
+    以前这里是按 app_name 里有没有 "snow"/"qqhook" 判扩展 —— 那是拿厂牌当能力表：
+    换个端、或者同一个端改个名字，空间说说/点赞/改签名/戳一戳就整片被关掉。
+    现在改成探一个只读的扩展接口（get_profile_like：查自己收到多少赞），
+    它答得上来就说明这套扩展在；答不上来先按在跑，等第一次调用失败再关（见 判失败）。
+    """
+    from 核心.运行状态 import 端点表, 设当前号
+    表 = 端点表()
+    if not 表:
+        log("[协议] 没有端点可探（网络配置.yaml 里既没有 端点: 也没有 onebot_url）")
+        return PROTO
+    for 段 in 表:
+        号 = 段["uin"]
+        记 = _条(号)
+        记.update(name="", ext=True, ts=time.time())
+        旧号 = 设当前号(号)
+        try:
+            ver = onebot_api("get_version", timeout=8) or {}   # 参数一律走关键字
+            data = (ver.get("data") if isinstance(ver, dict) else None) or {}
+            记["name"] = " ".join(x for x in (str(data.get("app_name") or ""),
+                                             str(data.get("app_version") or "")) if x).strip()
+        except Exception as e:                                # noqa: BLE001
+            log("[协议] %s 问 get_version 没答上来：%s" % (号 or "?", e))
+        try:
+            # onebot_api(action, timeout=None, **params)：参数必须当关键字传，
+            # 传成第二个位置参数会落到 timeout 上（自测时踩过，探测永远判「没有」）
+            答 = onebot_api("get_profile_like", timeout=8, count=1)
+            好 = isinstance(答, dict) and (答.get("status") == "ok" or 答.get("retcode") == 0)
+        except Exception:                                     # noqa: BLE001
+            好 = False
+        finally:
+            设当前号(旧号)
+        # 探到了就确认「在」；探不到**不急着关** —— 启动早期自己的 uid 表还没热起来，
+        # 这类接口本来就会答不上来（实测：mock 起来时 get_profile_like 就回 1404）。
+        # 真没有的话，第一次调用就会失败，那时由 判失败() 一次关掉。
+        if 好:
+            记["ext"] = True
+        log("[协议] %s 端点：%s（扩展接口%s）"
+            % (号 or "?",
+               记["name"] or "未上报",
+               "在" if 好 else "待确认，先按在跑，第一次调用失败就关掉"))
+    PROTO["ts"] = time.time()
+    return PROTO
+
+
+def 判失败(act):
+    """扩展动作没答上来：**这个号**的端点就是没有这东西，之后别再试（只喊一次）。"""
+    名 = str(act or "")
+    if 名 not in 扩展动作 and 名 not in ALIAS:
+        return
+    记 = _条()
+    if 记.get("ext"):
+        记["ext"] = False
+        log("[协议] %s 上没有 %s → 这个号的扩展功能先全关着（标准接口不受影响）"
+            % (_条名(), 名))
+
+
+def _条名():
+    from 核心.运行状态 import 当前号
+    return 当前号() or "主号"
+
+
+def adapt(action, params=None):
+    """(真正要调的 action, 参数)；这一端不支持就返回 (None, None)。
+
+    调用方不用改：onebot_api 里拿到 None 就当"这功能这会儿没有"，静默降级。
+    """
+    act = str(action or "")
+    params = params if isinstance(params, dict) else {}
+    if act in STANDARD:
+        return act, params
+    if act in 扩展动作 and not _条().get("ext"):
+        if act not in _warned:
+            _warned.add(act)
+            log("[协议] %s 在这个端点上没有，相关功能先关着" % act)
+        return None, None
+    # 别名：参数名可能也得跟着换（poke 一类）
+    if act in ALIAS:
+        real = ALIAS[act]
+        if real == "send_poke":
+            p = dict(params)
+            gid = p.pop("group_id", None)
+            uid = p.pop("user_id", None) or p.pop("qq", None)
+            p["user_id"] = uid
+            if gid:
+                p["group_id"] = gid
+            return real, p
+        return real, params
+    return act, params
+
+
+def info():
+    """给面板/自检看的一行：每个号一段。"""
+    段们 = PROTO.get("按端") or {}
+    if not 段们:
+        return "未探测"
+    return " · ".join("%s %s（扩展%s）" % (号, 记.get("name") or "未探测",
+                                          "开" if 记.get("ext") else "关")
+                      for 号, 记 in 段们.items())

@@ -1,0 +1,1657 @@
+"""QQ 通道层：OneBot HTTP 收发、消息解析、分条、表情/语音、HTTP 回调入口。"""
+
+import base64
+import collections
+import json
+import os
+import random
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+
+from 核心.运行状态 import 机器根
+from 核心.运行状态 import (cfg_get, check_can_trigger, media_dir, set_active_lock, send_epoch,
+                           note_bot_msg, CFG, GROUP_RECENT, META_STAT, POKE_LAST, RECV_STAT, SEEN, SEEN_LOCK, SELF_QQ, 
+                           SELF_NICK, SEM, log, remember_sent, sent_by_me, TS_FMT,
+                           记心跳, 心跳们, 主号, 端点, 端点表, 端点当前, 设当前号, 当前号, 我的号,
+                           设平台, 平台,
+)
+from 核心.日程管理 import current_activity
+
+_T_API = float(cfg_get("超时.接口请求"))
+
+
+def http_json(url, payload=None, token=None, timeout=60):
+    data = None if payload is None else json.dumps(payload).encode("utf-8")
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer %s" % token
+    req = urllib.request.Request(url, data=data, headers=headers,
+                                 method="POST" if data is not None else "GET")
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        body = r.read().decode("utf-8", "replace")
+    return json.loads(body) if body.strip() else {}
+
+def onebot_api(action, timeout=None, **params):
+    # 端点适配：标准动作照发，扩展动作按对面的支持情况映射或者直接降级。
+    # 以后换一个端点只改 协议适配 里的表，这里不用动。
+    原名 = action
+    try:
+        from 通道.协议适配 import adapt as _adapt
+        action, params = _adapt(action, params)
+    except Exception:                       # noqa: BLE001
+        pass
+    if not action:
+        return None
+    # 用哪个号发：这条线程正在替谁干活就用谁的地址（协议端投递进来时按 self_id 设好）。
+    # 以前这里恒用 CFG["onebot_url"] —— 第二个号一接上，回复就会从小号的嘴里出来。
+    条 = 端点当前()
+    if not 条:
+        log("调用 OneBot 接口 %s 没发：没有可用的端点（网络配置.yaml 的 端点 里查一下）"
+            % action)
+        return None
+    url = 条["url"].rstrip("/") + "/" + action
+    try:
+        答 = http_json(url, params, 条["token"] or None,
+                       timeout=(timeout or _T_API))
+    except Exception as e:
+        log("调用 OneBot 接口 %s 失败: %s" % (action, e))
+        return None
+    # 扩展动作答不上来 → 告诉适配层：这一端没有，之后别再试
+    try:
+        if isinstance(答, dict) and 答.get("status") not in ("ok", None) \
+                and 答.get("retcode") not in (0, None):
+            from 通道.协议适配 import 判失败 as _判失败
+            _判失败(原名)
+    except Exception:                       # noqa: BLE001
+        pass
+    return 答
+
+CQ_AT_RE = re.compile(r"\[CQ:at,qq=([^,\]]+)[^\]]*\]")
+
+CQ_REPLY_RE = re.compile(r"\[CQ:reply,id=([^,\]]+)[^\]]*\]")
+
+IMG_CQ_RE = re.compile(r"\[CQ:image,[^\]]*?url=([^,\]]+)[^\]]*\]")
+
+def segments_text(raw):
+    """OneBot 的 array / CQ 字符串 → 纯文本。"""
+    if isinstance(raw, list):
+        parts = []
+        for seg in raw:
+            if not isinstance(seg, dict):
+                continue
+            stype = seg.get("type")
+            data = seg.get("data") or {}
+            if stype == "text":
+                parts.append(str(data.get("text", "")))
+            elif stype == "at":
+                qq = str(data.get("qq", ""))
+                parts.append("@%s " % qq if qq != "all" else "@全体成员 ")
+            elif stype == "image":
+                parts.append("[表情包]" if seg_is_sticker(seg) else "[图片]")
+            elif stype in ("mface", "marketface"):
+                parts.append("[表情包]")
+            elif stype == "video":
+                parts.append("[视频]")
+            elif stype == "record":
+                parts.append("[语音]")
+            elif stype == "file":
+                parts.append("[文件：%s]" % str(data.get("name") or data.get("file") or "未命名"))
+            elif stype == "face":
+                parts.append("")
+        return "".join(parts).strip()
+    text = str(raw or "")
+    text = re.sub(r"\[CQ:image,[^\]]*\]", "[图片]", text)
+    text = re.sub(r"\[CQ:video,[^\]]*\]", "[视频]", text)
+    text = re.sub(r"\[CQ:record,[^\]]*\]", "[语音]", text)
+    text = re.sub(r"\[CQ:face,[^\]]*\]", "", text)
+    text = CQ_AT_RE.sub(lambda m: "@%s " % m.group(1), text)
+    text = re.sub(r"\[CQ:reply,id=[^\]]*\]", "", text)
+    return text.replace("&#91;", "[").replace("&#93;", "]").strip()
+
+def collect_forwards(raw):
+    """合并转发的聊天记录：拿 segment 里的 id，好去接口把内容取回来。"""
+    ids = []
+    if isinstance(raw, list):
+        for seg in raw:
+            if not isinstance(seg, dict) or seg.get("type") != "forward":
+                continue
+            fid = str((seg.get("data") or {}).get("id") or "")
+            if fid:
+                ids.append(fid)
+    else:
+        for fid in re.findall(r"\[CQ:forward,id=([^\]]+)\]", str(raw or "")):
+            ids.append(fid)
+    return ids
+
+
+def forward_text(raw, limit_msgs=None, limit_chars=None):
+    """合并转发 → 一段带发言人的纯文本（"张三：……" 一行一条）。
+
+    取不到就返回空串。超过长度就截断，不把上下文撑爆。
+    """
+    ids = collect_forwards(raw)
+    if not ids:
+        return ""
+    cap_msgs = int(limit_msgs or cfg_get("forward.max_messages"))
+    cap_chars = int(limit_chars or cfg_get("forward.max_chars"))
+    out = []
+    for fid in ids[:2]:
+        resp = onebot_api("get_forward_msg", id=fid)
+        data = (resp or {}).get("data") or {}
+        msgs = data.get("messages") if isinstance(data, dict) else None
+        if not isinstance(msgs, list):
+            continue
+        for item in msgs:
+            if not isinstance(item, dict):
+                continue
+            sender = item.get("sender") or {}
+            who = str(sender.get("card") or sender.get("nickname") or "某人")
+            body = segments_text(item.get("message") or item.get("content") or "")
+            if not body:
+                continue
+            out.append("%s：%s" % (who, " ".join(body.split())))
+            if len(out) >= cap_msgs:
+                break
+    if not out:
+        return ""
+    text = "\n".join(out)
+    if len(text) > cap_chars:
+        text = text[:cap_chars] + "…（后面还有）"
+    return text
+
+
+def mentioned_me(raw, self_id):
+    if not self_id:
+        return False
+    if isinstance(raw, list):
+        for seg in raw:
+            if isinstance(seg, dict) and seg.get("type") == "at":
+                if str((seg.get("data") or {}).get("qq")) == str(self_id):
+                    return True
+        return False
+    return str(self_id) in CQ_AT_RE.findall(str(raw or ""))
+
+def quoted_me(raw, self_id):
+    if isinstance(raw, list):
+        ids = [str((seg.get("data") or {}).get("id")) for seg in raw
+               if isinstance(seg, dict) and seg.get("type") == "reply"]
+    else:
+        ids = CQ_REPLY_RE.findall(str(raw or ""))
+    return any(sent_by_me(mid) for mid in ids if mid)
+
+# 表情包在 OneBot 里也是 image 段，靠 sub_type/summary 区分（实测：
+#   表情包 sub_type=1 summary=[动画表情]；普通图 sub_type=0 summary=[图片]）
+# 不区分的话，表情包会被当成"发来的图"去描述、存进 Pictures，她还会说"你发的图…"
+STICKER_HINTS = ("动画表情", "商城表情", "[表情]")
+
+
+def seg_is_sticker(seg):
+    """这一段是不是表情包。"""
+    if not isinstance(seg, dict):
+        return False
+    stype = seg.get("type")
+    data = seg.get("data") or {}
+    if stype in ("mface", "marketface"):
+        return True
+    if stype != "image":
+        return False
+    try:
+        if int(data.get("sub_type") or 0) == 1:
+            return True
+    except (TypeError, ValueError):
+        pass
+    summary = str(data.get("summary") or "")
+    return any(w in summary for w in STICKER_HINTS)
+
+
+def collect_stickers(message):
+    """这条消息里的表情包 url。"""
+    out = []
+    limit = int(cfg_get("image.max_per_msg"))
+    if isinstance(message, list):
+        for seg in message:
+            if seg_is_sticker(seg):
+                url = (seg.get("data") or {}).get("url") or (seg.get("data") or {}).get("file") or ""
+                if url:
+                    out.append(str(url))
+    return out[:limit]
+
+
+def collect_images(message):
+    limit = int(cfg_get("image.max_per_msg"))
+    urls = []
+    if isinstance(message, list):
+        for seg in message:
+            if isinstance(seg, dict) and seg.get("type") == "image":
+                if seg_is_sticker(seg):        # 表情包另走 collect_stickers
+                    continue
+                data = seg.get("data") or {}
+                url = data.get("url") or data.get("file") or ""
+                if url:
+                    urls.append(str(url))
+    elif isinstance(message, str):
+        urls.extend(IMG_CQ_RE.findall(message))
+        for m in re.findall(r"\[CQ:image,[^\]]*\]", message):
+            mm = re.search(r"url=([^,\]]+)", m)
+            if mm:
+                urls.append(mm.group(1))
+    out, seen = [], set()
+    for u in urls:
+        if u in seen:
+            continue
+        seen.add(u)
+        out.append(u)
+    return out[:limit]
+
+def collect_videos(message):
+    """从消息里取视频段（url 优先，其次是 file）。返回 [{"url":..., "file":...}]。"""
+    items = []
+    if isinstance(message, list):
+        for seg in message:
+            if not isinstance(seg, dict) or seg.get("type") != "video":
+                continue
+            data = seg.get("data") or {}
+            url = str(data.get("url") or "").strip()
+            file = str(data.get("file") or "").strip()
+            if url or file:
+                items.append({"url": url, "file": file})
+    elif isinstance(message, str):
+        for m in re.findall(r"\[CQ:video,[^\]]*\]", str(message)):
+            mm = re.search(r"url=([^,\]]+)", m)
+            ff = re.search(r"file=([^,\]]+)", m)
+            url = mm.group(1) if mm else ""
+            file = ff.group(1) if ff else ""
+            if url or file:
+                items.append({"url": url, "file": file})
+    return items
+
+
+def save_incoming_videos(key, items):
+    """把收到的视频存到 media/<QQ>/Videos，返回本地路径列表。"""
+    out = []
+    for i, item in enumerate(items or [], 1):
+        real = item.get("url") or item.get("file") or ""
+        if real and not str(real).startswith(("http", "base64://", "file://", "/")):
+            info = onebot_api("get_file", file=real)     # 本地文件时先问协议端要路径
+            real = ((info or {}).get("data") or {}).get("file") or real
+        raw = _fetch_bytes(real, limit_mb=64)
+        if not raw:
+            log("[媒体] 视频取不到：%s" % str(real))
+            continue
+        url_ext = _ext_of_url(real) or _ext_of_url(item.get("file") or "")
+        ext = url_ext if url_ext in (".mp4", ".mov", ".mkv", ".webm", ".avi", ".flv",
+                                     ".m4v", ".gif") else (_ext_of(item.get("file") or "")
+                                                          or ".mp4")
+        stamp = time.strftime("%Y%m%d_%H%M%S")
+        path = os.path.join(media_dir("videos"), "qq-%s_%d%s" % (stamp, i, ext))
+        try:
+            with open(path, "wb") as f:
+                f.write(raw)
+        except Exception as e:                        # noqa: BLE001
+            log("[媒体] 写视频失败: %s" % e)
+            continue
+        out.append(path)
+    if out:
+        LAST_VIDEOS[str(key)] = out
+        log("[媒体] 视频已存到 %s" % "、".join(out))
+    return out
+
+
+def _mime_of(b):
+    if b[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if b[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if b[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if b[:4] == b"RIFF" and b[8:12] == b"WEBP":
+        return "image/webp"
+    return "image/jpeg"
+
+
+def collect_records(message):
+    """从消息里取语音段（url 优先，其次 file）。返回 [{"url":..., "file":...}]。
+
+    我们的协议端会把语音段的 url 写成 `file:///…/nt_data/Ptt/<月>/Ori/<md5>.amr`
+    （QQ 收下就落盘，比要直链稳），所以大多数时候这里直接拿到本地路径。
+    """
+    items = []
+    if isinstance(message, list):
+        for seg in message:
+            if not isinstance(seg, dict) or seg.get("type") != "record":
+                continue
+            data = seg.get("data") or {}
+            url = str(data.get("url") or "").strip()
+            file = str(data.get("file") or "").strip()
+            if url or file:
+                items.append({"url": url, "file": file})
+    elif isinstance(message, str):
+        for m in re.findall(r"\[CQ:record,[^\]]*\]", str(message)):
+            mm = re.search(r"url=([^,\]]+)", m)
+            ff = re.search(r"file=([^,\]]+)", m)
+            url = mm.group(1) if mm else ""
+            file = ff.group(1) if ff else ""
+            if url or file:
+                items.append({"url": url, "file": file})
+    return items
+
+
+def save_incoming_records(key, items):
+    """语音落盘，返回本地路径列表。
+
+    - `url=file://…` → QQ 已经存在本地了，直接用，不复制（省事又不占空间）
+    - 只有裸文件名（md5.amr）→ 先问协议端 `get_record` 要路径
+    - 真给了 http 直链 → 下下来存到 media/<QQ>/Voices
+    """
+    out = []
+    for i, item in enumerate(items or [], 1):
+        real = str(item.get("url") or item.get("file") or "")
+        if real.startswith("file://"):
+            local = real[7:]
+            if os.path.exists(local):
+                out.append(local)
+                continue
+        if real and not real.startswith(("http", "base64://", "/")):
+            info = onebot_api("get_record", file=real)
+            real = ((info or {}).get("data") or {}).get("file") or real
+            if real and os.path.exists(real):
+                out.append(real)
+                continue
+        raw = _fetch_bytes(real, limit_mb=16)
+        if not raw:
+            log("[媒体] 语音取不到：%s" % str(real))
+            continue
+        ext = _ext_of(item.get("file") or real) or ".amr"
+        if ext.lower() not in (".amr", ".silk", ".slk"):
+            ext = ".amr"
+        stamp = time.strftime("%Y%m%d_%H%M%S")
+        path = os.path.join(media_dir("records"), "qq-%s_%d%s" % (stamp, i, ext))
+        try:
+            with open(path, "wb") as f:
+                f.write(raw)
+        except Exception as e:                        # noqa: BLE001
+            log("[媒体] 写语音失败: %s" % e)
+            continue
+        out.append(path)
+    if out:
+        log("[媒体] 语音已就位：%s" % "、".join(out))
+    return out
+
+
+LAST_IMAGES = {}
+LAST_VIDEOS = {}
+
+def _fetch_bytes(url, limit_mb=8):
+    if not url:
+        return None
+    try:
+        if str(url).startswith("base64://"):
+            return base64.b64decode(str(url)[len("base64://"):])
+        if str(url).startswith("file://") or str(url).startswith("/"):
+            path = str(url)[7:] if str(url).startswith("file://") else str(url)
+            with open(path, "rb") as f:
+                return f.read(int(limit_mb * 1024 * 1024) + 1)
+        req = urllib.request.Request(str(url), headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.read(int(limit_mb * 1024 * 1024) + 1)
+    except Exception as e:
+        log("取图片失败(%s): %s" % (str(url), e))
+    return None
+
+def _ext_of(raw):
+    if raw[:8] == b"\x89PNG\r\n\x1a\n":
+        return ".png"
+    if raw[:6] in (b"GIF87a", b"GIF89a"):
+        return ".gif"
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return ".webp"
+    return ".jpg"
+
+def _ext_of_url(url):
+    """从网址路径里取扩展名（去掉查询串）。"""
+    try:
+        path = urllib.parse.urlparse(str(url)).path
+    except Exception:
+        return ""
+    ext = os.path.splitext(path)[1].lower()
+    return ext if 1 < len(ext) <= 6 else ""
+
+
+INCOMING_DIR = os.path.join(tempfile.gettempdir(), "qqbot-incoming")
+_MEDIA_INDEX = {"map": {}, "built": False}
+
+
+def _media_digest(raw):
+    import hashlib
+    return hashlib.sha1(raw).hexdigest()
+
+
+def _sweep_incoming():
+    """临时目录里的旧图顺手清掉（一天以前）。"""
+    try:
+        cut = time.time() - 86400
+        for name in os.listdir(INCOMING_DIR):
+            path = os.path.join(INCOMING_DIR, name)
+            if os.path.isfile(path) and os.path.getmtime(path) < cut:
+                os.remove(path)
+    except Exception:                             # noqa: BLE001
+        pass
+
+
+def collect_files(message):
+    """收消息里的文件段：[(文件名, 下载地址)]。"""
+    out = []
+    if isinstance(message, list):
+        for seg in message:
+            if not isinstance(seg, dict) or seg.get("type") != "file":
+                continue
+            data = seg.get("data") or {}
+            name = str(data.get("name") or data.get("file") or "").strip()
+            url = str(data.get("url") or data.get("file") or "").strip()
+            if name or url:
+                out.append((name or "未命名", url))
+    return out
+
+
+def save_incoming_files(key, files):
+    """把收到的群文件存进 媒体/<QQ>/Documents，返回本地路径（她要用 read_document 读）。"""
+    out = []
+    for name, url in (files or []):
+        if not url:
+            continue
+        raw = _fetch_bytes(url)
+        if not raw:
+            log("[媒体] 文件没下下来：%s" % name)
+            continue
+        safe = re.sub(r'[\\/:*?"<>|]', "_", str(name)) or "file"
+        stamp = time.strftime("%Y%m%d_%H%M%S")
+        path = os.path.join(media_dir("docs"), "qq-%s-%s" % (stamp, safe))
+        try:
+            with open(path, "wb") as f:
+                f.write(raw)
+        except Exception as e:                    # noqa: BLE001
+            log("写文件失败: %s" % e)
+            continue
+        out.append(path)
+    if out:
+        log("[媒体] 收到文件 %d 个：%s" % (
+            len(out), "、".join(os.path.basename(x) for x in out)))
+    return out
+
+
+def save_incoming_images(key, urls):
+    if not urls:
+        return []
+    out = []
+    for i, url in enumerate(urls, 1):
+        real = url
+        if not str(url).startswith(("http", "base64://", "file://", "/")):
+            info = onebot_api("get_image", file=url)
+            real = ((info or {}).get("data") or {}).get("file") or ""
+        raw = _fetch_bytes(real)
+        if not raw:
+            continue
+        url_ext = _ext_of_url(real) or _ext_of_url(url)
+        ext = url_ext or _ext_of(raw)
+        stamp = time.strftime("%Y%m%d_%H%M%S")
+        # 收到的图只落临时目录：她要看的（OCR/描述）用完就算，
+        # 真喜欢、要留的会自己收进 素材/表情包库，媒体库不再堆别人的图。
+        try:
+            os.makedirs(INCOMING_DIR, exist_ok=True)
+        except Exception:                         # noqa: BLE001
+            pass
+        path = os.path.join(INCOMING_DIR, "qq-%s_%d%s" % (stamp, i, ext))
+        try:
+            with open(path, "wb") as f:
+                f.write(raw)
+        except Exception as e:
+            log("写图片失败: %s" % e)
+            continue
+        out.append(path)
+    if out:
+        _sweep_incoming()
+        LAST_IMAGES[str(key)] = out
+        log("[媒体] 收到 %d 张图（临时目录，不进媒体库）" % len(out))
+    return out
+
+_ACT_PAREN = re.compile(r"[（(][^（）()：:]{1,16}[）)]")
+
+
+def strip_actions(text):
+    """剥掉句首/句尾的括号动作和星号动作：「（翻了个白眼）行行行」→「行行行」。"""
+    t = (text or "").strip()
+    while True:
+        m = _ACT_PAREN.match(t)
+        if not m:
+            break
+        t = t[m.end():].strip()
+    while True:
+        m = _ACT_PAREN.search(t)
+        if not m or m.end() != len(t):
+            break
+        t = t[:m.start()].strip()
+    t = re.sub(r"\*[^*\n]{1,12}\*", "", t)
+    t = re.sub(r"\s{2,}", " ", t).strip()
+    return t or (text or "").strip()
+
+
+def tidy_text(text):
+    """只做最小清理：去掉行尾空白和空行，再把括号动作剥掉。
+    标点、空格、句号都按她原样发（行文归学习层管）。"""
+    if not text:
+        return text
+    lines = [strip_actions(line).rstrip() for line in str(text).split("\n")]
+    return "\n".join(line for line in lines if line).strip()
+
+
+# 单条回复的句数上限与长度上限。
+# 内容由模型生成，长度在出口统一收口，避免整段输出。
+TRIM_MAX_SENTENCES = 3
+TRIM_SENT_RE = re.compile(r"(?<=[。！？!?])")
+TRIM_TAIL = "，,、；;：:— 　"
+# 编号、项目符号、引用符、圈号：模型模仿提示词产生的列表格式，出站统一剥除。
+BULLET_RE = re.compile(
+    r"(?m)^\s*(?:[-*•·]\s*|\d+\s*[.、)]\s*|[①②③④⑤⑥⑦⑧⑨⑩]\s*|>\s*)")
+# 模板占位符：如 [贴原文]、[你的文本]，属于格式残留，出站剔除
+TEMPLATE_RE = re.compile(
+    r"[\[［](?:贴|你的|待|此处|这里|以下)?(?:原文|文本|内容|论文|示例|链接|简历|段落)[^\]］]{0,6}[\]］]")
+
+
+def clean_markup(text):
+    """清除 markdown 残留。
+
+    QQ 不支持 markdown，加粗、标题、引用符、代码符一律移除；
+    仅剩符号的行整行丢弃。
+    """
+    out = str(text or "")
+    # 她自己打的「@」：QQ 里那只是字符，@ 不到人；真叫人由代码的 at 段负责。
+    # 留着就成了「@某人@某句话」两个 @ 连在一起。
+    out = re.sub(r"(?m)^\s*@[\s\u3000]*", "", out)
+    out = re.sub(r"(?<=\s)@[\s\u3000]+", "", out)
+    out = re.sub(r"(?m)^\s*>\s?", "", out)              # 引用符 >
+    out = out.replace("**", "").replace("＊", "")
+    out = re.sub(r"(?m)^#{1,6}\s*", "", out)            # 小标题
+    out = out.replace("`", "")
+    # 模板占位符剔除，避免残留成正文
+    out = TEMPLATE_RE.sub("", out)
+    lines = []
+    for line in out.split("\n"):
+        # 仅含符号或空白的行整行丢弃
+        if not re.search(r"[\w\u4e00-\u9fff]", line):
+            continue
+        lines.append(line.rstrip())
+    return "\n".join(lines).strip()
+
+
+def humanize(text):
+    """把列表格式的回复转成连续叙述。
+
+    逐行剥除编号与项目符号后接续成句子，条目不删除，仅改变呈现形式。
+    """
+    lines = []
+    for line in str(text or "").split("\n"):
+        line = BULLET_RE.sub("", line).strip()
+        if not line or not re.search(r"[\w\u4e00-\u9fff]", line):
+            continue
+        lines.append(line.rstrip("。；;，,、 "))
+    if not lines:
+        return ""
+    out = lines[0]
+    for line in lines[1:]:
+        # 上一行以冒号或逗号收尾时直接接续，不补句号
+        out += ("" if out.endswith(("：", ":", "，", ",", "、")) else "。") + line
+    if not out.endswith(("。", "！", "？", "…", "：", ":")):
+        out += "。"
+    return out
+
+
+def 长度预算(incoming="", k=1.0):
+    """这一轮该说多少：跟着他说的话走，再加一档抖动。
+
+    以前是死数（三句 / 120 字），结果每条回复都差不多长，一眼模板。
+    现在按他说了多长来定档，档内再随机：短的就「嗯」一声，长的、
+    要他办事的才多说几句——说话的长度本来就该跟着对方走。
+    """
+    base = int(CFG.get("reply_hard_chars") or 120)
+    n = len(re.sub(r"\s", "", str(incoming or "")))
+    if n <= 4:
+        chars, sents = base * 0.25, 1          # 「嗯」「好」「？」这种，一句打发
+    elif n <= 12:
+        chars, sents = base * 0.45, 2
+    elif n <= 40:
+        chars, sents = base * 0.75, 3
+    else:
+        chars, sents = base * 1.3, 4
+    chars *= random.uniform(0.7, 1.25) * float(k or 1.0)   # k = 情绪系数（累就短、开心就长）
+    sents = max(1, min(5, sents + random.choice((-1, 0, 0, 1))))
+    return sents, max(12, int(chars))
+
+
+def trim_human(text, budget=None):
+    """把回复收敛到聊天长度：清除列表格式，超长按句末截断。
+
+    保留前几句（默认 TRIM_MAX_SENTENCES 句、budget 给了就按 budget）、
+    总长不超过 reply_hard_chars 字（同理由 budget 覆盖），
+    超出部分按整句丢弃，不截断句中内容，不留无后续内容的引导句。
+    输入已符合要求时原样返回，重复调用结果一致。
+    """
+    raw = str(text or "").strip()
+    if not raw:
+        return raw
+    body = humanize(clean_markup(raw))
+    if not body:
+        return raw
+    if budget:
+        max_sent, hard = int(budget[0]), int(budget[1])
+    else:
+        max_sent, hard = TRIM_MAX_SENTENCES, int(CFG.get("reply_hard_chars") or 120)
+    keep, total, cut_here = [], 0, False
+    for block in re.split(r"\n+", body):
+        block = block.strip()
+        if not block:
+            continue
+        for sent in TRIM_SENT_RE.split(block):
+            sent = sent.strip()
+            # 只要标点的片段（单独的「。」「…」）不算一句话
+            if not sent or not re.search(r"[\w\u4e00-\u9fff]", sent):
+                continue
+            if len(keep) >= max_sent:
+                cut_here = True
+                break
+            if total + len(sent) > hard:
+                room = hard - total
+                if room >= 8:
+                    tail = sent[:room].rstrip(TRIM_TAIL).strip()
+                    if tail:
+                        keep.append(tail)
+                cut_here = True
+                break
+            keep.append(sent)
+            total += len(sent)
+        if cut_here:
+            break
+    # 截断后若末句是引导语（以冒号或"如下"结尾），一并去掉，避免半句话
+    while cut_here and keep and keep[-1].rstrip().endswith(("：", ":", "如下")):
+        keep.pop()
+    out = "\n".join(keep).strip()
+    return out or body
+
+
+# 句尾语气词：真人排位是「啊」最多、「吧」次之，「啦」「嘛」最少
+# （B 站那条视频量了 102 万条弹幕才得出这个次序；旧版权重把「啦/嘛」调得比「啊」还重，
+#  所以读起来还是 AI 味）。
+TAIL_WORDS = ("啊", "吧", "呢")
+TAIL_LAST = ("了", "吗", "呢", "吧", "啊", "啦", "嘛", "哦", "呀", "么", "呗", "喔")
+# 特指疑问词：句子里带这些的，后面不许挂「吧」——「你干什么了吧」就是这么翻车的
+SPECIAL_Q = ("什么", "怎么", "为什么", "哪", "谁", "多少", "多久", "多大", "咋", "几时")
+# 短句里加毛刺的概率：300 字以内本来就该一个都没有（视频里那条规矩），
+# 这里只是给「整条一个语气词都没有」的太规整的话留一点人的余地。
+TAIL_P = 0.22
+
+
+def 人味一句(text, p=None):
+    """给一句话补一点点人的毛刺，顺手纠正病句式的尾巴。
+
+    规矩照 B 站那条「让 AI 说人话」的插件来：
+      - 只加字不删字、不改数字、句子数不变；
+      - 特指问一票否决（带「什么/怎么/为什么」的句子后面不挂「吧」）；
+      - 一条回复最多补一处，前后两句不连着挂，免得句句带毛刺；
+      - 带数字/英文/代码的句子一个字都不碰。
+    宁可少加：短句里加多了比不加还假。
+    """
+    raw = str(text or "")
+    if not raw.strip():
+        return raw
+    p = TAIL_P if p is None else float(p)
+    parts = re.split(r"(?<=[。！？!?…~～\n])", raw)
+    out, added, prev_tailed = [], 0, False
+    for part in parts:
+        if not part:
+            continue
+        body = part.rstrip("。！？!?…~～\n ")
+        tail = part[len(body):]
+        # 一、纠错：特指问句末尾挂的「吧/啦/嘛」是病句，直接去掉
+        # 只认真正翻车的形态（「你干什么了吧」「你到底想怎么样吧」），
+        # 「我随便说点什么吧」这种是对的，别乱删。
+        for w in ("吧", "啦", "嘛"):
+            if not body.endswith(w):
+                continue
+            core = body[:-len(w)]
+            if core.endswith(("怎么样", "怎么")) or (
+                    core.endswith("了") and any(q in core for q in SPECIAL_Q)):
+                body = core
+                break
+        # 二、补毛刺：整条只补一处，不连着挂，句子够长、不是问句、没数字英文
+        if (not added and not prev_tailed and len(body) >= 8
+                and not any(q in body for q in SPECIAL_Q)
+                and not body.endswith(TAIL_LAST)
+                and not re.search(r"[0-9A-Za-z]", body)
+                and random.random() < p):
+            body += random.choice(TAIL_WORDS)
+            added += 1
+            prev_tailed = True
+        else:
+            prev_tailed = False
+        out.append(body + tail)
+    return "".join(out)
+
+
+# 出站要剥掉的占位符：这些是「别人发来的消息」在她上下文里的写法
+# （[图片] / [表情包] / [视频] / [语音] / [文件：x] / [@] / [撤回了一条消息]），
+# 不是她能说出口的话。19:22 那次她张嘴要画图，却只发了一个文字「[图片]」——
+# 因为占位符在上下文里长得像图，她以为写上就是发图了。真发图只能调 draw_image。
+PLACEHOLDER_RE = re.compile(
+    r"\[(?:图片(?:×\d+)?|表情包|视频|语音|文件[:：][^\]]*|@[^\]]*|撤回了一条消息)\]")
+
+
+def strip_placeholders(text):
+    """把占位符从她要发的话里剔掉，返回 (干净的话, 剔掉了哪些)。"""
+    found = PLACEHOLDER_RE.findall(str(text or ""))
+    clean = PLACEHOLDER_RE.sub("", str(text or ""))
+    return clean, found
+
+
+def _ascii_heavy(s):
+    """这一块是不是命令/代码/英文：那种整块发，拆开就没法复制了。"""
+    body = re.sub(r"\s", "", str(s or ""))
+    if not body:
+        return False
+    ascii_n = sum(1 for c in body if ord(c) < 128)
+    return ascii_n / len(body) > 0.6
+
+
+def split_reply(text, limit):
+    """按她自己写的换行分条；超硬上限（防刷屏）才强制拆，条数也兜底合并。
+
+    不按标点替她断句：一句一口气、逗号处断开发、末尾不带句号，都是她打字
+    的行文习惯，归学习层的经验管（见 数据/学习经验.yaml 里她自己攒的行文经验）。
+    代码只负责不发出超长、超量的消息。
+    """
+    text = (text or "").strip()
+    if not text:
+        return []
+    text, _ph = strip_placeholders(text)
+    if _ph:
+        log("[发送] 她把占位符当话写了（%s），已剔掉——发图得真发图"
+            % "、".join(_ph))
+    text = text.strip()
+    if not text:
+        log("[发送] 剔完占位符这条就空了，不发")
+        return []
+    if "```" in text:                 # 带代码块就整条发，拆开没法复制
+        return [text]
+    hard = int(CFG.get("reply_hard_chars"))
+    limit = hard if limit <= 0 else min(int(limit), hard)
+    piece = int(CFG.get("reply_piece_chars") or 40)     # 一条大概多长
+    # 每条长度也抖一下：真人不会每条都恰好一样长
+    piece = max(12, int(piece * random.uniform(0.75, 1.35)))
+
+    pieces = []
+    for block in re.split(r"\n+", text):
+        block = PLACEHOLDER_RE.sub("", block).strip()
+        if not block:
+            continue
+        # 先按句末断：一句一条
+        for sent in re.split(r"(?<=[。！？!?])", block):
+            sent = sent.strip()
+            if not sent:
+                continue
+            pieces.extend(_cut_long(sent, piece))
+    # 去除句末句号与断点处的逗号，保留问号与感叹号
+    pieces = [p.strip().lstrip("。，,、；;：: ").strip()
+              .rstrip("。，,、；;").strip() for p in pieces]
+    pieces = [p for p in pieces if re.search(r"[\w\u4e00-\u9fff]", p)]
+
+    # 分条数量不设上限，超长由 reply_hard_chars 控制
+    return [p for p in pieces if p.strip()]
+
+
+def _cut_long(sent, limit):
+    """超长句子按停顿点分段：优先逗号、顿号、分号、冒号。
+
+    limit 为软目标，允许放宽至 1.5 倍以找到停顿点；
+    找不到停顿点时整句保留，不做词内切分。总量由 reply_hard_chars 控制。
+    命令、代码、英文整段不拆分。
+    """
+    out = []
+    rest = str(sent or "").strip()
+    if _ascii_heavy(rest):
+        return [rest] if rest else []
+    pause = "，,、；;：:"
+    while len(rest) > limit:
+        window = rest[:limit]
+        cut = max(window.rfind(ch) for ch in pause)
+        if cut < 5:
+            # 前 limit 字里没停顿：往后找最近的一个，别超过 1.5 倍
+            pos = [rest.find(ch, limit) for ch in pause]
+            pos = [p for p in pos if 0 < p <= int(limit * 1.5)]
+            cut = min(pos) if pos else -1
+        if cut < 5:
+            break                       # 找不到停顿点：整句留着，不切词
+        out.append(rest[:cut])
+        rest = rest[cut + 1:].strip()
+    if rest:
+        out.append(rest)
+    return out
+
+
+def _want_quote(kind, reply_to):
+    """要不要引用对方那条消息：群里引用能指明回谁；私聊默认不引用，免得每条都挂着。"""
+    if not reply_to:
+        return False
+    return bool(CFG.get("reply_quote_%s" % kind))
+
+
+# 群聊里「同一段对话只在第一句引用/@」：记每个群上次带引用发出消息的时间
+GROUP_QUOTE_LAST = {}
+
+
+def _quote_streak(kind, target_id):
+    """这条还要不要再挂引用/@：刚在同一个群里引用过，就干净发。"""
+    if kind != "group":
+        return False
+    streak = float(CFG.get("reply_quote_streak_seconds"))
+    last = float(GROUP_QUOTE_LAST.get(str(target_id)) or 0)
+    return bool(last) and (time.time() - last) < streak
+
+
+def _mark_quote(kind, target_id):
+    if kind == "group":
+        GROUP_QUOTE_LAST[str(target_id)] = time.time()
+
+
+# 她自己刚发出去的话：(去处类型, 去处, 文本, 号, 时间)。
+# 为什么要有这个：协议端开不开 reportSelfMessage 是**它自己的配置**，各家还不一样
+# （我们以前去读它那份 onebot_*.json，等于机器人得知道底下装的是谁）。现在不用知道了：
+#   发送的时候自己记一份档（这是唯一确定的一手）；
+#   端点要是也把她的话上报回来，同一句话、同一个去处、一分钟内，认出来就不再记第二遍。
+_我发过 = collections.deque(maxlen=200)
+
+
+def 自己发过的(kind, chat, text):
+    """这句话是不是刚由「发送」那一路记过档了（端点重复上报时用来去重）。
+
+    **按号认**：两个号在同一个群里说同一句话，不能算「我已经记过了」。
+    """
+    文 = str(text or "")
+    if not 文:
+        return False
+    号 = 我的号()
+    现在 = time.time()
+    while _我发过 and 现在 - _我发过[0][4] > 60:
+        _我发过.popleft()
+    return any(项[0] == kind and 项[1] == str(chat) and 项[2] == 文
+               and 项[3] == 号 for 项 in _我发过)
+
+
+def _archive_mine(kind, target_id, text):
+    """她自己发出去的话留一份档（整条记一次，不按分片记）。
+
+    这里**总是**记：发送是唯一确定的一手。端点要是也上报一遍，
+    那边会拿 自己发过的() 认出来（同一句、同一去处、一分钟内），不记第二遍。
+    """
+    try:
+        from 核心.聊天档案 import record as _record
+        _record(kind, "我", str(text), me=True, chat=str(target_id),
+                uid=str(target_id))
+        _我发过.append((kind, str(target_id), str(text), 我的号(), time.time()))
+    except Exception:                             # noqa: BLE001
+        pass
+
+
+def send_notice(kind, target_id, text):
+    """发一条「提示类」消息（指令回复、菜单、状态这类）。
+
+    跟聊天回复不一样：
+      - 整条发出去，不按换行拆（菜单十几行，拆开就成刷屏了）；
+      - 不挂引用、不加表情包；
+      - **不记进聊天记录、也不进对话上下文**——指令是操作，不是聊天。
+    """
+    action = "send_private_msg" if kind == "private" else "send_group_msg"
+    key = "user_id" if kind == "private" else "group_id"
+    body = str(text or "").strip()
+    if not body:
+        return False
+    resp = onebot_api(action, **{key: target_id,
+                                 "message": [{"type": "text", "data": {"text": body}}]})
+    return bool(resp) and (resp or {}).get("status") == "ok"
+
+
+def input_status(user_id, on):
+    """给私聊对方亮一下「正在输入…」。
+
+    NTQQ 的 SetInputStatus：event_type 0 = 开始输入，1 = 停止。
+    群里没有这个状态（接口只收 user_id），所以只在私聊用。
+    真人是先亮"正在输入"再出字的，她要是凭空弹出一整段，一眼就是机器。
+    """
+    try:
+        return onebot_api("set_input_status", user_id=int(user_id),
+                          event_type=0 if on else 1)
+    except Exception as e:                        # noqa: BLE001
+        log("[输入] 状态设置失败: %s" % e)
+        return None
+
+
+def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
+              trim=False, force_ref=False):
+    # trim 仅用于聊天回复：主对话、忙时与睡时代回、主动开口、分享文案。
+    # 菜单、指令回执、命令输出、维护报告原样发送，不做长度处理。
+    if trim:
+        text = 人味一句(trim_human(text))
+    # 出口统一兜一次「不念 QQ 号」：以前只有正常回复那条路清洗过，
+    # 忙时快捷回复、待回复补发这两条漏了——18:57 那条「100000001 华为上身？」
+    # 就是忙时快捷回复照抄群友整活句漏出去的。
+    try:
+        from 核心.运行状态 import scrub_qq as _scrub_qq
+        text = _scrub_qq(text)
+    except Exception:                    # noqa: BLE001
+        pass
+    action = "send_private_msg" if kind == "private" else "send_group_msg"
+    key = "user_id" if kind == "private" else "group_id"
+    all_ok = True
+    chunks = split_reply(text, 0) if split else [str(text).strip()]
+    epoch = send_epoch(target_id)          # 这一批分片属于哪一次对话
+    if len(chunks) > 1:
+        log("[发送] %s %s: %d 条 | %s" % (kind, target_id, len(chunks),
+                                          " / ".join(chunks)))
+    else:
+        log("[发送] %s %s: %s" % (kind, target_id, str(chunks[0])))
+    if kind != "private":
+        try:
+            from 核心.运行状态 import note_group_spoke
+            note_group_spoke(target_id)        # 记下"她刚在这个群说过话"
+        except Exception:                      # noqa: BLE001
+            pass
+    for index, chunk in enumerate(chunks):
+        if send_epoch(target_id) != epoch:
+            log("[打断] 对方又说话了，丢掉剩下 %d 条旧分片" % (len(chunks) - index))
+            break
+        message = chunk
+        # 群聊里同一段对话只在第一句挂引用/@，后面干净发
+        # force_ref：补回旧消息时必须挂上 @ 或引用，不然对方不知道在回哪句
+        first_in_streak = index == 0 and (force_ref
+                                          or not _quote_streak(kind, target_id))
+        if first_in_streak and at_qq:
+            message = [{"type": "at", "data": {"qq": str(at_qq)}},
+                       {"type": "text", "data": {"text": " " + chunk}}]
+            _mark_quote(kind, target_id)
+        elif first_in_streak and _want_quote(kind, reply_to):
+            message = [{"type": "reply", "data": {"id": str(reply_to)}},
+                       {"type": "text", "data": {"text": chunk}}]
+            _mark_quote(kind, target_id)
+        resp = onebot_api(action, **{key: target_id, "message": message})
+        if not (resp and resp.get("status") == "ok"):
+            all_ok = False
+        mid = ((resp or {}).get("data") or {}).get("message_id")
+        if mid:
+            remember_sent(mid)
+        if index < len(chunks) - 1:
+            try:
+                from 核心.模型判断 import gap_seconds
+                wait = gap_seconds(chunks[index], chunks[index + 1])
+            except Exception:                    # noqa: BLE001
+                wait = 0.0                       # 判断层都没了，就别再干等
+            if wait > 0:
+                time.sleep(wait)
+    if all_ok and kind == "private":
+        note_bot_msg("private:%s" % target_id, text)   # 记下她最后说的一句话
+    if kind == "private":
+        input_status(target_id, False)                # 话发出去了，「正在输入」就该灭
+    if all_ok:
+        _archive_mine(kind, target_id, text)          # 自己说的话也留档
+    return all_ok
+
+def send_image(kind, target_id, path):
+    """发一张图给对方（截图、生图都走这里）。
+
+    原图发，不压：压过的图看不清细节，那是替她省钱省到了画质上。
+    """
+    action = "send_private_msg" if kind == "private" else "send_group_msg"
+    key = "user_id" if kind == "private" else "group_id"
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()
+    except Exception as e:
+        log("读图失败: %s" % e)
+        return False, "读不到图：%s" % e
+    b64 = base64.b64encode(raw).decode()
+    resp = onebot_api(action, **{key: target_id, "message": [
+        {"type": "image", "data": {"file": "base64://" + b64}}]})
+    ok = bool(resp and resp.get("status") == "ok")
+    log("发送图片 -> %s" % ("成功" if ok else resp))
+    # **要回话**：图没发出去，调用方就不能跟对方说"画好了"。
+    # 以前这里只写日志，于是她照样说发好了，对方那边一片空白。
+    if ok:
+        return True, ""
+    原因 = (resp or {}).get("message") or (resp or {}).get("wording") or "接口没回话"
+    return False, str(原因)[:120]
+
+def send_record(kind, target_id, path):
+    """发一条语音（silk 或 wav 都行，协议端那边会转成 silk 再传）。
+
+    和 send_image 一个路子：本地文件 → base64 → 协议端组 PTT 元素。
+    语音的时长、silk 编码、highway 上传都在协议端做，这里只管把文件递过去。
+    """
+    action = "send_private_msg" if kind == "private" else "send_group_msg"
+    key = "user_id" if kind == "private" else "group_id"
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()
+    except Exception as e:
+        log("读语音失败: %s" % e)
+        return False
+    b64 = base64.b64encode(raw).decode()
+    resp = onebot_api(action, **{key: target_id, "message": [
+        {"type": "record", "data": {"file": "base64://" + b64}}]})
+    ok = (resp or {}).get("status") == "ok"
+    log("发送语音 -> %s" % ("成功" if ok else resp))
+    return ok
+
+
+def set_signature(text):
+    text = (text or "").strip()
+    if not text:
+        return False, "签名不能为空"
+    resp = onebot_api("set_self_longnick", longNick=text[:80])
+    if resp and resp.get("status") == "ok":
+        return True, text
+    return False, (resp or {}).get("message") or (resp or {}).get("wording") or "接口没回话"
+
+def post_qzone(content, routine=None, images=None):
+    """发说说。routine=True 表示这是预授权的老套路（日常动态/饮食动态）。
+
+    没过门禁的一律不发（文档 A 的 P5a 公共门禁）：
+    PAUSE 在 → 只提议；新主题 → 默认要老主顾点头。
+    """
+    content = (content or "").strip()
+    if not content:
+        return False, "内容不能为空"
+    # 公共门禁（文档 A P5a）：PAUSE 在 → 只提议；新主题 → 默认要老主顾点头
+    from 核心.运行状态 import paused as _paused
+    if _paused():
+        log("[门禁] 这条说说没发：PAUSE 在，只提议不动手")
+        return False, "公共门禁拦下：PAUSE 在"
+    if not routine and bool(cfg_get("self.public_require_confirm")):
+        log("[门禁] 这条说说没发：新主题要先问老主顾")
+        return False, "公共门禁拦下：新主题需确认"
+    pics = [str(p) for p in (images or []) if p]
+    resp = onebot_api("send_qzone_msg", content=content,
+                      images=pics, ugc_right=1, target_uins=[])
+    if pics and not (resp and resp.get("status") == "ok"):
+        # 配图没被接受就退回纯文字，别因为一张图把整条说说丢了
+        log("[说说] 带图没发出去（%s），退回纯文字" % (
+            (resp or {}).get("message") or (resp or {}).get("wording") or "接口没回话"))
+        resp = onebot_api("send_qzone_msg", content=content,
+                          images=[], ugc_right=1, target_uins=[])
+    data = (resp or {}).get("data") or {}
+    if resp and resp.get("status") == "ok":
+        return True, str(data.get("tid") or "")
+    return False, (resp or {}).get("message") or (resp or {}).get("wording") or "接口没回话"
+
+def delete_qzone(tid):
+    tid = (tid or "").strip()
+    if not tid:
+        return False, "要给 tid"
+    resp = onebot_api("delete_qzone_msg", tid=tid)
+    if resp and resp.get("status") == "ok":
+        return True, tid
+    return False, (resp or {}).get("message") or (resp or {}).get("wording") or "接口没回话"
+
+def send_poke(group_id, user_id):
+    """群里有 group_id 就群戳，否则私聊戳。"""
+    try:
+        if group_id:
+            return onebot_api("group_poke", group_id=int(group_id), user_id=int(user_id))
+        return onebot_api("friend_poke", user_id=int(user_id))
+    except Exception as e:
+        log("[戳一戳] 调用失败: %s" % e)
+        return None
+
+def handle_poke(event):
+    """有人戳机器人：让模型决定要不要戳回去。"""
+    cfg = CFG.get("poke")
+    if not cfg["enable"]:
+        return
+    self_id = str(event.get("self_id") or "")
+    target = str(event.get("target_id") or "")
+    if not self_id or target != self_id:
+        return
+    uid = str(event.get("user_id") or "")
+    gid = event.get("group_id")
+    now = time.time()
+    if now - POKE_LAST.get(uid, 0) < float(cfg["back_cooldown_seconds"] or 0):
+        return
+    POKE_LAST[uid] = now
+    log("[戳一戳] %s 在%s戳了我" % (uid, "群 %s" % gid if gid else "私聊"))
+    act = current_activity() or {}
+    # 睡着了就是睡着：半夜被戳也不回戳、不说话
+    if act.get("sleep"):
+        log("[戳一戳] 她正睡着，不回戳")
+        return
+    # 忙不忙只写进判断依据，不在这里一票否决
+    busy = "（手头正在「%s」，有点忙）" % act.get("title") if act.get("busy") else ""
+    from 核心.模型判断 import yes_no
+    if not yes_no("有人戳了你一下%s。你要回戳吗？看心情和对方是谁。" % busy,
+                  default=True, tag="回戳"):
+        return
+    send_poke(gid, uid)
+    set_active_lock()
+    log("[戳一戳] 已回戳 %s" % uid)
+    if yes_no("刚回戳了对方一下。要说句话吗？一句就够，也可以不说。",
+              default=False, tag="戳后回话"):
+        from 核心.情绪引擎 import compose        # 延迟导入，避免循环
+        line = compose("有人戳了你一下，回一句话的反应，可以傲娇或者嫌烦",
+                       max_tokens=30)
+        if line:
+            send_text("group" if gid else "private", gid or uid, line, trim=True)
+
+def friend_uins():
+    resp = onebot_api("get_friend_list")
+    data = (resp or {}).get("data")
+    if not isinstance(data, list):
+        return []
+    me = str(get_self_qq())
+    out = []
+    for f in data:
+        uid = str(f.get("user_id") or "")
+        name = str(f.get("nickname") or "")
+        if not uid or uid == me:
+            continue
+        if name.startswith("我的") or name in ("我的电脑", "我的手机", "我的Pad"):
+            continue
+        out.append(uid)
+    return out
+
+def do_random_poke():
+    """挑一个群、挑一个人戳一下（由规划器决定做不做）。"""
+    _ok, _why = check_can_trigger("poke")
+    if not _ok:
+        log("[仲裁] 戳一戳跳过：%s" % _why)
+        return
+    cfg = CFG.get("poke")
+    if cfg["only_friends"]:
+        pool = friend_uins()
+        if not pool:
+            log("[戳一戳] 没有可戳的好友，跳过")
+            return
+        uid = random.choice(pool)
+        send_poke(None, uid)
+        set_active_lock()
+        log("[戳一戳] 私聊戳了好友 %s" % uid)
+        return
+    groups = [str(g) for g in cfg["groups"] if str(g)]
+    if not groups:
+        groups = list(GROUP_RECENT.keys())
+    if not groups:
+        log("[戳一戳] 随机戳：还没有活跃的群")
+        return
+    gid = random.choice(groups)
+    resp = onebot_api("get_group_member_list", group_id=int(gid))
+    members = (resp or {}).get("data")
+    if not isinstance(members, list) or not members:
+        log("[戳一戳] 随机戳：拿不到群 %s 的成员列表" % gid)
+        return
+    me = get_self_qq()
+    skip = {str(x) for x in CFG.get("group_blacklist")}
+    pool = [str(m.get("user_id")) for m in members
+            if m.get("user_id") and str(m.get("user_id")) != me
+            and str(m.get("user_id")) not in skip]
+    if not pool:
+        return
+    uid = random.choice(pool)
+    send_poke(gid, uid)
+    set_active_lock()
+    log("[戳一戳] 随机戳了群 %s 的 %s" % (gid, uid))
+
+def maybe_random_poke(gid, uid):
+    """群里说完话，偶尔反手戳一下说话的人。"""
+    cfg = CFG.get("poke")
+    if not cfg["enable"] or not gid or not uid:
+        return
+    from 核心.模型判断 import yes_no
+    if not yes_no("你刚在群里说完话。想不想顺手戳一下刚才跟你说话的人？"
+                  "无聊的客套就别戳了。", default=False, tag="主动戳"):
+        return
+    key = "g:%s" % gid
+    now = time.time()
+    if now - POKE_LAST.get(key, 0) < float(cfg["random_cooldown_minutes"] or 0) * 60:
+        return
+    POKE_LAST[key] = now
+    send_poke(gid, uid)
+    set_active_lock()
+
+EVENTS_PATH = os.path.join(机器根, "日志", "events.jsonl")
+EVENT_LOG = {"lock": threading.Lock(), "n": 0}
+EVENT_MAX_BYTES = int(cfg_get("上限.事件日志MB")) * 1024 * 1024
+
+
+def record_event(raw_body, event):
+    """把每一条入站事件原样落一行（截断 4000 字）。
+
+    起因：2026-11-09 用户说"她没接我那句"，查遍日志和存储都找不到那句话——
+    因为原来只在第 1~5 条和每 20 条打一次原文。判断"丢在协议端还是丢在我们这"，
+    必须有一条完整的入站流水，否则只能猜。
+    """
+    try:
+        os.makedirs(os.path.dirname(EVENTS_PATH), exist_ok=True)
+        row = {
+            "ts": time.strftime(TS_FMT),
+            "type": "%s/%s" % (event.get("post_type"), event.get("message_type")
+                               or event.get("meta_event_type") or event.get("notice_type")),
+            "mid": event.get("message_id"),
+            "uid": event.get("user_id"),
+            "gid": event.get("group_id"),
+            "body": raw_body.decode("utf-8", "replace") if isinstance(raw_body, bytes)
+                    else str(raw_body),
+        }
+        with EVENT_LOG["lock"]:
+            if (EVENT_MAX_BYTES and os.path.exists(EVENTS_PATH)
+                    and os.path.getsize(EVENTS_PATH) > EVENT_MAX_BYTES):
+                old = EVENTS_PATH + ".1"
+                if os.path.exists(old):
+                    os.remove(old)
+                os.replace(EVENTS_PATH, old)
+            with open(EVENTS_PATH, "a", encoding="utf-8") as f:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            EVENT_LOG["n"] += 1
+    except Exception as e:                                    # noqa: BLE001
+        log("[入站] 事件落盘失败：%s" % e)
+
+
+def already_seen(mid):
+    if mid in (None, ""):
+        return False
+    with SEEN_LOCK:
+        if mid in SEEN:
+            return True
+        SEEN[mid] = time.time()
+        while len(SEEN) > 2000:
+            SEEN.popitem(last=False)
+    return False
+
+def note_meta(event):
+    """记录心跳/生命周期事件，用来确认与端点的通道是通的。
+
+    **按号记**：一个她想有几个号就有几个号，心跳混成一份的话，
+    一个号掉线、另一个还在跳，看门狗就永远看不出是谁掉了。
+    """
+    kind = event.get("meta_event_type")
+    号 = str(event.get("self_id") or "")
+    if kind == "lifecycle":
+        log("协议端通道已连接（lifecycle.%s, 号 %s）" % (
+            (event.get("sub_type") or "connect"), 号 or "?"))
+        return
+    if kind == "heartbeat":
+        status = event.get("status") or {}
+        条, 首 = 记心跳(号, status)
+        if 首:
+            log("收到 %s 的首个心跳，事件通道正常" % (号 or "?"))
+        elif 条["心跳"] % 20 == 0:
+            log("%s 心跳正常，累计 %d 次，在线状态=%s" % (
+                号 or "?", 条["心跳"], status.get("online")))
+        check_recv_stale(status, 号)
+
+# 心跳里 good=false = 协议端的 QQ 接收通道"哑了"：心跳还在发，但收不到任何消息。
+# 2026-11-08 就是这么静音了一整天（hook receive path stale 从 11-07 21:43 起），
+# 所以这里加个看门狗：连续多次 good=false 就自己重启 QQ，把 hook 重新注入。
+STALE_STAT = {"since": 0.0, "last_fix": 0.0, "warned": 0, "按号": {}}
+
+
+def check_recv_stale(status, 号=""):
+    """good 连续为 false 就告警，撑过阈值喊人。**按号各算各的**。
+
+    两个号一起跑的时候，一个号的接收通道哑了、另一个还在正常收 ——
+    混成一份计数的话，哑掉的那个永远等不到「连续」两次，日志里也看不出是谁。
+    """
+    号 = str(号 or "").strip() or "?"
+    记 = STALE_STAT["按号"].setdefault(号, {"since": 0.0, "last_fix": 0.0, "warned": 0})
+    good = status.get("good")
+    online = status.get("online")
+    now = time.time()
+    STALE_STAT["since"] = 记["since"]      # 老字段留个镜像，别处按它算
+    if good is not False:
+        if 记["since"]:
+            log("[看门狗] %s 的接收通道恢复了（哑了 %d 分钟）"
+                % (号, int((now - 记["since"]) / 60)))
+        记["since"] = 0.0
+        记["warned"] = 0
+        return
+    if not 记["since"]:
+        记["since"] = now
+        log("[看门狗] %s 心跳 good=false（online=%s）：这个号收不到 QQ 消息了"
+            % (号, online))
+        return
+    silent_min = (now - 记["since"]) / 60
+    if 记["warned"] < 3:
+        记["warned"] += 1
+        log("[看门狗] %s 接收通道已哑 %.0f 分钟（心跳还在，消息进不来）" % (号, silent_min))
+    limit = float(cfg_get("间隔.看门狗哑掉分钟"))
+    if not limit or silent_min < limit:
+        return
+    if now - 记["last_fix"] < 1800:              # 半小时内只修一次，别打成死循环
+        return
+    记["last_fix"] = now
+    记["since"] = now
+    记["warned"] = 0
+    # 2026-11-20：**不再自己重启 QQ**。
+    # QQ 现在由人自己打开、自己登录，载荷靠桌面「QQ 控制台」按一下才挂上。
+    # 机器人一重启 QQ，等于把人踢下线、还弹一个登录窗口出来——这正是之前
+    # "老是后台弹窗口喊我登录"的来源。现在只喊人，不动手。
+    log("[看门狗] %s 接收通道哑了 %.0f 分钟：请在桌面打开「QQ 控制台」看一眼是不是要重新注入"
+        % (号, silent_min))
+    _proto_alert("%s 接收通道哑了 %.0f 分钟" % (号, silent_min))
+
+
+PROTO_WATCH = {"fail": 0, "last_fix": 0.0, "ticks": 0, "alerted": 0.0}
+
+
+def _desktop_alert(title, body):
+    """在桌面上弹一条通知（她就在这台机器前面，这是最快的通道）。"""
+    try:
+        subprocess.run(["notify-send", "-u", "critical", "-t", "0", title, body],
+                       env={**os.environ, "DISPLAY": os.environ.get("DISPLAY") or ":0"},
+                       timeout=10)
+    except Exception as e:                            # noqa: BLE001
+        log("[看门狗] 桌面通知没发出去：%s" % e)
+
+
+def _proto_alert(reason, restart_tried=False, 号=""):
+    """协议端失联要人管：**每个号**30 分钟最多喊一次，别刷屏。
+
+    以前是一份全局节流：两个号一起挂，第二个的桌面通知会被第一个吃掉。
+    """
+    now = time.time()
+    记 = PROTO_WATCH.setdefault("按号", {})
+    号 = str(号 or "").strip() or "?"
+    if now - float(记.get(号) or 0) < 1800:
+        return
+    记[号] = now
+    PROTO_WATCH["alerted"] = now
+    # 心跳没了只有两种可能：QQ 掉登录了，或者端点那边挂了。
+    # 这两种的处置在「连接」那一侧（客户端的登录态、协议端的死活都在那儿看），
+    # 机器人不猜、也不去翻 QQ 的登录标记 —— 它只报「我这边多久没收到心跳」。
+    log("[看门狗] 端点失联（%s）%s" % (reason, "，已经重启过一次" if restart_tried else ""))
+    _desktop_alert("机器人掉线了：端点没心跳",
+                   "已经 %s 没收到心跳了。可能是 QQ 掉登录，也可能是端点挂了 —— "
+                   "到「连接控制台」（127.0.0.1:8000）看账号状态。" % reason)
+
+
+def _客户端去哪(号=""):
+    """这个号掉了，人该去哪儿救它 —— 按平台说话，别一律喊「QQ 控制台」。
+
+    以前 B 站那个号心跳断了也提示「桌面 QQ 控制台 → 注入」，照着做当然没用。
+    判据跟 通道/哔哩哔哩.py 一样：看这个端点自报的 app_name。
+    """
+    try:
+        from 通道.协议适配 import PROTO
+        名 = str(((PROTO.get("按端") or {}).get(str(号)) or {}).get("name") or "").lower()
+    except Exception:  # noqa: BLE001
+        名 = ""
+    if "bili" in 名:
+        return ("B 站那边的协议端没在跑（或没登录）—— 到「连接控制台」127.0.0.1:8000"
+                " 看 %s 这个号" % 号)
+    return "多半是 QQ 没开或没注入（桌面「QQ 控制台」→ 选中 %s → 注入）" % 号
+
+
+def heart_age_loop(interval=None):
+    """协议端看门狗：只看"心跳还来不来"，不再主动问 get_status。
+
+    协议端自己每 30 秒推一次 heartbeat（status.good / online），
+    心跳断了就是它死了或者推送断了——本地看时间就够，不用再打 HTTP。
+
+    **按号各判各的**：一个人格可能挂好几个号，混成一条时间线的话，
+    A 号断了 B 号还在跳，这里就永远看不出 A 掉了。
+
+    2026-11-23 补第二条判据（载荷健康）：心跳是**协议端自己发的**，
+    它脚下那条「连到 QQ 里载荷的管道」断了，它照样跳。那天就是这样：
+    从 07:1x 起 QQ 彻底发不出话，看门狗一条都没喊，一直到用户发现「菜单不回」。
+    现在心跳里带 status.载荷（QQ 协议端才有），坏满 2 分钟就喊一次。
+    """
+    limit = float(cfg_get("间隔.看门狗哑掉分钟") or 10)
+    喊过 = {}
+    while True:
+        time.sleep(60)
+        表 = 心跳们()
+        if not 表:
+            continue                       # 还没收到过心跳（刚启动），别急着喊
+        现在 = time.time()
+        该填 = [x["uin"] for x in 端点表() if x["uin"]] or list(表)
+        for 号 in 该填:
+            记 = 表.get(号) or {}
+            最后 = float(记.get("最后") or 0.0)
+            if not 最后:
+                continue                   # 这个号一个心跳都没来过：多半还没注入，喊也没用
+            静 = (现在 - 最后) / 60
+            if 静 >= limit:
+                if 现在 - float(喊过.get(号) or 0) < 1800:
+                    continue                   # 同一个号半小时只处理一次，别打成死循环
+                喊过[号] = 现在
+                log("[看门狗] %s 已经 %.0f 分钟没收到协议端心跳（阈值 %.0f 分钟）"
+                    % (号, 静, limit))
+                # 同上：不重启 QQ。心跳断了最常见的原因就是"QQ 没开 / 没注入"，
+                # 那是人该按一下「QQ 控制台」的事，不是机器该替他重启客户端。
+                log("[看门狗] %s %s" % (号, _客户端去哪(号)))
+                _proto_alert("%s 的心跳断了 %.0f 分钟" % (号, 静), 号=号)
+                continue
+            喊过.pop(号, None)                 # 心跳回来了，把"喊过"这件事清掉
+            # ---- 载荷健康：心跳在跳，但协议端连不上 QQ 里的载荷 ----
+            坏起 = float(记.get("载荷坏起") or 0.0)
+            if not 坏起 or 现在 - 坏起 < 120:
+                continue
+            记2 = 喊过.get(号 + "|载荷")
+            if 现在 - float(记2 or 0) < 1800:
+                continue
+            喊过[号 + "|载荷"] = 现在
+            分钟 = (现在 - 坏起) / 60
+            log("[看门狗] %s 心跳还在，但载荷已经 %.0f 分钟没收发了 —— "
+                "协议端够不着 QQ 里的载荷（发出去的东西全失败）" % (号, 分钟))
+            log("[看门狗] 这个只能人来救：重启 QQ 客户端 → 再注入一次（面板/注入.py）；"
+                "协议端和机器人都重启没用，载荷死了也重注入不进去")
+            _desktop_alert("机器人只能收不能说：%s 的载荷断了" % 号,
+                           "协议端还在跳，但它和 QQ 里的载荷之间断了 %.0f 分钟。"
+                           "重启 QQ → 重新注入，就能恢复。" % 分钟)
+
+
+_未登记号 = set()          # 投递进来但不在端点表里的号，只喊一次
+
+
+def _起处理器(event):
+    """起一条处理线程，并把「这个号」带进去。
+
+    onebot_api 靠线程本地的 当前号() 决定从哪个号发话 ——
+    一条线程只替一个号干活，所以不用给 44 个调用点各加一个参数。
+    """
+    号 = str(event.get("self_id") or "").strip()
+    平 = str(event.get("平台") or "").strip()
+
+    def 跑():
+        设当前号(号)
+        旧平 = 设平台(平)
+        try:
+            from 核心.对话大脑 import handle_message       # 延迟导入，避免循环依赖
+            handle_message(event, SEM)
+        except Exception as e:                             # noqa: BLE001
+            log("[入站] 处理事件出错（号 %s）：%s" % (号 or "?", e))
+        finally:
+            设平台(旧平)
+            设当前号("")
+
+    threading.Thread(target=跑, daemon=True).start()
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def _read_body(self):
+        """读取请求体，兼容 Content-Length 与 chunked 两种方式。"""
+        if "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():
+            out = b""
+            while True:
+                line = self.rfile.readline(64)
+                if not line:
+                    break
+                try:
+                    size = int(line.strip().split(b";")[0], 16)
+                except ValueError:
+                    break
+                if size == 0:
+                    self.rfile.readline(64)
+                    break
+                out += self.rfile.read(size)
+                self.rfile.read(2)
+            return out.decode("utf-8", "replace")
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0:
+            return ""
+        return self.rfile.read(length).decode("utf-8", "replace")
+
+    def _reply(self, code, obj):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path.startswith("/health"):
+            body = {"ok": True, "model": CFG["deepseek"]["model"],
+                    "key_ready": bool(CFG["deepseek"].get("api_key"))}
+            try:
+                from 核心.记忆卡片 import context_usage
+                body["context"] = context_usage()
+            except Exception:                     # noqa: BLE001
+                pass
+            return self._reply(200, body)
+        self._reply(404, {"error": "not found"})
+
+    def do_POST(self):
+        if not self.path.startswith(CFG.get("listen_path")):
+            return self._reply(404, {"error": "not found"})
+        # token 按端点表认：每个号自己的 token 都能进（以前只认一个，
+        # 第二个号的投递在非本机时会被 403 挡掉，看着像"端点没配好"）
+        令牌们 = {str(CFG.get("onebot_token") or "").strip()}
+        令牌们 |= {x["token"] for x in 端点表() if x["token"]}
+        令牌们.discard("")
+        if 令牌们:
+            auth = self.headers.get("Authorization", "")
+            query_token = ""
+            if "?" in self.path:
+                for pair in self.path.split("?", 1)[1].split("&"):
+                    if pair.startswith("access_token="):
+                        query_token = pair.split("=", 1)[1]
+            client_ip = self.client_address[0] if self.client_address else ""
+            试 = set()
+            for t in 令牌们:
+                试 |= {"Bearer " + t, "Token " + t, t}
+            ok_auth = auth in 试 or query_token in 令牌们
+            if not ok_auth and client_ip not in ("127.0.0.1", "::1"):
+                log("回调鉴权失败 ip=%s path=%r" % (client_ip, self.path))
+                return self._reply(403, {"error": "forbidden"})
+        try:
+            raw_body = self._read_body()
+            event = json.loads(raw_body or "{}")
+        except Exception as e:
+            return self._reply(400, {"error": "bad json: %s" % e})
+        # 立刻返回，避免协议端等待
+        self._reply(200, {"ok": True})
+        RECV_STAT["total"] += 1
+        # 这事件是哪个号投来的。**表里没有的号不接**：接了也只能拿主号的地址回，
+        # 等于用小号的身份在大号那儿说话（多号没适配时就是这么错的）。
+        号 = str(event.get("self_id") or "").strip()
+        if 号 and 端点(号) is None:
+            if 号 not in _未登记号:
+                _未登记号.add(号)
+                log("[入站] %s 投进来一条事件，但 网络配置.yaml 的 端点 里没有这个号 → 丢弃"
+                    "（在这个人格的网络配置里补一段 端点，不然回了也是用别人的号发）" % 号)
+            return
+        # 这条事件是哪个平台投来的：哔哩哔哩协议端会在事件里塞一段 "哔哩"（会话/msg_type
+        # 留证据用），有它就是 B 站私信；没有就是 QQ。**同一个「她」、同一份记忆**，
+        # 只是说话的地方不同 —— 平台只用来决定「怎么说、能干什么」，不改记忆归属。
+        if isinstance(event.get("哔哩"), dict) or event.get("平台") == "哔哩哔哩":
+            event["平台"] = "哔哩哔哩"
+        else:
+            event.setdefault("平台", "QQ")
+        # 这条线程接下来打的每一行都带平台（ThreadingHTTPServer 一个请求一条线程，
+        # 不会串到别人身上）：日志页靠行尾的〔人格｜平台〕分维
+        设平台(event["平台"])
+        if RECV_STAT["total"] <= 5 or RECV_STAT["total"] % 20 == 0:
+            log("收到事件 #%d: %s/%s/%s | 号 %s | 平台 %s | 原文: %s" % (
+                RECV_STAT["total"], event.get("post_type"),
+                event.get("meta_event_type"), event.get("message_type"),
+                号 or "?", event.get("平台"), raw_body.replace("\n", " ")))
+        if event.get("post_type") == "meta_event":
+            note_meta(event)
+        if event.get("post_type") in ("message", "message_sent"):
+            # message_sent = 她自己发出去的消息（协议端 reportSelfMessage 上报的）：
+            # 一样要进档，但不当成"对方在说话"。去重仍按 message_id 走。
+            record_event(raw_body, event)
+            if already_seen(event.get("message_id")):
+                log("[入站] 重复消息已忽略 id=%s（去重命中，不是丢消息）"
+                    % event.get("message_id"))
+                return
+            _起处理器(event)
+        elif event.get("post_type") in ("notice", "request"):
+            # 戳一戳、入群申请这类事件以前被丢掉了，现在交给同一个处理器
+            _起处理器(event)
+
+    def log_message(self, fmt, *args):
+        pass
+
+_昵称 = {}
+
+
+def get_self_qq():
+    """眼下这个动作该以哪个号出面：当前线程的号 → 主号 → 问接口。
+
+    以前是一份全局缓存：两个号一起跑时，第二个号的空间/学习会拿着第一个号的号去查。
+    """
+    号 = 当前号() or 主号()
+    if 号:
+        return 号
+    if SELF_QQ["v"]:
+        return SELF_QQ["v"]
+    resp = onebot_api("get_login_info")
+    data = (resp or {}).get("data")
+    uid = data.get("user_id") if isinstance(data, dict) else None
+    if uid:
+        SELF_QQ["v"] = str(uid)
+        nick = data.get("nickname")
+        if nick:
+            SELF_NICK["v"] = str(nick)
+            _昵称[str(uid)] = str(nick)
+    return SELF_QQ["v"]
+
+
+def get_self_nickname():
+    """她自己的 QQ 昵称（按号各一份）。用来把「自己发的东西」从样本里排掉，认不出就空串。"""
+    号 = 我的号()
+    if 号 and _昵称.get(号):
+        return _昵称[号]
+    if not 号 and SELF_NICK["v"]:
+        return SELF_NICK["v"]
+    resp = onebot_api("get_login_info")
+    data = (resp or {}).get("data")
+    if isinstance(data, dict):
+        k = str(data.get("user_id") or 号 or "")
+        if data.get("user_id"):
+            SELF_QQ["v"] = str(data.get("user_id"))
+        if data.get("nickname"):
+            SELF_NICK["v"] = str(data.get("nickname"))
+            if k:
+                _昵称[k] = str(data["nickname"])
+            return str(data["nickname"])
+    return _昵称.get(号) or SELF_NICK["v"]
+
