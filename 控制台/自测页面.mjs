@@ -293,9 +293,28 @@ const 模型段名们 = [...new Set(模型字段.filter((f) => f.路径.indexOf(
 说(模型段名们.every((x) => ['模型', 'llm', 'deepseek', 'context_forget'].indexOf(x) >= 0),
   '模型那段的名字是中性的一档（模型 / llm / deepseek 都认），没有把某一家写死'
   + '（实得：' + 模型段名们.join(' / ') + '）');
-说(/模型\.base_url/.test(页) || 模型字段.some((f) => f.路径 === '模型.base_url'),
-  '当前的模型配置段名是「模型:」（实得：'
-  + ((模型字段[0] && (模型字段[0].路径.split('.')[0])) || '没读到') + '）');
+const 服务商 = (模型表 && 模型表.服务商) || {};
+说(/^模型\./.test(服务商.地址键 || '') && /^模型\./.test(服务商.模型键 || ''),
+  '当前的模型配置段名是「模型:」（实得：' + (服务商.地址键 || '没读到') + ' / '
+  + (服务商.模型键 || '没读到') + '）');
+/* 服务商那两行只摆一处：字段表里不许再出现 base_url / model，否则又是两个入口 */
+说(!模型字段.some((f) => /\.(base_url|model)$/.test(f.路径)),
+  '字段表里没有重复的接口地址 / 模型名（它们在「服务商」那张卡上）');
+说(所有id.has('prov_base') && 所有id.has('prov_model') && 所有id.has('prov_models')
+  && 所有id.has('prov_list') && 所有id.has('prov_test') && 所有id.has('prov_save'),
+  '服务商卡齐了：地址 / 模型名 / 候选 / 拉模型 / 测试连通 / 保存');
+说(页.includes("'/api/model/models") && 页.includes("'/api/model/test'"),
+  '「拉模型」问接口要真名单，「测试连通」真发一句话过去（不靠猜）');
+说(/常见服务商/.test(页) && 页.includes('本机 Ollama') && 页.includes('本机 vLLM'),
+  '常见服务商只填地址（官方 / 中转 / 本机都给了入口），不替人挑模型');
+说(页.includes("文件: '模型配置.yaml'") && 页.includes("改[服务商.地址键]"),
+  '保存写回 模型.base_url / 模型.model，走同一条 /api/params（逐行替换、注释不丢）');
+const 候选表 = await (async () => {
+  try { return await (await fetch(基址 + '/api/model/models')).json(); } catch (e) { return null; }
+})();
+说(!!(候选表 && 候选表.ok) && (候选表.数 || 0) > 0,
+  '这个接口真能报出模型（' + ((候选表 && 候选表.数) || 0) + ' 个：'
+  + ((候选表 && (候选表.模型 || []).slice(0, 4).join(' / ')) || '没读到') + '…）');
 const 非四字 = 模型字段.filter((f) => [...String(f.名 || '')].length !== 4);
 说(非四字.length === 0, '模型页标签一律四个字（不齐的：'
   + (非四字.map((f) => f.路径 + '=' + f.名).join(' / ') || '无') + '）');

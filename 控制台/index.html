@@ -1142,6 +1142,29 @@ md-outlined-select.selbox {
 }
 .pgrp[data-关="1"] > .pitem { opacity: .55; }
 .pgrp[data-关="1"] > summary > b { color: var(--on-surface-variant); }
+/* 常见服务商：只是一排「把地址填好」的快捷方式，不写死任何模型 ——
+   地址填完还是按「拉模型」问那家自己有哪些模型。 */
+.provpick { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 14px 0; }
+.provpick > .lbl2 {
+  flex: none; align-self: center; font-size: 12.5px; color: var(--on-surface-variant);
+}
+/* 服务商那张卡：地址与模型名一行一个框，下面一排候选（点一下填进模型名那个框）。 */
+.provrow {
+  display: flex; flex-wrap: wrap; gap: 10px 14px; margin: 12px 14px 0;
+}
+.provrow > md-outlined-text-field { flex: 1 1 260px; min-inline-size: 0; }
+.provchips {
+  display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 14px 0;
+}
+.provchips:empty { display: none; }
+.provnote {
+  margin: 10px 14px 4px; font-size: 12.5px; line-height: 1.6;
+  color: var(--on-surface-variant); min-height: 0;
+}
+.provnote:empty { display: none; }
+.provnote.坏 { color: var(--error); }
+.provnote.好 { color: var(--primary); }
+
 /* 一个本事自己的设置（2026-11-26）：贴在它下面那一格里，左边缩半格 + 一根竖线打头，
    一眼看得出「这是上面那颗开关的细则」。不再另开一段「细则」去别处摊。 */
 .pset {
@@ -2571,6 +2594,33 @@ main:has(> #page-chat.on) { max-width: none; }
 
   <section class="card">
     <header>
+      <h2>服务商</h2>
+      <span class="hint" id="prov_hint"></span>
+      <div class="spacer"></div>
+      <md-outlined-button id="prov_list">拉模型</md-outlined-button>
+      <md-outlined-button id="prov_test">测试连通</md-outlined-button>
+      <md-filled-button id="prov_save">保存</md-filled-button>
+    </header>
+    <!-- 这一格是「任意 OpenAI 兼容接口」：填哪一家都行，协议只认 /v1/chat/completions。
+         模型名不内置死名单 —— 按「拉模型」问接口自己要，问不到就说问不到。 -->
+    <p class="tip">
+      填哪一家都行：OpenAI、Claude 兼容层、Gemini、通义、Kimi、智谱、中转站、
+      本机 llama.cpp / vLLM。协议只认 OpenAI 兼容。改完点「测试连通」，
+      它真发一句话过去，通不通一眼看得出。
+    </p>
+    <div class="provrow">
+      <md-outlined-text-field id="prov_base" label="接口地址"
+        placeholder="https://…/v1"></md-outlined-text-field>
+      <md-outlined-text-field id="prov_model" label="模型名称"
+        placeholder="点「拉模型」挑一个，也可以手填"></md-outlined-text-field>
+    </div>
+    <div class="provpick" id="prov_presets"></div>
+    <div class="provchips" id="prov_models"></div>
+    <div class="provnote" id="prov_note"></div>
+  </section>
+
+  <section class="card">
+    <header>
       <h2>模型参数</h2>
       <span class="hint" id="model_hint"></span>
       <div class="spacer"></div>
@@ -2580,12 +2630,11 @@ main:has(> #page-chat.on) { max-width: none; }
     <div class="segbar"><span class="loglab">改哪份</span>
       <md-outlined-segmented-button-set id="model_seg"></md-outlined-segmented-button-set>
     </div>
-    <!-- 这一格不是「DeepSeek 专用」（2026-11-26 用户：「模型不只有 ds，想换其他模型都行」）。
-         说明用 margin 不给 padding：卡里别的内容都贴卡的内边距，单给这一段加内边距就整段右缩。 -->
+    <!-- 地址与模型名在上一张「服务商」卡里，这张表只管采样与上下文 ——
+         同一个键摆两处就是两个入口，用户为这个说过好几次。 -->
     <p class="tip">
-      这一格装的是任意 OpenAI 兼容接口：OpenAI、Claude 兼容层、Gemini、通义、Kimi、
-      中转站、本机 llama.cpp / vLLM 都行。换一家就改「接口地址」和「模型名称」两行，代码一处不用动；
-      段名写 模型 或 llm 或 deepseek 都认。
+      这一张管她怎么说话、记得多少：采样温度、一次回几个字、等多久、要不要思考，
+      以及上下文吃到多少开始压缩。地址和模型名在上一张「服务商」里改。
     </p>
     <div class="pform" id="model_form"><div class="empty">加载中…</div></div>
   </section>
@@ -3927,6 +3976,7 @@ async function 拉模型() {
     同步人格(d.人格们, d.看的);
     const 摘 = d.摘要 || {};
     /* 六行标签一律四个字（「我说了字数对齐」），值那格靠右成一根竖线 */
+    画服务商(d.服务商 || {});
     换内容('model_sum', 数行([
       ['模型名称', 摘.模型 || '—'], ['接口地址', 摘.地址 || '—'],
       ['采样温度', 摘.温度 === null || 摘.温度 === undefined ? '—' : 摘.温度],
@@ -3940,6 +3990,90 @@ async function 拉模型() {
   } catch (e) {
     提示('模型页拉不到：' + e, true);
   }
+}
+
+/* 服务商那一块：地址 / 模型名 / 拉模型 / 测试连通 / 保存。
+   这两行不再走通用字段表（同一个键摆两处，就是「一个东西两个入口」）。 */
+let 服务商 = {};
+/* 常见服务商只填地址，不替人挑模型：同一个地址背后有哪些模型，问那家自己的 /models。
+   地址写的是**兼容接口**的入口，不是官网首页 —— 换一家只改这一行。 */
+const 常见服务商 = [
+  ['DeepSeek', 'https://api.deepseek.com/v1'],
+  ['OpenAI', 'https://api.openai.com/v1'],
+  ['通义千问', 'https://dashscope.aliyuncs.com/compatible-mode/v1'],
+  ['Kimi', 'https://api.moonshot.cn/v1'],
+  ['智谱', 'https://open.bigmodel.cn/api/paas/v4'],
+  ['本机 Ollama', 'http://127.0.0.1:11434/v1'],
+  ['本机 vLLM', 'http://127.0.0.1:8000/v1'],
+];
+
+function 画服务商(商) {
+  服务商 = 商 || {};
+  $('prov_base').value = 服务商.地址 || '';
+  $('prov_model').value = 服务商.模型 || '';
+  $('prov_hint').textContent = (服务商.协议 || 'OpenAI 兼容')
+    + (服务商.密钥 ? ' | 密钥已配置' : ' | 还没配密钥');
+  换内容('prov_models', '');
+  $('prov_note').textContent = '';
+  $('prov_note').className = 'provnote';
+}
+
+async function 拉模型表() {
+  const 址 = ($('prov_base').value || '').trim();
+  if (!址) { 提示('先把接口地址填上', true); return; }
+  提示('问接口要模型表…');
+  try {
+    const d = await 取('/api/model/models?人格=' + encodeURIComponent(看的 || '')
+      + '&址=' + encodeURIComponent(址));
+    if (!d.ok) { 提示(d.message || '拉不到', true); return; }
+    const 名们 = d.模型 || [];
+    换内容('prov_models', 名们.map(function (n) {
+      return '<md-assist-chip label="' + 转义(n) + '" data-模型="' + 转义(n) + '">'
+        + '</md-assist-chip>';
+    }).join(''));
+    $('prov_note').className = 'provnote';
+    $('prov_note').textContent = 名们.length
+      ? '这个接口报了 ' + 名们.length + ' 个模型，点一个填进「模型名称」。'
+      : '接口通了，但它一个模型都没报 —— 手填模型名试试。';
+  } catch (e) {
+    提示('拉不到：' + e, true);
+  }
+}
+
+async function 试连通() {
+  const 址 = ($('prov_base').value || '').trim();
+  const 模 = ($('prov_model').value || '').trim();
+  const 注 = $('prov_note');
+  注.className = 'provnote';
+  注.textContent = '发一句话过去看看…';
+  try {
+    const d = await 发('/api/model/test', {人格: 看的 || '', 址: 址, 模型: 模});
+    if (!d.ok) {
+      注.className = 'provnote 坏';
+      注.textContent = '✗ ' + (d.message || '没通');
+      return;
+    }
+    注.className = 'provnote 好';
+    注.textContent = '✓ 通了：' + d.用时 + ' 秒，她回了「' + (d.回话 || '（空）')
+      + '」，这一趟 ' + (d.tokens === null || d.tokens === undefined ? '?' : d.tokens)
+      + ' token，模型是 ' + (d.模型 || 模) + '。';
+  } catch (e) {
+    注.className = 'provnote 坏';
+    注.textContent = '✗ ' + e;
+  }
+}
+
+async function 存服务商() {
+  const 址 = ($('prov_base').value || '').trim();
+  const 模 = ($('prov_model').value || '').trim();
+  const 改 = {};
+  if (服务商.地址键 && 址 !== (服务商.地址 || '')) 改[服务商.地址键] = 址;
+  if (服务商.模型键 && 模 !== (服务商.模型 || '')) 改[服务商.模型键] = 模;
+  if (!Object.keys(改).length) { 提示('没有改动'); return; }
+  const d = await 发('/api/params', {档: '人格', 文件: '模型配置.yaml',
+    人格: 看的 || '', 改动: 改});
+  提示(d.输出 || d.message || '', !d.ok);
+  if (d.ok) 刷页('model', true);
 }
 
 function 画模型表() {
@@ -4740,6 +4874,27 @@ $('ext_all').addEventListener('click', function () {
     if (d.dataset.组) 记展开((d.dataset.台 || '通用') + '·' + d.dataset.组, !都开);
   });
   this.textContent = 都开 ? '全展开' : '全收起';
+});
+
+换内容('prov_presets', '<span class="lbl2">常见服务商</span>'
+  + 常见服务商.map(function (对) {
+    return '<md-assist-chip label="' + 转义(对[0]) + '" data-址="' + 转义(对[1])
+      + '"></md-assist-chip>';
+  }).join(''));
+$('prov_presets').addEventListener('click', function (e) {
+  const 片 = e.target.closest ? e.target.closest('md-assist-chip[data-址]') : null;
+  if (!片) return;
+  $('prov_base').value = 片.dataset.址;
+  $('prov_note').className = 'provnote';
+  $('prov_note').textContent = '地址填好了，接着点「拉模型」看这家有哪些模型。';
+});
+$('prov_list').addEventListener('click', 拉模型表);
+$('prov_test').addEventListener('click', 试连通);
+$('prov_save').addEventListener('click', 存服务商);
+$('prov_models').addEventListener('click', function (e) {
+  const 片 = e.target.closest ? e.target.closest('md-assist-chip[data-模型]') : null;
+  if (!片) return;
+  $('prov_model').value = 片.dataset.模型;
 });
 
 $('ext_list').addEventListener('change', function (e) {

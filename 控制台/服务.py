@@ -45,6 +45,8 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 import urllib.parse
 
 本层 = os.path.dirname(os.path.abspath(__file__))            # Bot/机器/控制台
@@ -832,6 +834,100 @@ def _模型段(深):
     return {}
 
 
+def _模型接口(要求人格="", 址="", 模型="", 密钥=""):
+    """凑齐「用哪个地址、哪把钥匙、哪个模型」：页面传来的优先（还没保存也能先试），
+    没传就读这个人的配置。密钥只从 密钥配置.yaml 的 brain_key 读，不落页面。"""
+    名们 = 人格们()
+    看 = 选人格(要求人格, 名们)
+    深 = _模型段(读状态(_人格目录(看, "配置", "人工维护", "模型配置.yaml")))
+    址 = str(址 or "").strip() or str(深.get("base_url") or "").strip()
+    模 = str(模型 or "").strip() or str(深.get("model") or "").strip()
+    if not 密钥:
+        密 = 读状态(os.path.join(数据根, "密钥配置.yaml"))
+        密钥 = str((密 or {}).get("brain_key") or "") if isinstance(密, dict) else ""
+    return 看, 址.rstrip("/"), 模, str(密钥 or "").strip()
+
+
+def _接口错(错, 人话):
+    """把 HTTP/网络错误翻成用户看得懂的一句。"""
+    码 = getattr(错, "code", None)
+    if isinstance(错, urllib.error.HTTPError):
+        详 = ""
+        try:
+            详 = 错.read().decode("utf-8", "replace")[:240]
+        except Exception:                     # noqa: BLE001
+            pass
+        return "%s：接口回 %s%s" % (人话, 码, "（%s）" % 详 if 详 else "")
+    return "%s：%s" % (人话, 错)
+
+
+def 模型候选(要求人格="", 址=""):
+    """拉这个接口自己的模型表（OpenAI 兼容的 `GET /models`）。
+
+    为什么不是内置一份模型名单：名单会过期，而且中转站上的模型跟官方不一样。
+    拉不到就说拉不到 —— 绝不拿一份编的名单让人挑。
+    """
+    看, 址, _, 钥 = _模型接口(要求人格, 址)
+    if not 址:
+        raise ValueError("还没填接口地址")
+    头 = {"Accept": "application/json"}
+    if 钥:
+        头["Authorization"] = "Bearer " + 钥
+    import urllib.request as _rq
+    try:
+        with _rq.urlopen(_rq.Request(址 + "/models", headers=头), timeout=20) as r:
+            答 = json.loads(r.read().decode("utf-8", "replace") or "{}")
+    except Exception as e:                     # noqa: BLE001
+        raise RuntimeError(_接口错(e, "拉不到模型表"))
+    条们 = 答.get("data") if isinstance(答, dict) else None
+    if not isinstance(条们, list):
+        条们 = 答.get("models") if isinstance(答, dict) else None
+    名们 = []
+    for 条 in (条们 or []):
+        if isinstance(条, dict):
+            名 = str(条.get("id") or 条.get("name") or "").strip()
+        else:
+            名 = str(条 or "").strip()
+        if 名:
+            名们.append(名)
+    return {"ok": True, "看的": 看, "址": 址, "模型": sorted(set(名们)),
+            "数": len(set(名们))}
+
+
+def 模型试连(要求人格="", 址="", 模型="", 密钥=""):
+    """发一次真请求（就问一句「回一个字：好」），报用时、她那句话、花了几个 token。
+
+    这是「配完到底通不通」的唯一实话：按钮点下去走的是跟正式对话同一条路 ——
+    同一个地址、同一把钥匙、同一个模型，只是 max_tokens 很小。
+    """
+    看, 址, 模, 钥 = _模型接口(要求人格, 址, 模型, 密钥)
+    if not 址:
+        raise ValueError("还没填接口地址")
+    if not 模:
+        raise ValueError("还没填模型名")
+    if not 钥:
+        raise ValueError("还没有密钥：去这张卡的「密钥」那一段填对话模型密钥")
+    体 = {"model": 模, "messages": [{"role": "user", "content": "回一个字：好"}],
+          "max_tokens": 16, "stream": False}
+    import urllib.request as _rq
+    起 = time.time()
+    try:
+        with _rq.urlopen(_rq.Request(
+                址 + "/chat/completions", data=json.dumps(体).encode("utf-8"),
+                headers={"Content-Type": "application/json",
+                         "Authorization": "Bearer " + 钥}, method="POST"),
+                timeout=45) as r:
+            答 = json.loads(r.read().decode("utf-8", "replace") or "{}")
+    except Exception as e:                     # noqa: BLE001
+        raise RuntimeError(_接口错(e, "连不上"))
+    用时 = round(time.time() - 起, 2)
+    选 = (((答.get("choices") or [{}])[0] or {}).get("message") or {}).get("content") or ""
+    用 = 答.get("usage") if isinstance(答.get("usage"), dict) else {}
+    return {"ok": True, "看的": 看, "址": 址, "模型": str(答.get("model") or 模),
+            "用时": 用时, "回话": str(选).strip()[:80],
+            "tokens": 用.get("total_tokens"), "她说": True}
+
+
 def 模型页(要求人格=""):
     """模型：接口地址、模型名、采样参数（按人格各一份）+ 两把 key（机器级、共用）。"""
     名们 = 人格们()
@@ -847,14 +943,32 @@ def 模型页(要求人格=""):
         值 = str(字.get("值") or "")
         字 = dict(字, 密=True, 掩=(值[:6] + "…" + 值[-4:]) if len(值) > 12 else ("已配置" if 值 else "未配置"))
         密.append(字)
-    return {"ok": True, "看的": 看, "人格们": 名们,
+    # 服务商那一块：接口地址与模型名这两行不走通用字段表（哪儿都是同一个键，
+    # 摆两处就成「一个东西两个入口」，用户为这个说过好几次）。所以从字段里剔掉，
+    # 交给页面上那张「服务商」卡：地址 / 模型名 / 拉模型 / 试连通 / 保存。
+    全字段 = 出字段(扫参数(模路))
+    址键 = 模键 = ""
+    for 字 in 全字段:
+        路 = str(字.get("路径") or "")
+        if 路.endswith(".base_url") and not 址键:
+            址键 = 路
+        elif 路.endswith(".model") and not 模键:
+            模键 = 路
+    密态 = 读状态(密路)
+    有钥 = bool(str(密态.get("brain_key") or "")) if isinstance(密态, dict) else False
+    服务商 = {"地址键": 址键, "模型键": 模键,
+              "地址": str(深.get("base_url") or ""), "模型": str(深.get("model") or ""),
+              "密钥": 有钥, "协议": "OpenAI 兼容"}
+    剩字段 = [字 for 字 in 全字段
+              if str(字.get("路径") or "") not in (址键, 模键)]
+    return {"ok": True, "看的": 看, "人格们": 名们, "服务商": 服务商,
             "摘要": {"模型": 深.get("model") or "", "地址": 深.get("base_url") or "",
                      "温度": 深.get("temperature"), "回复上限": 深.get("max_tokens"),
                      "上下文": 深.get("context_window_tokens"),
                      "思考": 深.get("thinking"), "判定思考": 深.get("quick_thinking")},
             "表": [{"文件": "模型配置.yaml", "档": "人格", "人格": 看,
                     "标题": "模型与采样", "组名": 配置名词.分组名,
-                    "字段": 出字段(扫参数(模路)), "组开关": _组开关(扫参数(模路))},
+                    "字段": 剩字段, "组开关": _组开关(扫参数(模路))},
                    {"文件": "密钥配置.yaml", "档": "机器", "人格": "",
                     "标题": "密钥", "组名": 配置名词.分组名, "字段": 出字段(密)}]}
 
@@ -2202,6 +2316,9 @@ def 网页(端口=0, 地址="", 开浏览器=True):
                 return self._安全(lambda: 平台页(参.get("人格") or ""), "平台页拼不出来")
             if 路 == "/api/model":
                 return self._安全(lambda: 模型页(参.get("人格") or ""), "模型页拼不出来")
+            if 路 == "/api/model/models":
+                return self._安全(lambda: 模型候选(参.get("人格") or "",
+                                                   参.get("址") or ""), "拉不到模型表")
             if 路 == "/api/persona":
                 return self._安全(lambda: 人格页(参.get("人格") or ""), "人格页拼不出来")
             if 路 == "/api/memory":
@@ -2289,6 +2406,17 @@ def 网页(端口=0, 地址="", 开浏览器=True):
                 return self._回(json.dumps(
                     {"ok": True, "输出": 输出, "人格们": 人格们()},
                     ensure_ascii=False, default=str))
+
+            if 路 == "/api/model/test":
+                # 「测试连通」：真发一次请求（就问一句「回一个字：好」），
+                # 用页面上还没保存的地址/模型也能先试 —— 配完到底通不通，只认这一下。
+                try:
+                    出 = 模型试连(体.get("人格") or "", 体.get("址") or "",
+                                  体.get("模型") or "", 体.get("密钥") or "")
+                except Exception as e:  # noqa: BLE001
+                    return self._回(json.dumps(
+                        {"ok": False, "message": str(e)}, ensure_ascii=False))
+                return self._回(json.dumps(出, ensure_ascii=False))
 
             if 路 == "/api/同步":
                 try:
