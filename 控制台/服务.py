@@ -528,6 +528,10 @@ def 认平台(端名=""):
         return ""
     if "bili" in 名:
         return "哔哩哔哩"
+    # 抖音协议端（连接/抖音）自报的是 qqhook-douyin。不认这一条的话，
+    # 一个抖音号会在这一页被标成 QQ —— 那正是「猜错一个号，记忆和语气全串台」。
+    if "douyin" in 名 or "qqhook-dy" in 名 or "dyhook" in 名:
+        return "抖音"
     return "QQ"
 
 
