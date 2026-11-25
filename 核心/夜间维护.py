@@ -243,7 +243,7 @@ def newest_backup_age():
 
 
 INTERVAL = 12 * 3600      # 兜底节流（手动跑 backup_loop 时用）；自动备份由夜间维护调度
-KEEP = int(cfg_get("上限.备份保留份数"))
+KEEP = int(cfg_get("backup.keep") or 10)      # 保留几份：全项目只此一处（行为规则.yaml 的 backup）
 
 # 代码项：机器/ 下的这几项才进快照。数据/ 日志/ 媒体/ 素材/ 控制台/ 各自有各自的副本，
 # 系统/ 也不备 —— 那层是跟本机绑定的适配（D-Bus、截图、进程、MCP），换机器要按那台机器重写。
@@ -342,7 +342,7 @@ def create_backup():
         dest = os.path.join(BACKUP_ROOT, stamp)
         prev = _list_backups()[-1][1] if _list_backups() else None
         include_media = bool(_cfg("backup.include_media", True))
-        keep = int(_cfg("backup.keep", KEEP) or KEEP)
+        keep = KEEP
         missing = []
         try:
             os.makedirs(dest, exist_ok=True)

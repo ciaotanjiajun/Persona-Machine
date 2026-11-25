@@ -95,6 +95,7 @@
     "reply_quote_streak_seconds": "连续引用窗口 秒",
     "weather_city": "天气城市",
     "memory_max_chars": "记忆字数上限",
+    "memory_max_per_user": "记忆条数",
     # 图片
     "image.max_per_msg": "一条消息最多几张图",
     "image.ocr": "收到图认字",
@@ -169,6 +170,7 @@
     # 群插话
     "group_interject.quiet_messages": "安静多少条才算冷场",
     "group_interject.quiet_minutes": "安静多少分钟算冷场",
+    "group_interject.max_per_hour": "小时上限",
     "group_interject.at_follow_seconds": "被 @ 后跟进 秒",
     "group_interject.min_interval_seconds": "两句最短间隔 秒",
     "group_interject.at_min_interval_seconds": "被 @ 后最短间隔 秒",
@@ -230,8 +232,9 @@
     "learning.interval_minutes": "学习间隔 分钟",
     "learning.min_samples": "攒够几条就总结",
     "learning.record_own": "也记自己说的话",
-    # 看门狗
+    # 看门狗（哑掉几分钟算哑，跟「要不要重启」是同一件事的两半）
     "watchdog.restart_qq": "QQ 哑了就重启它",
+    "watchdog.quiet_minutes": "哑掉分钟",
     # 通用规则（通用规则.yaml 的 rules 段）
     "rules.constitution": "基本准则",
     "rules.group_tone": "群聊语气",
@@ -251,6 +254,7 @@
     "apps": "应用列表",
     # 自我
     "self.panel_inject": "面板注入进提示词",
+    "self.panel_max_chars": "面板字数",
     "self.public_require_confirm": "公开操作要确认",
     # B 站各项上限
     "auto.bili.上限.like": "点赞上限",

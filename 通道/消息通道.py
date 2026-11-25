@@ -1381,7 +1381,7 @@ def check_recv_stale(status, 号=""):
     if 记["warned"] < 3:
         记["warned"] += 1
         log("[看门狗] %s 接收通道已哑 %.0f 分钟（心跳还在，消息进不来）" % (号, silent_min))
-    limit = float(cfg_get("间隔.看门狗哑掉分钟"))
+    limit = float(cfg_get("watchdog.quiet_minutes"))
     if not limit or silent_min < limit:
         return
     if now - 记["last_fix"] < 1800:              # 半小时内只修一次，别打成死循环
@@ -1463,7 +1463,7 @@ def heart_age_loop(interval=None):
     从 07:1x 起 QQ 彻底发不出话，看门狗一条都没喊，一直到用户发现「菜单不回」。
     现在心跳里带 status.载荷（QQ 协议端才有），坏满 2 分钟就喊一次。
     """
-    limit = float(cfg_get("间隔.看门狗哑掉分钟") or 10)
+    limit = float(cfg_get("watchdog.quiet_minutes") or 10)
     喊过 = {}
     while True:
         time.sleep(60)

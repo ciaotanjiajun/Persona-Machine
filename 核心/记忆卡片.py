@@ -206,7 +206,7 @@ def add_memory(qq, text, cap=None, tags=None, hits=None):
         return 0
     qq = str(qq)
     if cap is None:
-        cap = int(cfg_get("上限.每人记忆条数"))
+        cap = int(cfg_get("memory_max_per_user"))
     with MEM_LOCK:
         items = MEMORY.setdefault(qq, [])
         for it in items:

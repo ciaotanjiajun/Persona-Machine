@@ -145,7 +145,7 @@ def main():
     # 备份和记忆维护都不再单独定时：她睡着以后由「夜间维护」一起做
     # （睡着的时段没人说话、磁盘闲着，正是搬几十上百兆的时候）
     log("备份排在睡眠时段：每夜一份，保留最近 %s 份（不按小时算）"
-        % CFG.get("上限")["备份保留份数"])
+        % CFG.get("backup", {}).get("keep", 10))
     srv = ThreadingHTTPServer((host, port), Handler)
     srv.daemon_threads = True
     try:
