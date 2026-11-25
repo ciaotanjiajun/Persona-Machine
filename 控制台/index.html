@@ -2464,10 +2464,21 @@ main:has(> #page-chat.on) { max-width: none; }
       </div>
     </div>
 
-    <!-- 监听口与投递：网络配置.yaml 里除了端点表之外的那几个平铺键 -->
+    <!-- 平台这一层：接哪几家、每家几个号。账号在上一段，一行一个号。
+         用户要的分层就是这两级 —— 平台是「接哪几家」，账号是「哪几个号」，
+         平台名不该塞进号里让人从 uin 猜。 -->
     <div class="platsec">
       <div class="sechd">
-        <b>监听口</b>
+        <b>平台</b>
+        <span class="hint">接哪几家 | 加号时在上一段的「平台」里选</span>
+      </div>
+      <div class="list2" id="plat_kinds"><div class="empty">加载中…</div></div>
+    </div>
+
+    <!-- 通用设置：网络配置.yaml 里除了端点表之外的那几个平铺键，跟平台无关 -->
+    <div class="platsec">
+      <div class="sechd">
+        <b>通用设置</b>
         <span class="hint" id="plat_hint"></span>
         <div class="spacer"></div>
         <md-outlined-button id="plat_save">保存</md-outlined-button>
@@ -3666,6 +3677,8 @@ async function 重启机器人() {
 
 // ---------------- 平台 ----------------
 let 平台表 = null, 端点草 = [], 端点签 = '', 端点脏 = false;
+// 现成接好的平台。后端 /api/platform 会带上这一份，这里只是没拉到数据时的兜底。
+let 已知平台们 = ['QQ', '哔哩哔哩'];
 
 // 这个号是哪个平台：端点自己报的 app_name 认出来的（认不出来就是空串，不猜）
 function 平台名(uin) {
@@ -3682,7 +3695,15 @@ function 平台名(uin) {
 // 后台主动行为「没人点名时用谁」由后端按配置算（端点主号），不再要人挑。
 function 端点行(条, 序) {
   const 平 = 平台名(条.uin);
+  const 选台 = String(条.平台 || '');
+  // 平台是配置项，不是靠端点回话猜的：猜错一个号，她的记忆和语气就串到另一个平台上。
+  const 台项 = ['<md-select-option value=""><div slot="headline">未指定</div></md-select-option>']
+    .concat(已知平台们.map(function (p) {
+      return '<md-select-option value="' + 转义(p) + '"' + (p === 选台 ? ' selected' : '')
+        + '><div slot="headline">' + 转义(p) + '</div></md-select-option>';
+    })).join('');
   return '<div class="eprow" data-i="' + 序 + '">'
+    + '<md-outlined-select data-f="平台" label="平台">' + 台项 + '</md-outlined-select>'
     + '<md-outlined-text-field data-f="uin" label="' + 转义(平 ? 平 + '号' : '号') + '" value="'
     + 转义(条.uin || '') + '"></md-outlined-text-field>'
     + '<md-outlined-text-field data-f="url" label="端点地址" value="'
@@ -3739,7 +3760,7 @@ function 收端点草() {
       const el = 行.querySelector('[data-f="' + f + '"]');
       return el ? String(el.value || '').trim() : '';
     };
-    端点草[i] = {uin: 取('uin'), url: 取('url'), token: 取('token'),
+    端点草[i] = {uin: 取('uin'), url: 取('url'), token: 取('token'), 平台: 取('平台'),
               掩: (端点草[i] || {}).掩 || '未配置'};
   });
   端点签 = '';                       // 值变了，下次 画端点 必须真重画
@@ -3751,6 +3772,7 @@ async function 拉平台() {
     if (d.取消) return;
     if (!d.ok) { 提示(d.message || '读不到', true); return; }
     平台表 = d;
+    if (Array.isArray(d.已知平台) && d.已知平台.length) 已知平台们 = d.已知平台;
     同步人格(d.人格们, d.看的);
     组名字典 = d.组名 || 组名字典;
     画字段表('plat_form', d.字段, '平台', d.组开关);
@@ -3760,7 +3782,7 @@ async function 拉平台() {
     // 直接照服务器重画等于把刚打出的一半号擦掉（加一行就被吃掉，就是这么来的）
     if (!端点脏) {
       端点草 = (d.端点表 || []).map(function (e) {
-        return {uin: e.uin, url: e.url, token: '', 掩: e.掩};
+        return {uin: e.uin, url: e.url, token: '', 掩: e.掩, 平台: e.平台 || ''};
       });
       端点签 = '';
     }
@@ -3770,6 +3792,18 @@ async function 拉平台() {
       const 平 = String(e.平台 || '');
       if (平) 平台们[平] = (平台们[平] || 0) + 1;
     });
+    // 平台层：一行一个平台，号数 + 号们。没指定平台的号单独点出来
+    const 台行 = (d.平台们 || []).map(function (t) {
+      return '<div><span>' + 转义(t.平台) + '</span><i>' + (t.号数
+        ? (t.号数 + ' 个号｜' + (t.号们 || []).join('、'))
+        : '还没接号') + '</i></div>';
+    }).join('');
+    const 未定 = d.未指定平台 || [];
+    换内容('plat_kinds', (台行 || '<div class="empty">还没有平台</div>')
+      + (未定.length
+        ? '<div><span>未指定平台</span><i>' + 未定.join('、')
+          + ' 还没标平台｜在上面那个号那一行选一下</i></div>'
+        : ''));
     $('plat_ephint').textContent = 端点草.length
       ? ((Object.keys(平台们).length
           ? Object.keys(平台们).map(function (平) {
@@ -3811,7 +3845,7 @@ async function 存端点表() {
     端点脏 = false;
     平台表 = d.平台;
     端点草 = (d.平台.端点表 || []).map(function (e) {
-      return {uin: e.uin, url: e.url, token: '', 掩: e.掩};
+      return {uin: e.uin, url: e.url, token: '', 掩: e.掩, 平台: e.平台 || ''};
     });
     端点签 = '';
     画端点();
@@ -5073,7 +5107,7 @@ $('plat_eps').addEventListener('input', function () { 端点脏 = true; });
 $('plat_eps').addEventListener('change', function () { 端点脏 = true; });
 $('plat_add').addEventListener('click', function () {
   收端点草();
-  端点草.push({uin: '', url: '', token: '', 掩: '未配置'});
+  端点草.push({uin: '', url: '', token: '', 掩: '未配置', 平台: ''});
   画端点();
 });
 $('plat_eps').addEventListener('click', function (ev) {

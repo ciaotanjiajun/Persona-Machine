@@ -1004,7 +1004,9 @@ def 端点表():
                 continue
             出.append({"uin": str(条.get("uin") or "").strip(),
                        "url": 址,
-                       "token": str(条.get("token") or "").strip().strip("'\"")})
+                       "token": str(条.get("token") or "").strip().strip("'\""),
+                       # 平台写在配置里，不靠事件猜：查「这个号是谁」时不用先去翻日志
+                       "平台": str(条.get("平台") or "").strip()})
     if 出:
         return 出
     址 = str(CFG.get("onebot_url") or "").strip()

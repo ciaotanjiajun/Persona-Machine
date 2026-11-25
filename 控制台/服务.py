@@ -481,7 +481,10 @@ def 端点表(人格名=""):
             if not 址:
                 continue
             出.append({"uin": str(条.get("uin") or "").strip(), "url": 址,
-                       "token": str(条.get("token") or "").strip()})
+                       "token": str(条.get("token") or "").strip(),
+                       # 平台是**配置**，不是猜的：端点回话里那个 app_name 只当旁证。
+                       # 没配就留空，前端显示「未指定」，不许替它选一个。
+                       "平台": str(条.get("平台") or "").strip()})
     if 出:
         return 出
     址 = str((值 or {}).get("onebot_url") or "").strip()
@@ -526,6 +529,29 @@ def 认平台(端名=""):
     return "QQ"
 
 
+def _解状态(答):
+    """get_status 的两种形状都认。
+
+    11 是扁的：{online, good, app_name, ...}
+    12 是：{good, bots: [{self: {platform, user_id}, online}]}
+    控制台不该因为对面换了协议版本就瞎 —— 认两代是这一层的事，
+    上面那些页面用的还是同一套字段。
+    """
+    数据 = (答 or {}).get("data") if isinstance(答, dict) else None
+    if not isinstance(数据, dict):
+        return {}
+    if isinstance(数据.get("bots"), list) and 数据["bots"]:
+        第 = 数据["bots"][0] if isinstance(数据["bots"][0], dict) else {}
+        自己 = 第.get("self") or {}
+        出 = dict(数据)
+        出.update({"online": 第.get("online"), "good": 数据.get("good", True),
+                   # 12 里没有 app_name，平台写在 self.platform 里
+                   "app_name": 自己.get("platform") or "",
+                   "账号": 自己.get("user_id") or "", "协议": "12"})
+        return 出
+    return 数据
+
+
 def _敲一敲(段):
     """敲一下这个端点的 get_status：回了就是在，不回就是不在。
 
@@ -547,17 +573,21 @@ def _敲一敲(段):
     try:
         import urllib.request as _rq
         import urllib.error as _er
+        _直连 = _rq.build_opener(_rq.ProxyHandler({}))
         头 = {"Content-Type": "application/json"}
         if 段.get("token"):
             头["Authorization"] = "Bearer " + 段["token"]
         请求 = _rq.Request(段["url"].rstrip("/") + "/get_status", data=b"{}", headers=头)
+        # 本机回环绝不能被系统代理接走：桌面上 http_proxy 常被写成 127.0.0.1:xxxx，
+        # 而 Python 的 no_proxy 不认 127.0.0.0/8 这种写法 —— 于是「敲一下」永远回 502，
+        # 看着像端点坏了，其实请求根本没到端点。
         try:
-            with _rq.urlopen(请求, timeout=5) as r:
+            with _直连.open(请求, timeout=5) as r:
                 答 = json.loads(r.read().decode("utf-8", "replace"))
         except _er.HTTPError as e:            # 401/403：地址通、token 不对
             出["回话"] = "端点回 %s（token 对不对？）" % e.code
             return 出
-        数据 = 答.get("data") if isinstance(答, dict) else None
+        数据 = _解状态(答)
         if not isinstance(数据, dict):
             出["回话"] = str((答 or {}).get("message") or "端点没给 data")
             return 出
@@ -591,7 +621,14 @@ def 端点们(人格名=""):
     for 段 in 表:
         记 = {"uin": 段["uin"], "url": 段["url"], "主": 段["uin"] == 主,
               "掩": 掩码(段["token"])}
-        记.update(_敲一敲(段))
+        敲 = _敲一敲(段)
+        记.update(敲)
+        # 平台分两个字段说清楚：配的是哪个、探到的是哪个。
+        # 配了就以配的为准 —— 用户要的是「这个号属于哔哩哔哩」这件事写在配置里，
+        # 而不是每次靠 app_name 反推。两者不一致时页面能把这件事说出来。
+        记["平台实测"] = 敲.get("平台") or ""
+        记["平台"] = 段.get("平台") or 记["平台实测"]
+        记["平台未配"] = not 段.get("平台")
         出.append(记)
     return 出
 
@@ -725,6 +762,10 @@ def 概览(要求人格=""):
                      "问候": 自动.get("问候") or {}}}
 
 
+# 现成接好了的平台。加新平台时这里加一行，账号那边不用改结构。
+已知平台 = ["QQ", "哔哩哔哩"]
+
+
 def 平台页(要求人格=""):
     """平台：机器人自己怎么被连上（这是它唯一知道的「协议端」信息）。
 
@@ -752,7 +793,20 @@ def 平台页(要求人格=""):
         if str(读状态(别路).get("listen_port") or "") == str(口 or ""):
             撞 = 别
             break
+    # 平台这一层单独算一遍：账号是账号，平台是平台。
+    # 加一个平台（微信、Telegram）就在这儿多一行，账号那边照旧一行一个号 ——
+    # 用户说的「分层」就是这两级分开，而不是把平台名塞进号里让人自己猜。
+    分组 = {}
+    for 段 in 表:
+        台 = str(段.get("平台") or "").strip() or "未指定"
+        分组.setdefault(台, []).append(段["uin"])
+    平台们 = [{"平台": 台, "号数": len(号们), "号们": 号们}
+              for 台, 号们 in sorted(分组.items()) if 台 != "未指定"]
+    缺的 = [{"平台": 未定, "号数": 0, "号们": []} for 未定 in 已知平台 if 未定 not in 分组]
+    平台们 += 缺的
+    未指定 = [u for u in 分组.get("未指定", [])]
     return {"ok": True, "文件": "网络配置.yaml", "档": "网络", "看的": 看,
+            "平台们": 平台们, "已知平台": 已知平台, "未指定平台": 未指定,
             "路径": os.path.relpath(路, Bot根) if 路 else "",
             "字段": 字段,
             "组名": 配置名词.分组名, "组开关": _组开关(字段),
@@ -1304,6 +1358,7 @@ def 存端点表(路, 主号="", 端点们=None):
         uin = str(条.get("uin") or "").strip()
         url = str(条.get("url") or "").strip()
         tok = str(条.get("token") or "").strip()
+        台 = str(条.get("平台") or "").strip()
         if not uin and not url and not tok:
             continue                                     # 空行，跳过
         if not (uin.isdigit() and len(uin) >= 5):
@@ -1314,7 +1369,7 @@ def 存端点表(路, 主号="", 端点们=None):
             raise ValueError("uin %s 写了两次" % uin)
         if not tok:
             tok = 旧表.get(uin, "")                      # 框留空＝不改，沿用原来那把
-        新表.append({"uin": uin, "url": url, "token": tok})
+        新表.append({"uin": uin, "url": url, "token": tok, "平台": 台})
     if not 新表:
         raise ValueError("一个端点都没有：至少留一个号，不然她不知道往哪发话")
     # 默认出面号：没指定就沿用文件里记的（还在表里才算），再不行取第一个。
@@ -1328,6 +1383,8 @@ def 存端点表(路, 主号="", 端点们=None):
     块 = ["端点:"]
     for 条 in 新表:
         块.append("  - uin: '%s'" % 条["uin"])
+        if 条.get("平台"):
+            块.append("    平台: '%s'" % 条["平台"])
         块.append("    url: '%s'" % 条["url"])
         块.append("    token: '%s'" % 条["token"].replace("'", "''"))
 

@@ -125,10 +125,18 @@ def merge(layers, secrets, network, legacy=None):
 
     for layer in list(layers) + ([legacy] if legacy else []):
         for key, value in (layer or {}).items():
-            if key == "deepseek" and isinstance(value, dict):
+            # 模型这个槽以前只叫 deepseek，其实它装的是「任意 OpenAI 兼容接口」：
+            # 换中转、换厂商、换本地 llama.cpp 都是改 base_url + model 两行。
+            # 所以三个名字都认，配置里写 模型: 或 llm: 一样能起来，老配置不用动。
+            if key in ("deepseek", "模型", "llm") and isinstance(value, dict):
                 cfg.setdefault("deepseek", {}).update(value)
             else:
                 cfg[key] = value
+
+    # 中性名字与老名字指同一份：代码里读 CFG["deepseek"] 的地方不用改，
+    # 新写的模块可以读 CFG["模型"]，两边看到的是同一个 dict。
+    cfg.setdefault("deepseek", {})
+    cfg["模型"] = cfg["deepseek"]
 
     # 密钥：密钥配置.yaml，brain_key 给对话，image_key 给生图
     sec = secrets or {}
