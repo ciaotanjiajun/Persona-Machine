@@ -970,7 +970,8 @@ REPLY_PATH = _data_path("模型配置.yaml")
 BEHAVIOR_PATH = _data_path("行为规则.yaml")
 # 通用禁令一个人格就一套，跟账号无关：放 数据/ 外层，所有账号共用同一份。
 RULES_PATH = _machine_path("通用规则.yaml")
-PARAMS_PATH = _machine_path("参数配置.yaml")   # 机器人参数，机器级、账号通用
+PARAMS_PATH = _machine_path("参数配置.yaml")   # 只剩基础节奏（线程节拍/缓存/日志），机器级、账号通用
+# 功能自己的数（记忆 / 日程 / 超时 / 间隔…）跟那件本事一起写在 行为规则.yaml，一个数只有一处
 # 网络配置**按人格分**（2026-11-23）：一个进程只伺候一个人格，端口/token/投递都是它自己的。
 # 老位置 数据/网络配置.yaml 由 _人格配置路径() 搬过来，顺便把老写法换成端点表。
 NETWORK_PATH = _人格配置路径("网络配置.yaml")
@@ -1627,7 +1628,7 @@ def sent_by_me(mid):
     with SENT_LOCK:
         return str(mid) in SENT_IDS
 
-SESS_MAX = int(cfg_get("上限.会话缓存条数"))
+SESS_MAX = int(cfg_get("基础.会话缓存条数"))
 
 SESS_LOCK = threading.Lock()
 

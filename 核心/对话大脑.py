@@ -311,7 +311,7 @@ AT_PENDING = {}          # gid -> (uid, ts)：刚 @ 过她的人，90 秒内接�
 # 光杆 @ 的时候要把刚才那张图捞回来，不然她只能干巴巴回一句「又@，这回又是什么事」。
 GROUP_CLIP_CACHE = {}      # gid -> ((行数, 预算), 截好的文本)：别每轮重算
 LAST_MEDIA = {}
-LAST_MEDIA_TTL = float(cfg_get("上限.最近媒体有效期秒"))
+LAST_MEDIA_TTL = float(cfg_get("基础.最近媒体有效期秒"))
 
 # 每路会话上一条原话：同一人短时间内重复发同一句时不打断上一条回复
 REPEAT_ECHO = {}
@@ -320,7 +320,7 @@ REPEAT_ECHO = {}
 # 或者"里面讲了什么"里根本不含路径——只看当前这条，她手里什么都没有，
 # 于是只能回"我这边没收到文件"（2026-11-15 在群里连着栽了两次）。
 LAST_FILES = {}
-LAST_FILES_TTL = float(cfg_get("上限.最近文件有效期秒"))
+LAST_FILES_TTL = float(cfg_get("基础.最近文件有效期秒"))
 
 # 这些话说明他在说刚发来的那个文件，不是别的新话题
 _FILE_WORDS = ("文件", "文档", "txt", "全文", "里面", "内容", "读", "看", "翻译",

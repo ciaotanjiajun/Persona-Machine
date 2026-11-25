@@ -206,7 +206,7 @@ def loop():
     log("[维护] 夜间维护已启动：她睡着的时候换梗库、排今天的事、提炼目的")
     while True:
         try:
-            time.sleep(float(cfg_get("间隔.维护检查分钟")) * 60)
+            time.sleep(float(cfg_get("基础.维护检查分钟")) * 60)
             run_once()
         except Exception as e:                         # noqa: BLE001
             log("[维护] 循环出错: %s" % e)

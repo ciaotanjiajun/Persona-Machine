@@ -996,7 +996,7 @@ if _DIARY_FIXED:                       # 老指纹重算过：写回一次，下
 # "这次请求多大、她记得多少、离上限还差多远"——和记忆是同一件事的两面，
 # 所以并进来，不再单开一个模块。只管量，不管裁（裁在 enforce_cap / 组装处）。
 
-MIN_KEEP_MESSAGES = int(cfg_get("上限.上下文最少保留消息"))
+MIN_KEEP_MESSAGES = int(cfg_get("context_min_keep"))
 
 
 def model_window():

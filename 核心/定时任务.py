@@ -127,7 +127,7 @@ from 核心.配置加载 import group_allowed
 
 def reminder_loop():
     while True:
-        time.sleep(float(cfg_get("间隔.定时任务轮询秒")))
+        time.sleep(float(cfg_get("基础.定时任务轮询秒")))
         now = time.time()
         with REM_LOCK:
             due = [r for r in REMINDERS if not r.get("sent") and float(r.get("when", 0)) <= now]

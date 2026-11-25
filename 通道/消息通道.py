@@ -1278,7 +1278,7 @@ def maybe_random_poke(gid, uid):
 
 EVENTS_PATH = os.path.join(机器根, "日志", "events.jsonl")
 EVENT_LOG = {"lock": threading.Lock(), "n": 0}
-EVENT_MAX_BYTES = int(cfg_get("上限.事件日志MB")) * 1024 * 1024
+EVENT_MAX_BYTES = int(cfg_get("基础.事件日志MB")) * 1024 * 1024
 
 
 def record_event(raw_body, event):
