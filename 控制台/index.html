@@ -1141,6 +1141,31 @@ md-outlined-select.selbox {
 }
 .pgrp[data-关="1"] > .pitem { opacity: .55; }
 .pgrp[data-关="1"] > summary > b { color: var(--on-surface-variant); }
+/* 段内小节头（「其它设置」）：比台头轻一档，但不要缩进 ——
+   它下面那些组的计数列得跟别处对齐。 */
+.小节头 {
+  display: flex; align-items: center; gap: 10px;
+  margin: 14px 0 8px; padding: 0 2px 6px;
+  border-bottom: 1px dashed color-mix(in srgb, var(--outline-variant) 30%, transparent);
+}
+.小节头 > b { font-size: 12.5px; font-weight: 500; color: var(--on-surface-variant); }
+.小节头 > .cnt { margin-inline-start: auto; }
+
+/* 一个本事自己的设置（2026-11-26）：贴在它下面那一格里，左边缩半格 + 一根竖线打头，
+   一眼看得出「这是上面那颗开关的细则」。不再另开一段「细则」去别处摊。 */
+.pset {
+  margin: 0 0 10px 14px;
+  border-inline-start: 2px solid color-mix(in srgb, var(--primary) 24%, var(--outline-variant));
+}
+.pset > summary {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 0 6px 10px; cursor: pointer; font-size: 12.5px; font-weight: 500;
+  color: var(--on-surface-variant); list-style: none;
+}
+.pset > summary::-webkit-details-marker { display: none; }
+.pset > summary > .cnt { margin-inline-start: auto; }
+.psetform { padding: 0 0 2px 10px; }
+.psetform > .pgrp { margin-bottom: 0; }
 .pitem {
   /* 自适应：不再写死「标签 | 控件」两列。窗口宽就并排，窄到放不下就自动上下叠 ——
      把面板拉到半屏、或者字号调大时，不会挤成一条缝。 */
@@ -2596,27 +2621,22 @@ main:has(> #page-chat.on) { max-width: none; }
       <h2>插件扩展</h2>
       <span class="hint" id="ext_hint"></span>
       <div class="spacer"></div>
-      <!-- 细则那段才有「保存改动」；开关段拨一下就落盘，不需要按钮。
-           多摆两颗一直灰着的按钮比不摆更糟，所以只在细则段亮出来。 -->
-      <md-outlined-button id="ext_save" hidden>保存改动</md-outlined-button>
-      <md-outlined-button id="ext_back" hidden>还原</md-outlined-button>
-      <!-- 五组默认全收起：想一眼看全部就按这颗，展开状态还会记住 -->
+      <!-- 数值类设置（名单、并发、备份这些）靠这两颗落盘；开关拨一下就自己落了。 -->
+      <md-outlined-button id="ext_save">保存改动</md-outlined-button>
+      <md-outlined-button id="ext_back">还原</md-outlined-button>
+      <!-- 各段里的组默认全收起：想一眼看全部就按这颗，展开状态还会记住 -->
       <md-outlined-button id="ext_all">全展开</md-outlined-button>
     </header>
-    <div class="segbar"><span class="loglab">看哪样</span>
-      <md-outlined-segmented-button-set id="ext_seg"></md-outlined-segmented-button-set>
-    </div>
-    <!-- 一句话说清这一页是什么：她是靠这些本事活着的，一个本事一个开关。
-         开关拨的是 行为规则.yaml 里真的 enable 键，拨完机器人下一轮热加载就按新的走。 -->
-    <p class="hint" id="ext_tip" style="padding:0 14px 10px">
+    <!-- 一句话说清这一页是什么：她是靠这些本事活着的，一个本事一个开关，
+         每个本事自己的上限/间隔就挂在它下面（2026-11-26 用户：「不要分细则了，
+         本来就是对应功能下面的设置」）。
+         注意这里**别再给左右内边距**：卡里的其它内容都是贴着卡的内边距走的，
+         单独给这一段加 14px 就整段往右缩，看着就是「错位」（2026-11-26 截图）。 -->
+    <p class="hint" id="ext_tip" style="margin:12px 0 0">
       一个本事一个开关。拨完立刻写进「行为规则.yaml」，她下一轮就会按新样子干活；
       上级关掉时，下面那些开关的值不变、只是暂时不生效。
     </p>
     <div id="ext_list"><div class="empty">加载中…</div></div>
-    <!-- 细则：同一份文件里剩下的数值（名单 / 上限 / 间隔 / 超时）。
-         这些键就是「她有这个本事的时候按什么规矩来」，所以跟开关同一页、不另开一页；
-         已经做成开关的那些键不在这儿再摊一遍。 -->
-    <div class="pform" id="ext_rule_form" hidden><div class="empty">加载中…</div></div>
   </section>
   </div><!-- /page-ext -->
 
@@ -4317,8 +4337,26 @@ function 参数控件(字) {
      { "image": {路径: "image.enable", 开: true}, … }
    有就摆一颗真开关（它就是配置里那个 enable 键，拨一下立刻落盘）；
    没有就不摆 —— 宁可没有，也不给一颗拨了没反应的假控件。 */
-function 画字段表(靶, 字段们, 位, 组开, 单组名) {
+function 画字段表(靶, 字段们, 位, 组开, 单组名, 平铺) {
   组开 = 组开 || {};
+  /* 一行一个字段，分组版和平铺版共用这一段 */
+  const 画字 = function (字) {
+    const 名 = 参数显示名(字);
+    // 原名跟着中文名一起显示，不再挂在 title 上 —— 浏览器原生悬停框规格里是禁用的，
+    // 而原键又确实有用（保存、原文里都对得上），所以摆成一行里的一部分。
+    return '<div class="pitem"><div class="lbl"><b>' + 转义(名) + '</b>'
+      + (名 === 字.路径 ? '' : '<code class="rawkey">' + 转义(字.路径) + '</code>')
+      + '</div>' + 参数控件(字) + '</div>';
+  };
+  /* 平铺：一个本事的设置就挂在这个本事底下，本来就同属一个功能，
+     再套一层「分组」壳只是多一次点击（2026-11-26）。 */
+  if (平铺) {
+    换内容(靶, (字段们 || []).map(画字).join('')
+      || '<div class="empty">这个本事没有可改的数值</div>');
+    铺滑块($(靶));
+    铺自适应($(靶));
+    return;
+  }
   const 组们 = [];
   const 索引 = {};
   (字段们 || []).forEach(function (字) {
@@ -4345,15 +4383,7 @@ function 画字段表(靶, 字段们, 位, 组开, 单组名) {
           + 转义(开.路径) + '" aria-label="' + 转义(组中文(组.名) + ' 启用')
           + '"' + (开.开 ? ' selected' : '') + '></md-switch></span>' : '')
       + '</span>'
-      + '</summary>'
-      + 组.字们.map(function (字) {
-        const 名 = 参数显示名(字);
-        // 原名跟着中文名一起显示，不再挂在 title 上 —— 浏览器原生悬停框规格里是禁用的，
-        // 而原键又确实有用（保存、原文里都对得上），所以摆成一行里的一部分。
-        return '<div class="pitem"><div class="lbl"><b>' + 转义(名) + '</b>'
-          + (名 === 字.路径 ? '' : '<code class="rawkey">' + 转义(字.路径) + '</code>')
-          + '</div>' + 参数控件(字) + '</div>';
-      }).join('') + '</details>';
+      + '</summary>' + 组.字们.map(画字).join('') + '</details>';
   }).join('') || '<div class="empty">这个文件里没有可摊的字段</div>';
   换内容(靶, 片);
   浮一块($(靶));
@@ -4420,8 +4450,8 @@ function 表单改动(靶) {
 }
 
 async function 存表(位) {
-  // 「插件扩展」的细则段容器不叫 ext_form：跟开关那段（#ext_list）挤在同一张卡里
-  const 靶 = (位 === 'ext' ? 'ext_rule_form' : 位 + '_form');
+  // 「插件扩展」的字段散在 #ext_list 里（每个本事自己的设置 + 段末的其它设置）
+  const 靶 = (位 === 'ext' ? 'ext_list' : 位 + '_form');
   const 说 = 位 + '_hint';
   let 改;
   try { 改 = 表单改动(靶); }
@@ -4445,7 +4475,7 @@ function 当前档(位) {
     return {档: '人格', 文件: '人设卡片.yaml'};
   }
   if (位 === 'ext') {
-    // 「插件扩展」的细则段：改的仍是 行为规则.yaml（跟那 26 颗开关同一份文件）
+    // 「插件扩展」：改的仍是 行为规则.yaml（跟那 26 颗开关同一份文件）
     return {档: '人格', 文件: '行为规则.yaml'};
   }
   const 份 = (参数表 && 参数表.表 || [])[参数档];
@@ -4499,10 +4529,6 @@ function 刷页(位, 强) {
    清单里哪一项的 enable 在文件里找不到（在=false），这颗开关就是 disabled：
    宁可点不动，也不让它拨完不落盘。 */
 let 扩展表 = null;
-/* 这一页看到哪一段：'开关' = 一个本事一颗（26 颗）；'细则' = 同一份文件里剩下的数值。
-   不存本机偏好：切页回来重新落在「开关」上 —— 那一页最常见的动作就是拨开关。 */
-let 扩展看 = '开关';
-
 async function 拉扩展() {
   try {
     const d = await 取('/api/ext?人格=' + encodeURIComponent(看的 || ''));
@@ -4554,39 +4580,47 @@ function 台段们(条们) {
   return 顺.map(function (台) { return {台: 台, 说明: 说明[台] || '', 条们: 桶[台]}; });
 }
 
+/* 一个本事一颗开关，每个本事自己的数值（上限 / 间隔 / 名单）就挂在它下面 ——
+   2026-11-26 用户：「不要分细则了，本来就是对应功能下面的设置，扩展插件只分通用，qq,哔哩哔哩」。
+   所以这一页只有三段：通用 / QQ / 哔哩哔哩，再没有单独的一段「细则」。
+   没有开关的那几件（名单、并发、备份、路径）摆在每段末尾的「其它设置」里。 */
 function 画扩展() {
   if (!扩展表) return;
+  组名字典 = 扩展表.组名 || 组名字典;
   const 组们 = 扩展表.组 || [];
-  const 细则段 = 扩展看 === '细则';
-  /* 两段共用一张卡：段①一个本事一颗开关，段②同一份文件里剩下的数值。
-     「保存改动 / 还原」只在细则段亮出来 —— 开关段拨一下自己就落盘了，
-      摆两颗一直灰着的按钮比不摆更糟。 */
-  换内容('ext_seg', 段们([
-    {值: '开关', 字: '一个本事一个开关'},
-    {值: '细则', 字: '细则 ' + ((扩展表.细则 || []).length) + ' 项'},
-  ], 扩展看));
-  $('ext_list').hidden = 细则段;
-  $('ext_rule_form').hidden = !细则段;
-  $('ext_save').hidden = !细则段;
-  $('ext_back').hidden = !细则段;
-  $('ext_all').hidden = 细则段;
-  $('ext_tip').textContent = 细则段
-    ? '同一份「行为规则.yaml」里剩下的数值：谁算主人、群和私聊的名单、各种上限、间隔、超时。'
-      + '按「通用 / QQ / 哔哩哔哩」分段摆，QQ 的空间与群、哔哩哔哩的投币点赞各归各家；'
-      + '上面那段已经做成开关的键不在这儿再摊一遍。'
-    : '一个本事一个开关，按「通用 / QQ / 哔哩哔哩」分三段：通用是两家都照办的本事，'
-      + 'QQ 是主线聊天的地方，群、戳一戳、说说、空间、语音、主动问候只在这边；'
-      + '哔哩哔哩是视频分享与次聊天，逛 B 站、发视频卡在那边。'
-      + '拨完立刻写进「行为规则.yaml」，她下一轮就会按新样子干活；'
-      + '上级关掉时，下面那些开关的值不变、只是暂时不生效。';
+  const 其它们 = 扩展表.其它 || [];
+  /* 先搭骨架、后填字段：每个本事的设置要一段字段表，骨架拼完再按坑位一个个画。
+     坑 = {id, 字们, 平铺}：本事的设置平铺（不再套一层分组壳），其它设置照旧分组。 */
+  const 坑 = [];
+  $('ext_tip').textContent =
+    '一个本事一个开关，按「通用 / QQ / 哔哩哔哩」分三段：通用是两家都照办的本事，'
+    + 'QQ 是主线聊天的地方，群、戳一戳、说说、空间、语音、主动问候只在这边；'
+    + '哔哩哔哩是视频分享与次聊天，逛 B 站、发视频卡在那边。'
+    + '每个本事自己的上限、间隔、名单就挂在它下面，拨完立刻写进「行为规则.yaml」。';
   $('ext_hint').textContent = (扩展表.文件 || '行为规则.yaml') + ' | 共 '
     + 扩展表.共 + ' 项 · ' + 扩展表.开着 + ' 项开着'
-    + (细则段 ? ' | 细则 ' + ((扩展表.细则 || []).length) + ' 项' : '');
-  if (细则段) {
-    组名字典 = 扩展表.组名 || 组名字典;
-    画细则('ext_rule_form', 扩展表.细则 || []);
-    return;
-  }
+    + (其它们.length ? ' | 其它设置 ' + 其它们.length + ' 项' : '');
+
+  const 画项 = function (x) {
+    const 设 = x.设置 || [];
+    let 尾 = '';
+    if (设.length) {
+      const 号 = 坑.length;
+      坑.push({id: 'ext_set' + 号, 字们: 设, 平铺: true});
+      尾 = '<details class="pset"><summary><span>设置</span>'
+        + '<span class="hint cnt">' + 设.length + ' 项</span></summary>'
+        + '<div class="psetform" id="ext_set' + 号 + '"></div></details>';
+    }
+    return '<div class="pitem"><div class="lbl"><b>' + 转义(x.名) + '</b>'
+      + '<span>' + 转义(x.一句话) + (x.影响 ? ' | ' + 转义(x.影响) : '') + '</span>'
+      + '<code class="rawkey">' + 转义(x.开关 || (x.键 + '.enable')) + '</code></div>'
+      + '<div class="switch"><md-switch data-扩展="' + 转义(x.键) + '"'
+      + (x.开 ? ' selected' : '') + (x.在 ? '' : ' disabled')
+      + ' aria-label="' + 转义(x.名 + ' 开关') + '"></md-switch>'
+      + '<span class="txt">' + (x.在 ? (x.开 ? '开' : '关') : '文件里没有')
+      + '</span></div></div>' + 尾;
+  };
+
   /* 一段一组：段头写清这是哪一家的本事，底下照原来的组摊开。 */
   const 画组 = function (组) {
     const 开数 = 组.项.filter(function (x) { return x.开; }).length;
@@ -4600,52 +4634,42 @@ function 画扩展() {
       + 转义(组.台 || '通用') + '"'
       + (展开组().indexOf(记名) >= 0 ? ' open' : '') + '><summary><b>'
       + 转义(组.组) + '</b><span class="hint cnt">' + 开数 + ' / ' + 组.项.length
-      + ' 开着</span></summary>'
-      + 组.项.map(function (x) {
-        return '<div class="pitem"><div class="lbl"><b>' + 转义(x.名) + '</b>'
-          + '<span>' + 转义(x.一句话) + (x.影响 ? ' | ' + 转义(x.影响) : '') + '</span>'
-          + '<code class="rawkey">' + 转义(x.开关 || (x.键 + '.enable')) + '</code></div>'
-          + '<div class="switch"><md-switch data-扩展="' + 转义(x.键) + '"'
-          + (x.开 ? ' selected' : '') + (x.在 ? '' : ' disabled')
-          + ' aria-label="' + 转义(x.名 + ' 开关') + '"></md-switch>'
-          + '<span class="txt">' + (x.在 ? (x.开 ? '开' : '关') : '文件里没有')
-          + '</span></div></div>';
-      }).join('') + '</details>';
+      + ' 开着</span>'
+      /* 右边留一个空的定宽槽（跟 画字段表 那条 summary 同一个宽）：
+         不然这一页的分组行里，「别的组」的计数落在 1180、这些组落在 1294，
+         两列数字差 114px，一眼就是没对齐。 */
+      + '<span class="gtail"></span>'
+      + '</summary>'
+      + 组.项.map(画项).join('') + '</details>';
   };
+
   const 片 = 台段们(组们).map(function (段) {
     const 项数 = 段.条们.reduce(function (n, g) { return n + g.项.length; }, 0);
     const 开数 = 段.条们.reduce(function (n, g) {
       return n + g.项.filter(function (x) { return x.开; }).length;
     }, 0);
+    /* 这一段里没有开关的设置（通用的是名单/并发/备份，QQ 的是群名单）摆段末 */
+    const 本段其它 = 其它们.filter(function (x) { return (x.台 || '通用') === 段.台; });
+    let 尾 = '';
+    if (本段其它.length) {
+      /* 这里不套 details：外面再包一层，里面那些组的「N 项」右边缘就会缩进一截，
+         整页的分组行计数列立刻不在同一根竖线上（量布局量出来差 115px）。
+         挂个平级的小节头 + 一个 pform，组还是原来那些组。 */
+      const 号 = 坑.length;
+      坑.push({id: 'ext_other' + 号, 字们: 本段其它, 平铺: false});
+      尾 = '<div class="小节头"><b>其它设置</b>'
+        + '<span class="hint cnt">' + 本段其它.length + ' 项</span></div>'
+        + '<div class="pform" id="ext_other' + 号 + '"></div>';
+    }
     return '<div class="台块" data-台="' + 转义(段.台) + '">'
       + '<div class="台头"><b>' + 转义(段.台) + '</b>'
       + (段.说明 ? '<span class="hint">' + 转义(段.说明) + '</span>' : '')
       + '<span class="hint cnt">' + 开数 + ' / ' + 项数 + ' 开着</span></div>'
-      + 段.条们.map(画组).join('') + '</div>';
+      + 段.条们.map(画组).join('') + 尾 + '</div>';
   }).join('') || '<div class="empty">这个人格没有可拨的扩展</div>';
   换内容('ext_list', 片);
   铺滑块($('ext_list'));
-}
-
-/* 细则也按台摊：同一份 行为规则.yaml 里，`auto.qzone.*` 是 QQ 的、
-   `auto.bili.*` 是哔哩哔哩的、owners 与各本事的间隔两家都照办。
-   每段仍走 画字段表 那一套（同一份表、同一条写盘路径），只是各喂一段。 */
-function 画细则(靶, 字们) {
-  const 段们 = 台段们(字们);
-  if (!段们.length) {
-    换内容(靶, '<div class="empty">这个文件里没有可摊的字段</div>');
-    return;
-  }
-  换内容(靶, 段们.map(function (段, i) {
-    return '<div class="台块" data-台="' + 转义(段.台) + '">'
-      + '<div class="台头"><b>' + 转义(段.台) + '</b>'
-      + (段.说明 ? '<span class="hint">' + 转义(段.说明) + '</span>' : '')
-      + '<span class="hint cnt">' + 段.条们.length + ' 项</span></div>'
-      + '<div class="pform" id="' + 靶 + '_台' + i + '"></div></div>';
-  }).join(''));
-  段们.forEach(function (段, i) {
-    画字段表(靶 + '_台' + i, 段.条们, 'ext', {});
-  });
+  坑.forEach(function (k) { 画字段表(k.id, k.字们, 'ext', {}, '', k.平铺); });
 }
 
 async function 拨扩展(键, 开) {
@@ -4668,14 +4692,7 @@ async function 拨扩展(键, 开) {
   }
 }
 
-/* 「看哪样」—— 开关段 / 细则段。切的是同一张卡里的两块容器，不重新拉后端：
-   数据一次就全在 扩展表 里（组 + 细则）。 */
-听段('ext_seg', function (值) {
-  扩展看 = (值 === '细则') ? '细则' : '开关';
-  画扩展();
-});
-
-/* 细则段的保存：走跟其它字段表同一条 POST /api/params（逐行替换、注释留原样） */
+/* 数值类设置的保存：走跟其它字段表同一条 POST /api/params（逐行替换、注释留原样） */
 $('ext_save').addEventListener('click', function () { 存表('ext'); });
 $('ext_back').addEventListener('click', function () { 刷页('ext', true); });
 
