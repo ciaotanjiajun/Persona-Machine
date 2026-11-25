@@ -378,8 +378,32 @@ const 开关路径 = new Set(((扩展表 && 扩展表.组) || []).flatMap((g) =>
 const 重了 = ((扩展表 && 扩展表.细则) || []).filter((x) => 开关路径.has(x.路径));
 说(重了.length === 0, '细则里没有一个键跟上面那段开关重复'
   + (重了.length ? '（重复：' + 重了.slice(0, 5).map((x) => x.路径).join(' / ') + '）' : ''));
-说(页.includes("画字段表('ext_rule_form'") && 页.includes("存表('ext')"),
+说(页.includes("画细则('ext_rule_form'") && 页.includes('function 画细则(')
+  && 页.includes("画字段表(靶 + '_台'") && 页.includes("存表('ext')"),
   '细则那段走同一套字段表 + 同一条写盘路径（不是另搞一份）');
+
+/* ---------- 插件扩展按平台分三段（2026-11-26 用户） ---------- */
+/* 用户原话：「插件扩展区分通用，qq，哔哩哔哩」。
+   两边都成立的本事归「通用」，群 / 戳一戳 / 说说 / 空间 / 语音 / 合并转发只在 QQ 上成立，
+   逛 B 站那一摊只在哔哩哔哩上成立 —— 页面按台分段，段里照原来的组摊。 */
+const 台们 = [...new Set(((扩展表 && 扩展表.组) || []).map((g) => g.台))];
+说(JSON.stringify(台们) === JSON.stringify(['通用', 'QQ', '哔哩哔哩']),
+  '扩展清单按台分好三段（实得：' + (台们.join(' / ') || '没台') + '）');
+const 无线台 = ((扩展表 && 扩展表.组) || []).filter((g) => !g.台);
+说(无线台.length === 0, '没有哪一组漏了台（漏了就是「undefined」三段）');
+const 细则无台 = ((扩展表 && 扩展表.细则) || []).filter((x) => !x.台);
+说(细则无台.length === 0, '细则每一条也带台（' + 细则无台.length + ' 条没带）');
+说(((扩展表 && 扩展表.细则) || []).every((x) => x.台 !== 'QQ' || /^(auto\.(qzone|qzone_browse|qzone_comment|profile_like|signature|poke)|poke|group_|voice|forward)/.test(x.路径)),
+  '归 QQ 的细则确实是 QQ 那边的键（空间 / 群 / 戳一戳 / 语音 / 转发）');
+说(((扩展表 && 扩展表.细则) || []).every((x) => x.台 !== '哔哩哔哩' || /^auto\.bili/.test(x.路径)),
+  '归哔哩哔哩的细则全是 auto.bili 那一棵');
+说(页.includes('function 台段们(') && 页.includes('class="台头"') && 页.includes('data-台='),
+  '页面按台画段（台段们 / 台头 都在）');
+/* 段组标签被压成竖排那次（2026-11-26 截图）：.loglab 的 2.6em 是日志页对齐用的，
+   段组旁边必须按内容宽、单行，不然「看哪样」变「看哪 / 样」压在下面那段说明上。 */
+说(/\.segbar\s*>\s*\.loglab\s*\{[^}]*white-space:\s*nowrap/.test(页)
+  && /\.segbar\s*>\s*\.loglab\s*\{[^}]*width:\s*auto/.test(页),
+  '段组旁边那个标签按内容宽、单行（不再被 2.6em 压成竖排）');
 
 /* 左侧菜单：每一项都四个字（用户要求「菜单文字字数要一样」） */
 const 菜单字 = [...页.matchAll(/data-to="page-[a-z]+"[^>]*data-名="([^"]+)"/g)].map((m) => m[1]);

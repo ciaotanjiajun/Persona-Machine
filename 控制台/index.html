@@ -1033,6 +1033,20 @@ md-outlined-select.selbox {
 }
 .goallist s { text-decoration: none; color: var(--on-surface-variant); flex: none; }
 
+/* 插件与扩展按平台分段：通用 / QQ / 哔哩哔哩。
+   段头只是薄薄一行字，不套卡片 —— 外面已经是一张卡了，再套一层变套娃。 */
+.台块 { margin-top: 16px; }
+.台块:first-child { margin-top: 0; }
+.台头 {
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 2px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--outline-variant) 30%, transparent);
+  margin-bottom: 10px;
+}
+.台头 > b { font-size: 13px; font-weight: 600; }
+/* 计数靠右收尾：三段的「N 项」右边缘落在同一条竖线上 */
+.台头 > .cnt { margin-inline-start: auto; }
+
 /* ---------- 参数页 ----------
    账号参数那张卡是唯一「内部滚」的地方：字段多到一百多个，
    但表单区自己有界、保存按钮永远在，翻再远也不用往回找。 */
@@ -1314,6 +1328,10 @@ md-outlined-select.selbox {
    以前这里用 .hint，那是有 6% 底色 + 内边距的药丸，混在段组旁边看着像另一颗按钮。 */
 .segbar > .loglab {
   flex: none; font-size: 12.5px; line-height: 1.3; color: var(--on-surface-variant);
+  /* .loglab 那条 width: 2.6em 是给日志页对齐一列用的，三个字塞不进 2.6em，
+     于是「看哪样」被压成「看哪 / 样」两行，正好压在下面的说明文字上（2026-11-26 截图）。
+     段组旁边这类标签按内容宽、单行，谁也别压谁。 */
+  width: auto; white-space: nowrap;
 }
 @media (max-width: 560px) { .segbar { flex-wrap: wrap; row-gap: 8px; } }
 /* 日志行：时间灰、方向着色 */
@@ -4520,6 +4538,21 @@ function 记展开(名, 开) {
   偏好.存('扩展展开', Array.from(集));
 }
 
+/* 按台分段：清单每一项都带台，后端还给了台序（通用 / QQ / 哔哩哔哩）。
+   一个组可能横跨两家 —— 「主动行为」里发说说归 QQ、逛 B 站归哔哩哔哩，
+   每日问候两家都照办 —— 所以先按台切，再在每段里按原来的组摊。 */
+function 台段们(条们) {
+  const 序 = (扩展表 && 扩展表.台们) || ['通用', 'QQ', '哔哩哔哩'];
+  const 桶 = {};
+  (条们 || []).forEach(function (条) {
+    const 台 = 条.台 || '通用';
+    (桶[台] = 桶[台] || []).push(条);
+  });
+  const 顺 = 序.filter(function (t) { return 桶[t] && 桶[t].length; })
+    .concat(Object.keys(桶).filter(function (t) { return 序.indexOf(t) < 0; }));
+  return 顺.map(function (台) { return {台: 台, 条们: 桶[台]}; });
+}
+
 function 画扩展() {
   if (!扩展表) return;
   const 组们 = 扩展表.组 || [];
@@ -4538,25 +4571,32 @@ function 画扩展() {
   $('ext_all').hidden = 细则段;
   $('ext_tip').textContent = 细则段
     ? '同一份「行为规则.yaml」里剩下的数值：谁算主人、群和私聊的名单、各种上限、间隔、超时。'
+      + '按「通用 / QQ / 哔哩哔哩」分段摆，QQ 的空间与群、哔哩哔哩的投币点赞各归各家；'
       + '上面那段已经做成开关的键不在这儿再摊一遍。'
-    : '一个本事一个开关。拨完立刻写进「行为规则.yaml」，她下一轮就会按新样子干活；'
+    : '一个本事一个开关，按「通用 / QQ / 哔哩哔哩」分三段：通用是两家都照办的本事，'
+      + 'QQ 是群、戳一戳、说说、空间、语音这些那边才有的，哔哩哔哩是逛 B 站那一摊。'
+      + '拨完立刻写进「行为规则.yaml」，她下一轮就会按新样子干活；'
       + '上级关掉时，下面那些开关的值不变、只是暂时不生效。';
   $('ext_hint').textContent = (扩展表.文件 || '行为规则.yaml') + ' | 共 '
     + 扩展表.共 + ' 项 · ' + 扩展表.开着 + ' 项开着'
     + (细则段 ? ' | 细则 ' + ((扩展表.细则 || []).length) + ' 项' : '');
   if (细则段) {
     组名字典 = 扩展表.组名 || 组名字典;
-    画字段表('ext_rule_form', 扩展表.细则 || [], 'ext', {});
+    画细则('ext_rule_form', 扩展表.细则 || []);
     return;
   }
-  const 片 = 组们.map(function (组) {
+  /* 一段一组：段头写清这是哪一家的本事，底下照原来的组摊开。 */
+  const 画组 = function (组) {
     const 开数 = 组.项.filter(function (x) { return x.开; }).length;
     /* **默认全收起**：以前是「这一组里只要有一个开的就自动展开」，
        结果一进这一页五组全摊开、二十几个开关铺满一屏（用户 2026-11-24：
        「插件与扩展怎么是默认打开的」）。现在只有人点开的组才开，开过哪几组记在本机偏好里，
-       下次进来还是那样 —— 页面默认状态是「一张分组清单」，不是「全部展开」。 */
-    return '<details class="pgrp" data-组="' + 转义(组.组) + '"'
-      + (展开组().indexOf(组.组) >= 0 ? ' open' : '') + '><summary><b>'
+       下次进来还是那样 —— 页面默认状态是「一张分组清单」，不是「全部展开」。
+       记住的键是「台·组」：同名组在两家各有一份，不能算成一组。 */
+    const 记名 = (组.台 || '通用') + '·' + 组.组;
+    return '<details class="pgrp" data-组="' + 转义(组.组) + '" data-台="'
+      + 转义(组.台 || '通用') + '"'
+      + (展开组().indexOf(记名) >= 0 ? ' open' : '') + '><summary><b>'
       + 转义(组.组) + '</b><span class="hint cnt">' + 开数 + ' / ' + 组.项.length
       + ' 开着</span></summary>'
       + 组.项.map(function (x) {
@@ -4569,9 +4609,39 @@ function 画扩展() {
           + '<span class="txt">' + (x.在 ? (x.开 ? '开' : '关') : '文件里没有')
           + '</span></div></div>';
       }).join('') + '</details>';
+  };
+  const 片 = 台段们(组们).map(function (段) {
+    const 项数 = 段.条们.reduce(function (n, g) { return n + g.项.length; }, 0);
+    const 开数 = 段.条们.reduce(function (n, g) {
+      return n + g.项.filter(function (x) { return x.开; }).length;
+    }, 0);
+    return '<div class="台块" data-台="' + 转义(段.台) + '">'
+      + '<div class="台头"><b>' + 转义(段.台) + '</b>'
+      + '<span class="hint cnt">' + 开数 + ' / ' + 项数 + ' 开着</span></div>'
+      + 段.条们.map(画组).join('') + '</div>';
   }).join('') || '<div class="empty">这个人格没有可拨的扩展</div>';
   换内容('ext_list', 片);
   铺滑块($('ext_list'));
+}
+
+/* 细则也按台摊：同一份 行为规则.yaml 里，`auto.qzone.*` 是 QQ 的、
+   `auto.bili.*` 是哔哩哔哩的、owners 与各本事的间隔两家都照办。
+   每段仍走 画字段表 那一套（同一份表、同一条写盘路径），只是各喂一段。 */
+function 画细则(靶, 字们) {
+  const 段们 = 台段们(字们);
+  if (!段们.length) {
+    换内容(靶, '<div class="empty">这个文件里没有可摊的字段</div>');
+    return;
+  }
+  换内容(靶, 段们.map(function (段, i) {
+    return '<div class="台块" data-台="' + 转义(段.台) + '">'
+      + '<div class="台头"><b>' + 转义(段.台) + '</b>'
+      + '<span class="hint cnt">' + 段.条们.length + ' 项</span></div>'
+      + '<div class="pform" id="' + 靶 + '_台' + i + '"></div></div>';
+  }).join(''));
+  段们.forEach(function (段, i) {
+    画字段表(靶 + '_台' + i, 段.条们, 'ext', {});
+  });
 }
 
 async function 拨扩展(键, 开) {
@@ -4608,7 +4678,7 @@ $('ext_back').addEventListener('click', function () { 刷页('ext', true); });
 /* `<details>` 的 toggle 事件不冒泡，只能在捕获阶段接 —— 接在这里记「人点开了哪一组」 */$('ext_list').addEventListener('toggle', function (e) {
   const 组 = e.target;
   if (!组 || 组.tagName !== 'DETAILS' || !组.dataset.组) return;
-  记展开(组.dataset.组, 组.open);
+  记展开((组.dataset.台 || '通用') + '·' + 组.dataset.组, 组.open);
 }, true);
 
 $('ext_all').addEventListener('click', function () {
@@ -4616,7 +4686,7 @@ $('ext_all').addEventListener('click', function () {
   const 都开 = 组们.length > 0 && 组们.every(function (d) { return d.open; });
   组们.forEach(function (d) {
     d.open = !都开;
-    if (d.dataset.组) 记展开(d.dataset.组, !都开);
+    if (d.dataset.组) 记展开((d.dataset.台 || '通用') + '·' + d.dataset.组, !都开);
   });
   this.textContent = 都开 ? '全展开' : '全收起';
 });
