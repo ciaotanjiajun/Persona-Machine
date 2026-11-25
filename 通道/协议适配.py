@@ -210,6 +210,10 @@ def 归一事件(事件):
     细 = str(事件.get("detail_type") or "")
     if 类 == "message":
         出["message_type"] = 细 or "private"
+        # 协议端给自报消息打了 sub_type=message_sent：还原成 11 的 message_sent，
+        # 下面「她自己的话只落档、不回」那条路就还认得出来。
+        if str(事件.get("sub_type") or "") == "message_sent":
+            出["post_type"] = "message_sent"
         段们 = 事件.get("message")
         串 = 事件.get("alt_message")
         if not isinstance(串, str) or not 串:
