@@ -305,8 +305,10 @@ const 服务商 = (模型表 && 模型表.服务商) || {};
   '服务商卡齐了：地址 / 模型名 / 候选 / 拉模型 / 测试连通 / 保存');
 说(页.includes("'/api/model/models") && 页.includes("'/api/model/test'"),
   '「拉模型」问接口要真名单，「测试连通」真发一句话过去（不靠猜）');
-说(/常见服务商/.test(页) && 页.includes('本机 Ollama') && 页.includes('本机 vLLM'),
-  '常见服务商只填地址（官方 / 中转 / 本机都给了入口），不替人挑模型');
+/* 不摆「常见服务商」那排快捷芯片：地址是手填的两行框，别家只在一句话里点名举例。 */
+说(!/prov_presets|provpick/.test(页) && /填哪一家都行/.test(页)
+  && 页.includes('llama.cpp'),
+  '服务商卡只有地址和模型名两个框，没有预设芯片（举例只写在说明文字里）');
 说(页.includes("文件: '模型配置.yaml'") && 页.includes("改[服务商.地址键]"),
   '保存写回 模型.base_url / 模型.model，走同一条 /api/params（逐行替换、注释不丢）');
 const 候选表 = await (async () => {
@@ -490,6 +492,49 @@ const 台说明 = (扩展表 && 扩展表.台说明) || {};
 const 菜单字 = [...页.matchAll(/data-to="page-[a-z]+"[^>]*data-名="([^"]+)"/g)].map((m) => m[1]);
 说(菜单字.length > 0 && 菜单字.every((t) => [...t].length === 4),
   '菜单每一项都是四个字（' + 菜单字.join(' / ') + '）');
+
+/* ---------- 控件上的字也一律四个字（2026-11-26 用户又点了一次） ----------
+   原话：「能不能统一字数，这里我说了很多遍了，还是 425 这样排」——那张截图里
+   卡头两颗钮是 4 / 2（保存改动 / 还原），段控是 5 / 2（模型与采样 / 密钥），
+   下面三个组标题是 4 / 2 / 5（对话模型 / 其它 / 上下文遗忘）。一列字数不齐，
+   右边缘就参差。所以按钮、段控、分组标题全钉成四个字，谁写三个字自测立刻挂。 */
+const 钮字 = [...页.matchAll(/<md-(outlined|filled|text)-button\b[^>]*>([\s\S]*?)<\/md-\1-button>/g)]
+  /* 带图标的钮：md-icon 那个 slot 里塞的是字形名（delete / person_add），是图形不是字 */
+  .map((m) => m[2].replace(/<span class="msr"[^>]*>[^<]*<\/span>/g, '')
+    .replace(/<[^>]*>/g, '').trim()).filter(Boolean);
+const 钮不齐 = 钮字.filter((t) => [...t].length !== 4);
+说(钮字.length > 0 && 钮不齐.length === 0,
+  '每颗按钮上都是四个字（共 ' + 钮字.length + ' 颗；不齐：'
+  + (钮不齐.join(' / ') || '无') + '）');
+const 段字 = [...页.matchAll(/<md-outlined-segmented-button\b[^>]*label="([^"]+)"/g)]
+  .map((m) => m[1])
+  /* 纯数字那几档是数值（60 / 200 / 500），不是字；带引号的五行是拼出来的运行期值，
+     字长由后面「段控标题 / 分组标题」两条按后端真数据查。 */
+  .filter((t) => !/^[\d\s]+$/.test(t) && !/['"+]/.test(t));
+const 段不齐 = 段字.filter((t) => [...t].length !== 4);
+说(段字.length > 0 && 段不齐.length === 0,
+  '段控每一档都是四个字（纯数字那几档是数值，不算；不齐：'
+  + (段不齐.join(' / ') || '无') + '）');
+const 参数表 = await (async () => {
+  try { return await (await fetch(基址 + '/api/params')).json(); } catch (e) { return null; }
+})();
+const 段标 = [((模型表 || {}).表 || []), ((参数表 || {}).表 || [])]
+  .flat().map((t) => t.标题);
+const 段标不齐 = 段标.filter((t) => [...String(t || '')].length !== 4);
+说(段标.length > 0 && 段标不齐.length === 0,
+  '「改哪一份」那排段控的标题也是四个字（' + 段标.join(' / ') + '）');
+const 组名字们 = [...new Set([
+  ...Object.values((模型表 || {}).组名 || {}),
+  ...Object.values((扩展表 || {}).组名 || {}),
+])];
+const 组不齐 = 组名字们.filter((t) => [...String(t || '')].length !== 4);
+说(组名字们.length > 0 && 组不齐.length === 0,
+  '分组标题一律四个字（' + 组名字们.length + ' 个；不齐：'
+  + (组不齐.join(' / ') || '无') + '）');
+const 扩展组名 = [...new Set(((扩展表 || {}).组 || []).map((g) => g.组))];
+const 扩展组不齐 = 扩展组名.filter((t) => [...String(t || '')].length !== 4);
+说(扩展组名.length > 0 && 扩展组不齐.length === 0,
+  '插件扩展页那几个大类也是四个字（' + 扩展组名.join(' / ') + '）');
 
 console.log('');
 console.log(坏 ? '结果：有 ' + 坏 + ' 项没过' : '结果：全过');

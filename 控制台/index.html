@@ -1142,12 +1142,6 @@ md-outlined-select.selbox {
 }
 .pgrp[data-关="1"] > .pitem { opacity: .55; }
 .pgrp[data-关="1"] > summary > b { color: var(--on-surface-variant); }
-/* 常见服务商：只是一排「把地址填好」的快捷方式，不写死任何模型 ——
-   地址填完还是按「拉模型」问那家自己有哪些模型。 */
-.provpick { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 14px 0; }
-.provpick > .lbl2 {
-  flex: none; align-self: center; font-size: 12.5px; color: var(--on-surface-variant);
-}
 /* 服务商那张卡：地址与模型名一行一个框，下面一排候选（点一下填进模型名那个框）。 */
 .provrow {
   display: flex; flex-wrap: wrap; gap: 10px 14px; margin: 12px 14px 0;
@@ -1391,7 +1385,7 @@ p.tip {
 /* 居中版：日志卡里「保留 / 留几份 / 清xx」那一排自己一屏放得下，
    靠左会跟上面的容量列表掰成两个方向，所以整排居中 */
 .segbar.居中 { justify-content: center; }
-/* 段组前面那类标签（「改哪份」）：跟连接控制台同一套 —— 明文、不套药丸底、不吃指针。
+/* 段组前面那类标签（「改哪一份」）：跟连接控制台同一套 —— 明文、不套药丸底、不吃指针。
    以前这里用 .hint，那是有 6% 底色 + 内边距的药丸，混在段组旁边看着像另一颗按钮。 */
 .segbar > .loglab {
   flex: none; font-size: 12.5px; line-height: 1.3; color: var(--on-surface-variant);
@@ -2453,7 +2447,7 @@ main:has(> #page-chat.on) { max-width: none; }
   <!-- 谁在连：本机 / 局域网 / 远程，有没有鉴权。默认只听本机，所以平时就是两个字。 -->
   <span class="hint 访问chip" id="访问chip"></span>
   <md-chip-set id="ports"></md-chip-set>
-  <md-outlined-button id="look_open">外观</md-outlined-button>
+  <md-outlined-button id="look_open">外观设置</md-outlined-button>
   <md-filter-chip id="monet" label="跟随壁纸"></md-filter-chip>
 </div>
 
@@ -2465,7 +2459,7 @@ main:has(> #page-chat.on) { max-width: none; }
       <h2>运行概览</h2>
       <span class="hint" id="ovtime">—</span>
       <div class="spacer"></div>
-      <md-outlined-button id="ovgo">刷新</md-outlined-button>
+      <md-outlined-button id="ovgo">立即刷新</md-outlined-button>
     </header>
     <div class="stats" id="ovrun"><div class="empty">加载中…</div></div>
   </section>
@@ -2515,18 +2509,18 @@ main:has(> #page-chat.on) { max-width: none; }
       <h2>存储用量</h2>
       <span class="hint" id="cleanhint"></span>
       <div class="spacer"></div>
-      <md-outlined-button id="cleango">刷新</md-outlined-button>
+      <md-outlined-button id="cleango">立即刷新</md-outlined-button>
     </header>
     <div class="stats" id="cleanlist"><div class="empty">加载中…</div></div>
     <div class="segbar 居中">
       <span class="hint">备份留</span>
       <md-outlined-segmented-button-set id="cleankeep">
-        <md-outlined-segmented-button data-v="1" label="1 份" no-checkmark></md-outlined-segmented-button>
-        <md-outlined-segmented-button data-v="2" label="2 份" no-checkmark></md-outlined-segmented-button>
-        <md-outlined-segmented-button data-v="3" label="3 份" no-checkmark selected></md-outlined-segmented-button>
+        <md-outlined-segmented-button data-v="1" label="只留一份" no-checkmark></md-outlined-segmented-button>
+        <md-outlined-segmented-button data-v="2" label="只留两份" no-checkmark></md-outlined-segmented-button>
+        <md-outlined-segmented-button data-v="3" label="只留三份" no-checkmark selected></md-outlined-segmented-button>
       </md-outlined-segmented-button-set>
-      <md-outlined-button id="cleanbak">清备份</md-outlined-button>
-      <md-outlined-button id="restart">重启机器人</md-outlined-button>
+      <md-outlined-button id="cleanbak">清理备份</md-outlined-button>
+      <md-outlined-button id="restart">重启进程</md-outlined-button>
     </div>
   </section>
   </div><!-- /page-ov -->
@@ -2545,7 +2539,7 @@ main:has(> #page-chat.on) { max-width: none; }
       <div class="platacts">
         <md-outlined-button id="plat_add">加一个号</md-outlined-button>
         <md-outlined-button id="plat_epsave">保存账号</md-outlined-button>
-        <md-outlined-button id="plat_ping">敲一下</md-outlined-button>
+        <md-outlined-button id="plat_ping">敲它一下</md-outlined-button>
       </div>
     </div>
 
@@ -2566,8 +2560,8 @@ main:has(> #page-chat.on) { max-width: none; }
         <b>通用设置</b>
         <span class="hint" id="plat_hint"></span>
         <div class="spacer"></div>
-        <md-outlined-button id="plat_save">保存</md-outlined-button>
-        <md-outlined-button id="plat_back">还原</md-outlined-button>
+        <md-outlined-button id="plat_save">保存配置</md-outlined-button>
+        <md-outlined-button id="plat_back">撤销改动</md-outlined-button>
       </div>
       <div class="pform" id="plat_form"><div class="empty">加载中…</div></div>
     </div>
@@ -2597,9 +2591,9 @@ main:has(> #page-chat.on) { max-width: none; }
       <h2>服务商</h2>
       <span class="hint" id="prov_hint"></span>
       <div class="spacer"></div>
-      <md-outlined-button id="prov_list">拉模型</md-outlined-button>
+      <md-outlined-button id="prov_list">拉取模型</md-outlined-button>
       <md-outlined-button id="prov_test">测试连通</md-outlined-button>
-      <md-filled-button id="prov_save">保存</md-filled-button>
+      <md-filled-button id="prov_save">保存配置</md-filled-button>
     </header>
     <!-- 这一格是「任意 OpenAI 兼容接口」：填哪一家都行，协议只认 /v1/chat/completions。
          模型名不内置死名单 —— 按「拉模型」问接口自己要，问不到就说问不到。 -->
@@ -2614,7 +2608,6 @@ main:has(> #page-chat.on) { max-width: none; }
       <md-outlined-text-field id="prov_model" label="模型名称"
         placeholder="点「拉模型」挑一个，也可以手填"></md-outlined-text-field>
     </div>
-    <div class="provpick" id="prov_presets"></div>
     <div class="provchips" id="prov_models"></div>
     <div class="provnote" id="prov_note"></div>
   </section>
@@ -2625,9 +2618,9 @@ main:has(> #page-chat.on) { max-width: none; }
       <span class="hint" id="model_hint"></span>
       <div class="spacer"></div>
       <md-outlined-button id="model_save">保存改动</md-outlined-button>
-      <md-outlined-button id="model_back">还原</md-outlined-button>
+      <md-outlined-button id="model_back">撤销改动</md-outlined-button>
     </header>
-    <div class="segbar"><span class="loglab">改哪份</span>
+    <div class="segbar"><span class="loglab">改哪一份</span>
       <md-outlined-segmented-button-set id="model_seg"></md-outlined-segmented-button-set>
     </div>
     <!-- 地址与模型名在上一张「服务商」卡里，这张表只管采样与上下文 ——
@@ -2661,7 +2654,7 @@ main:has(> #page-chat.on) { max-width: none; }
       <span class="hint" id="folk_hint"></span>
       <div class="spacer"></div>
       <md-outlined-button id="folk_save">保存改动</md-outlined-button>
-      <md-outlined-button id="folk_back">还原</md-outlined-button>
+      <md-outlined-button id="folk_back">撤销改动</md-outlined-button>
     </header>
     <!-- 这一页只有一份文件：人设卡片.yaml。
          「她准干什么」= 行为规则.yaml 整份归「插件扩展」—— 从前这里也摊一份，
@@ -2698,9 +2691,9 @@ main:has(> #page-chat.on) { max-width: none; }
       <div class="spacer"></div>
       <!-- 数值类设置（名单、并发、备份这些）靠这两颗落盘；开关拨一下就自己落了。 -->
       <md-outlined-button id="ext_save">保存改动</md-outlined-button>
-      <md-outlined-button id="ext_back">还原</md-outlined-button>
+      <md-outlined-button id="ext_back">撤销改动</md-outlined-button>
       <!-- 各段里的组默认全收起：想一眼看全部就按这颗，展开状态还会记住 -->
-      <md-outlined-button id="ext_all">全展开</md-outlined-button>
+      <md-outlined-button id="ext_all">全部展开</md-outlined-button>
     </header>
     <!-- 一句话说清这一页是什么：她是靠这些本事活着的，一个本事一个开关，
          每个本事自己的上限/间隔就挂在它下面（2026-11-26 用户：「不要分细则了，
@@ -2772,15 +2765,15 @@ main:has(> #page-chat.on) { max-width: none; }
       <span class="hint" id="chat_hint"></span>
       <div class="spacer"></div>
       <md-outlined-segmented-button-set id="chat_seg">
-        <md-outlined-segmented-button data-v="群聊" label="群聊" no-checkmark selected></md-outlined-segmented-button>
-        <md-outlined-segmented-button data-v="私聊" label="私聊" no-checkmark></md-outlined-segmented-button>
+        <md-outlined-segmented-button data-v="群聊" label="群聊模式" no-checkmark selected></md-outlined-segmented-button>
+        <md-outlined-segmented-button data-v="私聊" label="私聊模式" no-checkmark></md-outlined-segmented-button>
       </md-outlined-segmented-button-set>
       <md-outlined-segmented-button-set id="chat_num">
         <md-outlined-segmented-button data-v="60" label="60" no-checkmark></md-outlined-segmented-button>
         <md-outlined-segmented-button data-v="200" label="200" no-checkmark selected></md-outlined-segmented-button>
         <md-outlined-segmented-button data-v="500" label="500" no-checkmark></md-outlined-segmented-button>
       </md-outlined-segmented-button-set>
-      <md-outlined-button id="chat_go">刷新</md-outlined-button>
+      <md-outlined-button id="chat_go">立即刷新</md-outlined-button>
     </header>
     <div class="list2 两列" id="chat_size"></div>
     <div class="talk logbox" id="chatbox" style="margin-top:12px"></div>
@@ -2848,9 +2841,9 @@ main:has(> #page-chat.on) { max-width: none; }
       <span class="hint" id="cfg_hint"></span>
       <div class="spacer"></div>
       <md-outlined-button id="cfg_save">保存改动</md-outlined-button>
-      <md-outlined-button id="cfg_back">还原</md-outlined-button>
+      <md-outlined-button id="cfg_back">撤销改动</md-outlined-button>
     </header>
-    <div class="segbar"><span class="loglab">改哪份</span>
+    <div class="segbar"><span class="loglab">改哪一份</span>
       <md-outlined-segmented-button-set id="cfg_seg"></md-outlined-segmented-button-set>
     </div>
     <div class="pform" id="cfg_form"><div class="empty">加载中…</div></div>
@@ -2879,7 +2872,7 @@ main:has(> #page-chat.on) { max-width: none; }
         <md-select-option value="2000"><div slot="headline">2000 行</div></md-select-option>
       </md-outlined-select>
       <label class="switch"><md-switch id="logauto" aria-label="自动刷新"></md-switch><span class="txt 常">自动刷新</span></label>
-      <md-outlined-button id="loggo"><span class="msr" slot="icon">refresh</span>刷新</md-outlined-button>
+      <md-outlined-button id="loggo"><span class="msr" slot="icon">refresh</span>刷新日志</md-outlined-button>
     </header>
     <!-- 筛选栏：一格一件事，谁也别挤谁。
          以前五组段控 + 刷新钮全挤在 header 那条会换行的 flex 上 —— 点一下「失败」，
@@ -2932,8 +2925,8 @@ main:has(> #page-chat.on) { max-width: none; }
     <div class="tip" id="askbody"></div>
   </div>
   <div slot="actions">
-    <md-outlined-button id="askno">取消</md-outlined-button>
-    <md-filled-button id="askok">确定</md-filled-button>
+    <md-outlined-button id="askno">取消返回</md-outlined-button>
+    <md-filled-button id="askok">确定执行</md-filled-button>
   </div>
 </md-dialog>
 
@@ -2946,7 +2939,7 @@ main:has(> #page-chat.on) { max-width: none; }
       <span class="looklab">动效档位</span>
       <div class="lookslot">
         <md-outlined-segmented-button-set id="look_motion" aria-label="动效档位">
-          <md-outlined-segmented-button data-v="标准" label="标准档" no-checkmark selected></md-outlined-segmented-button>
+          <md-outlined-segmented-button data-v="标准" label="标准动效" no-checkmark selected></md-outlined-segmented-button>
           <md-outlined-segmented-button data-v="表现力" label="表现力档" no-checkmark></md-outlined-segmented-button>
         </md-outlined-segmented-button-set>
       </div>
@@ -2975,7 +2968,7 @@ main:has(> #page-chat.on) { max-width: none; }
       </div>
     </div>
   </div>
-  <div slot="actions"><md-filled-button id="look_close">完成</md-filled-button></div>
+  <div slot="actions"><md-filled-button id="look_close">完成设置</md-filled-button></div>
 </md-dialog>
 
 <!-- 创建人格弹层：人格名 / 显示名 / 配置照谁抄 / 监听口。
@@ -3002,8 +2995,8 @@ main:has(> #page-chat.on) { max-width: none; }
     <div class="tip" id="nf_where"></div>
   </div>
   <div slot="actions">
-    <md-outlined-button id="nf_no">取消</md-outlined-button>
-    <md-filled-button id="nf_ok">建好</md-filled-button>
+    <md-outlined-button id="nf_no">取消返回</md-outlined-button>
+    <md-filled-button id="nf_ok">建好人格</md-filled-button>
   </div>
 </md-dialog>
 
@@ -3823,7 +3816,7 @@ function 端点行(条, 序) {
     + 转义(条.url || '') + '"></md-outlined-text-field>'
     + '<md-outlined-text-field data-f="token" label="端点令牌" placeholder="'
     + 转义(条.掩 || '未配置') + '" value="' + 转义(条.token || '') + '"></md-outlined-text-field>'
-    + '<md-outlined-button data-drop="' + 序 + '">删掉</md-outlined-button>'
+    + '<md-outlined-button data-drop="' + 序 + '">删掉这条</md-outlined-button>'
     + '</div>'
     + '<div class="epstat epx"></div>';
 }
@@ -3995,18 +3988,6 @@ async function 拉模型() {
 /* 服务商那一块：地址 / 模型名 / 拉模型 / 测试连通 / 保存。
    这两行不再走通用字段表（同一个键摆两处，就是「一个东西两个入口」）。 */
 let 服务商 = {};
-/* 常见服务商只填地址，不替人挑模型：同一个地址背后有哪些模型，问那家自己的 /models。
-   地址写的是**兼容接口**的入口，不是官网首页 —— 换一家只改这一行。 */
-const 常见服务商 = [
-  ['DeepSeek', 'https://api.deepseek.com/v1'],
-  ['OpenAI', 'https://api.openai.com/v1'],
-  ['通义千问', 'https://dashscope.aliyuncs.com/compatible-mode/v1'],
-  ['Kimi', 'https://api.moonshot.cn/v1'],
-  ['智谱', 'https://open.bigmodel.cn/api/paas/v4'],
-  ['本机 Ollama', 'http://127.0.0.1:11434/v1'],
-  ['本机 vLLM', 'http://127.0.0.1:8000/v1'],
-];
-
 function 画服务商(商) {
   服务商 = 商 || {};
   $('prov_base').value = 服务商.地址 || '';
@@ -4873,21 +4854,9 @@ $('ext_all').addEventListener('click', function () {
     d.open = !都开;
     if (d.dataset.组) 记展开((d.dataset.台 || '通用') + '·' + d.dataset.组, !都开);
   });
-  this.textContent = 都开 ? '全展开' : '全收起';
+  this.textContent = 都开 ? '全部展开' : '全部收起';
 });
 
-换内容('prov_presets', '<span class="lbl2">常见服务商</span>'
-  + 常见服务商.map(function (对) {
-    return '<md-assist-chip label="' + 转义(对[0]) + '" data-址="' + 转义(对[1])
-      + '"></md-assist-chip>';
-  }).join(''));
-$('prov_presets').addEventListener('click', function (e) {
-  const 片 = e.target.closest ? e.target.closest('md-assist-chip[data-址]') : null;
-  if (!片) return;
-  $('prov_base').value = 片.dataset.址;
-  $('prov_note').className = 'provnote';
-  $('prov_note').textContent = '地址填好了，接着点「拉模型」看这家有哪些模型。';
-});
 $('prov_list').addEventListener('click', 拉模型表);
 $('prov_test').addEventListener('click', 试连通);
 $('prov_save').addEventListener('click', 存服务商);
