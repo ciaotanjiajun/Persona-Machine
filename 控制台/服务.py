@@ -56,7 +56,7 @@ Bot根 = os.path.dirname(机器根)                              # Bot（它旁�
 素材根 = os.path.join(机器根, "素材")
 备份根 = os.path.join(Bot根, "备份")     # 备份刻意留在顶层：它是两边的历史副本
 
-单元 = "qqbot-bot"          # 机器人自己的 systemd 单元：面板说的「在跑」就是它
+单元 = "persona-machine"          # 机器人自己的 systemd 单元：面板说的「在跑」就是它
 配置件 = os.path.join(本层, "控制台配置.yaml")
 
 # ---------------------------------------------------------------- 自己带的共用件
@@ -384,14 +384,14 @@ def 机器人单元(人格名=""):
     """这个人格该由哪个 unit 管 —— 一个人格一个进程，别再一律用主单元。
 
     判据跟连接侧 协议端单元() 一个思路：**主单元的 ExecStart 里带的 `--人格 X`
-    是不是它**。是 → qqbot-bot；不是（或者主单元压根没带参数、跑的是别人）→
-    qqbot-bot@<人格> 实例，端口/数据/端点全在它自己的 数据/<人格>/ 里。
+    是不是它**。是 → persona-machine；不是（或者主单元压根没带参数、跑的是别人）→
+    persona-machine@<人格> 实例，端口/数据/端点全在它自己的 数据/<人格>/ 里。
     """
     人 = str(人格名 or "").strip() or 默认人格()      # 没说是谁就按默认那个人格算
     if not 人:
-        return "qqbot-bot"
+        return "persona-machine"
     try:
-        完 = subprocess.run(["systemctl", "--user", "show", "qqbot-bot",
+        完 = subprocess.run(["systemctl", "--user", "show", "persona-machine",
                              "-p", "ExecStart", "--value"],
                             capture_output=True, text=True, timeout=10)
         文 = (完.stdout or "") + (完.stderr or "")
@@ -399,12 +399,12 @@ def 机器人单元(人格名=""):
         文 = ""
     m = re.search(r"--人格[\s=]+(\S+)", 文)
     if m:
-        return "qqbot-bot" if m.group(1).strip("'\"") == 人 else "qqbot-bot@%s" % 人
-    return "qqbot-bot" if 人 in ("", 默认人格()) else "qqbot-bot@%s" % 人
+        return "persona-machine" if m.group(1).strip("'\"") == 人 else "persona-machine@%s" % 人
+    return "persona-machine" if 人 in ("", 默认人格()) else "persona-machine@%s" % 人
 
 
 def 运行中的人格():
-    """现在真有进程在跑的人格（主单元 + 各个 qqbot-bot@ 实例）。"""
+    """现在真有进程在跑的人格（主单元 + 各个 persona-machine@ 实例）。"""
     return [人 for 人 in 人格们() if 单元活(机器人单元(人))]
 
 
@@ -1786,7 +1786,7 @@ def 日志页(源="运行日志", 行数=300, 筛="", 人格名="", 平台名="�
     """日志：她打的流水 / 收到的原始事件 / journald / 记忆体检。
 
     筛（可选）：只留含这个词的行 —— 「失败」「读空气」「发送」「收到」这几个最常用。
-    「服务输出」按人格取 unit：一人格一进程，第二个她的输出在 qqbot-bot@她 里，
+    「服务输出」按人格取 unit：一人格一进程，第二个她的输出在 persona-machine@她 里，
     写死主单元就只能看到第一个人的。
 
     人格 / 平台（2026-11-23）：bot.log 是整个机器共用的一份，一个人格挂两个平台时
