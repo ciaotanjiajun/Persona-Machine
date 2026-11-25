@@ -1609,6 +1609,13 @@ class Handler(BaseHTTPRequestHandler):
             event = json.loads(raw_body or "{}")
         except Exception as e:
             return self._reply(400, {"error": "bad json: %s" % e})
+        # 协议端可能按 OneBot 12 推事件（段数组、字符串 ID、self 对象）。
+        # 在**入口**一次翻回 11 形状，下面几百行就不用各判一代。
+        try:
+            from 通道.协议适配 import 归一事件 as _归一事件
+            event = _归一事件(event)
+        except Exception as e:                    # noqa: BLE001
+            log("[入站] 事件归一失败，按原样处理：%s" % e)
         # 立刻返回，避免协议端等待
         self._reply(200, {"ok": True})
         RECV_STAT["total"] += 1

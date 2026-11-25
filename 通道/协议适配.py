@@ -155,3 +155,76 @@ def info():
     return " · ".join("%s %s（扩展%s）" % (号, 记.get("name") or "未探测",
                                           "开" if 记.get("ext") else "关")
                       for 号, 记 in 段们.items())
+
+
+# ---------------------------------------------------------------- 事件归一
+# 机器人内部一直按 OneBot 11 的形状写：post_type / message_type / raw_message 是
+# CQ 串。协议端写 协议版本: 12 时推上来的是段数组，字段名也换了一代。
+# 与其让下面几百行都判两代，不如在**入口**就翻回 11 形状：一处翻译，全局无感。
+
+# 12 的段名和 11 的 CQ 码不是一一对应的（at→mention、reply 拿 message_id），
+# 所以回填的时候按 11 的写法造，跟 包成事件 出来的串长得一样。
+def _段回串(段们):
+    """12 的段数组 → 11 的 CQ 串。认不出的段丢掉，不猜。"""
+    部 = []
+    for 段 in 段们 or []:
+        if not isinstance(段, dict):
+            continue
+        类 = 段.get("type")
+        数 = 段.get("data") or {}
+        if 类 == "text":
+            部.append(str(数.get("text") or ""))
+        elif 类 == "mention":
+            部.append("[CQ:at,qq=%s]" % (数.get("user_id") or ""))
+        elif 类 == "face":
+            部.append("[CQ:face,id=%s]" % (数.get("id") or ""))
+        elif 类 == "reply":
+            部.append("[CQ:reply,seq=%s]" % (数.get("message_id") or ""))
+        elif 类 == "image":
+            部.append("[CQ:image,file=%s,url=%s]"
+                      % (数.get("file_id") or 数.get("file") or "", 数.get("url") or ""))
+        elif 类 == "record":
+            部.append("[CQ:record,file=%s,url=%s]"
+                      % (数.get("file_id") or 数.get("file") or "", 数.get("url") or ""))
+        elif 类 == "file":
+            部.append("[CQ:file,file=%s,file_id=%s]"
+                      % (数.get("file_name") or "", 数.get("file_id") or ""))
+    return "".join(部)
+
+
+def 归一事件(事件):
+    """OneBot 12 的事件 → 内部一直用的 11 形状。已经是 11 的原样返回。
+
+    判据只看一个：有没有 self 对象、又没有 post_type。不靠端口号也不靠配置 ——
+    同一个进程可能同时收两个号、两代的推送，事件自己带够信息就不必问别人。
+    """
+    if not isinstance(事件, dict) or 事件.get("post_type"):
+        return 事件
+    类 = str(事件.get("type") or "")
+    if not 类:
+        return 事件
+    出 = dict(事件)
+    出["post_type"] = 类
+    自己的 = 事件.get("self") or {}
+    出["self_id"] = 自己的.get("user_id") or 事件.get("self_id") or 0
+    细 = str(事件.get("detail_type") or "")
+    if 类 == "message":
+        出["message_type"] = 细 or "private"
+        段们 = 事件.get("message")
+        串 = 事件.get("alt_message")
+        if not isinstance(串, str) or not 串:
+            串 = _段回串(段们 if isinstance(段们, list) else [])
+        出["raw_message"] = 串
+        出["message"] = 串
+    elif 类 == "notice":
+        出["notice_type"] = 细
+    elif 类 == "request":
+        出["request_type"] = 细
+    elif 类 == "meta_event":
+        出["meta_event_type"] = 细
+    # 12 的 ID 全是字符串，11 那边全是整数：内部索引按整数建的，这里换回来。
+    for 键 in ("user_id", "group_id", "message_id", "self_id", "target_id", "operator_id"):
+        值 = 出.get(键)
+        if isinstance(值, str) and 值.isdigit():
+            出[键] = int(值)
+    return 出
