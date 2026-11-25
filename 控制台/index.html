@@ -3843,27 +3843,17 @@ async function 重启机器人() {
 
 // ---------------- 平台 ----------------
 let 平台表 = null, 端点草 = [], 端点签 = '', 端点脏 = false;
-// 现成接好的平台。后端 /api/platform 会带上这一份，这里只是没拉到数据时的兜底。
-let 已知平台们 = ['QQ', '哔哩哔哩'];
 
-// 一行一个号：平台 / 号 / 地址 / token（只回掩码，留空＝不改）/ 删
+// 一行一个号：号 / 地址 / token（只回掩码，留空＝不改）/ 删
 // 「主号」那颗按钮 2026-11-23 删了：账号一律平等（用户：「不要分什么主号了」）。
 // 后台主动行为「没人点名时用谁」由后端按配置算（端点主号），不再要人挑。
 //
-// 平台在这张页上**只出现这一次**（2026-11-26 用户：「图片这一页的平台是什么意思，
-// 你不觉得重复吗」）。以前是下拉 + 号那个框的标签「QQ号」+ 状态行一颗「QQ」芯片 +
-// 下面单开一段「平台」+ 运行信息里再数一次 —— 同一件事一屏说五遍。
-// 号那个框的标签就写「账号」，平台归上面那颗下拉。
+// 平台不用人填（2026-11-26 用户：「你之前那个自动识别平台不是挺好的，你自己非要加个
+// 平台选择干嘛」）。**端点自己会报**：问一句 get_status / get_version，app_name 里带
+// bili 就是哔哩哔哩，其余是 QQ —— 后端的 认平台() 干这件事，页面只把结果画成一颗芯片。
+// 所以这一页上平台出现且只出现一次，是一颗读一下就知道的芯片，不是一个要人选的框。
 function 端点行(条, 序) {
-  const 选台 = String(条.平台 || '');
-  // 平台是配置项，不是靠端点回话猜的：猜错一个号，她的记忆和语气就串到另一个平台上。
-  const 台项 = ['<md-select-option value=""><div slot="headline">未指定</div></md-select-option>']
-    .concat(已知平台们.map(function (p) {
-      return '<md-select-option value="' + 转义(p) + '"' + (p === 选台 ? ' selected' : '')
-        + '><div slot="headline">' + 转义(p) + '</div></md-select-option>';
-    })).join('');
   return '<div class="eprow" data-i="' + 序 + '">'
-    + '<md-outlined-select data-f="平台" label="平台">' + 台项 + '</md-outlined-select>'
     + '<md-outlined-text-field data-f="uin" label="账号" value="'
     + 转义(条.uin || '') + '"></md-outlined-text-field>'
     + '<md-outlined-text-field data-f="url" label="端点地址" value="'
@@ -3892,11 +3882,10 @@ function 画端点() {
     const e = 状们[String(条.uin || '')] || {};
     const 下 = 行.nextElementSibling;
     if (!下 || !下.classList.contains('epstat')) return;
-    // 平台的唯一一处是上面那颗下拉 —— 这里原来还有一颗「QQ」芯片，
-    // 跟下拉和「QQ号」那个标签说的是同一件事，2026-11-26 撤了。
-    // 号没选平台时在这儿点一句（下拉里那个「未指定」太容易漏看，不吭声就串台）。
+    // 平台那颗芯片是**端点自己报的**（后端 认平台() 问出来的），不是页面上填的值 ——
+    // 这一页平台只有这一处。认不出来就不写，别猜。
     换内容(下, [
-      (条.uin && !String(条.平台 || '').trim()) ? 芯('没选平台', 'err') : '',
+      e.平台 ? 芯(e.平台) : '',
       芯(条.uin ? (e.在听 ? '在听' : '没在听') : '没填号', e.在听 ? 'on' : ''),
       e.回话 ? 芯(e.回话) : '',
       e.回话 ? 芯(e.回话) : '',
@@ -3917,7 +3906,8 @@ function 收端点草() {
       const el = 行.querySelector('[data-f="' + f + '"]');
       return el ? String(el.value || '').trim() : '';
     };
-    端点草[i] = {uin: 取('uin'), url: 取('url'), token: 取('token'), 平台: 取('平台'),
+    // 只收这三格：平台不在页面上让人填，也就不往上传（后端没收到这个键就沿用原值）
+    端点草[i] = {uin: 取('uin'), url: 取('url'), token: 取('token'),
               掩: (端点草[i] || {}).掩 || '未配置'};
   });
   端点签 = '';                       // 值变了，下次 画端点 必须真重画
@@ -3929,7 +3919,6 @@ async function 拉平台() {
     if (d.取消) return;
     if (!d.ok) { 提示(d.message || '读不到', true); return; }
     平台表 = d;
-    if (Array.isArray(d.已知平台) && d.已知平台.length) 已知平台们 = d.已知平台;
     同步人格(d.人格们, d.看的);
     组名字典 = d.组名 || 组名字典;
     画字段表('plat_form', d.字段, '平台', d.组开关);
@@ -3939,13 +3928,13 @@ async function 拉平台() {
     // 直接照服务器重画等于把刚打出的一半号擦掉（加一行就被吃掉，就是这么来的）
     if (!端点脏) {
       端点草 = (d.端点表 || []).map(function (e) {
-        return {uin: e.uin, url: e.url, token: '', 掩: e.掩, 平台: e.平台 || ''};
+        return {uin: e.uin, url: e.url, token: '', 掩: e.掩};
       });
       端点签 = '';
     }
     画端点();
     /* 页头只报一个总数。以前这里报的是「QQ 1 个、哔哩哔哩 1 个」，
-       跟每一行那颗平台下拉说的是同一件事（2026-11-26 用户：不觉得重复吗）。 */
+       跟每一行那颗平台芯片说的是同一件事（2026-11-26 用户：不觉得重复吗）。 */
     $('plat_ephint').textContent = 端点草.length
       ? (端点草.length + ' 个号')
       : '还没有账号：点「加一个号」';
@@ -3980,7 +3969,7 @@ async function 存端点表() {
     端点脏 = false;
     平台表 = d.平台;
     端点草 = (d.平台.端点表 || []).map(function (e) {
-      return {uin: e.uin, url: e.url, token: '', 掩: e.掩, 平台: e.平台 || ''};
+      return {uin: e.uin, url: e.url, token: '', 掩: e.掩};
     });
     端点签 = '';
     画端点();
@@ -5374,7 +5363,7 @@ $('plat_eps').addEventListener('input', function () { 端点脏 = true; });
 $('plat_eps').addEventListener('change', function () { 端点脏 = true; });
 $('plat_add').addEventListener('click', function () {
   收端点草();
-  端点草.push({uin: '', url: '', token: '', 掩: '未配置', 平台: ''});
+  端点草.push({uin: '', url: '', token: '', 掩: '未配置'});
   画端点();
 });
 $('plat_eps').addEventListener('click', function (ev) {
