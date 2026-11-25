@@ -351,12 +351,18 @@ const 带组的 = ((扩展表 && 扩展表.段) || []).flatMap((g) => g.项).fil
   + (带组的.map((x) => x.名).join(' / ') || '无') + '）');
 说(!/画组|画组 = function|台段们/.test(页) && !/扩展表\.组[^名]/.test(页),
   '页面不再按大类分组（画组 / 台段们 那套都撤了）');
-说(页.includes('画段 = function (段)') && 页.includes('段.项.map(画项)'),
-  '按台画段、段里平铺每一件本事（画段 + 段.项.map(画项)）');
-说(所有id.has('ext_all') && 页.includes("$('ext_all')"),
-  '页头有「全展开 / 全收起」那颗钮，且真的接了事件');
-说(/addEventListener\('toggle'/.test(页) && /\}, true\);/.test(页),
-  'details 的 toggle 在捕获阶段接（它不冒泡，接错了就记不住展开状态）');
+/* 2026-11-26 用户：「你自己参考一下 astrbot 的 webui 是怎么样的吧」——
+   AstrBot 的插件页是**两列卡片 + 搜索**：卡上只有名字、开关、一句话，配置点开是弹层。
+   所以这一页也从「一行一条」改成卡片网格，数值不再铺在页面上。 */
+说(页.includes('class="podgrid"') && /grid-template-columns:\s*repeat\(2/.test(页),
+  '一个本事一张卡，两列网格（照 AstrBot 的插件页）');
+说(页.includes('画卡 = function (x)') && 页.includes('命中.map(画卡)'),
+  '按台画段、段里是卡（画卡 + 命中.map(画卡)）');
+说(所有id.has('ext_search') && 页.includes("$('ext_search').addEventListener('input'"),
+  '页头有「搜本事」那颗搜索框，且真的接了筛选');
+说(所有id.has('extdlg') && 所有id.has('extdlgsave') && 所有id.has('extdlgback')
+  && 页.includes('function 开配置(键)'),
+  '配置进弹层（extdlg + 保存 / 撤销 + 开配置 都在）');
 
 /* 页头三件套的位置：说明永远紧跟标题（标题 → 说明 → spacer → 控件）。
    以前 .hint 带 margin-inline-start:auto，谁排在 spacer 后面就自己飘到按钮左边，
@@ -423,8 +429,8 @@ const 人格段 = (页.match(/<div class="tabpage" id="page-folk">[\s\S]*?<!-- \
    那排「看哪样：一个本事一个开关 / 细则 N 项」的段控连同细则容器一起撤了。 */
 说(!所有id.has('ext_seg') && !所有id.has('ext_rule_form'),
   '插件扩展页不再有「开关 / 细则」那排段控，也没有单独的细则容器');
-说(所有id.has('ext_save') && 所有id.has('ext_back') && 所有id.has('ext_all'),
-  '保存 / 还原 / 全展开都在（数值类设置要靠它们落盘）');
+说(!所有id.has('ext_save') && !所有id.has('ext_all'),
+  '页头不再挂「保存改动 / 全部展开」（数值进弹层里落盘，页面上没有可折的东西了）');
 说(扩展表 && (扩展表.细则 || []).length > 0,
   '后端把行为规则里剩下的数值当「细则」发过来（' + ((扩展表 && 扩展表.细则数) || 0) + ' 项）');
 /* 关键一条：细则里**不许**出现已经做成开关的那些键，否则还是两边都有 */
@@ -454,9 +460,9 @@ const 只设置项 = 全部项.filter((x) => x.只设置);
 说(只设置项.every((x) => x.台 && (x.设置 || []).length),
   '这些条目也有台、底下挂着数值');
 说(!/其它设置/.test(页), '页面上不再有「其它设置」那一段（兜底就是没想清楚归属）');
-说(页.includes("class=\"func\"") && 页.includes('x.只设置'),
-  '没有开关的那几条按「整行可点开」画（不摆一颗拨不动的假开关）');
-说(页.includes('坑.forEach(function (k) { 画字段表(') && 页.includes("存表('ext')")
+说(页.includes('x.只设置') && 页.includes('>只设置<'),
+  '没有开关的那几条摆一颗「只设置」芯片（不摆一颗拨不动的假开关）');
+说(页.includes("画字段表('extdlgform'") && 页.includes("存表('ext', 'extdlgform')")
   && 页.includes('function 画字段表(靶, 字段们, 位, 组开, 单组名, 平铺)'),
   '设置走同一套字段表 + 同一条写盘路径（不是另搞一份）');
 
@@ -475,8 +481,9 @@ const 细则无台 = ((扩展表 && 扩展表.细则) || []).filter((x) => !x.�
   '归 QQ 的细则确实是 QQ 那边的键（空间 / 群 / 戳一戳 / 语音 / 转发 / 主动问候）');
 说(((扩展表 && 扩展表.细则) || []).every((x) => x.台 !== '哔哩哔哩' || /^auto\.bili/.test(x.路径)),
   '归哔哩哔哩的细则全是 auto.bili 那一棵');
-说(页.includes('class="台头"') && 页.includes('data-台=') && 页.includes('map(画段)'),
-  '页面按台画段（台头 / data-台 / 画段 都在）');
+说(页.includes('class="台头"') && 页.includes('data-台=')
+  && 页.includes('命中.map(画卡)'),
+  '页面按台画段（台头 / data-台 / 段里的卡 都在）');
 /* 分工是用户定的：QQ 是主线聊天，哔哩哔哩是视频分享与次聊天（2026-11-26）。
    所以「每日问候」只在 QQ 上成立，B 站那段不该出现「主动找你说话」这类开关。 */
 const 问候 = ((扩展表 && 扩展表.段) || []).flatMap((g) => g.项).find((x) => x.键 === 'auto.daily_greet');
@@ -566,11 +573,11 @@ const 旧菜单 = [...页.matchAll(/data-名="([^"]+)"/g)].map((m) => m[1]);
 说(所有id.has('src_mem') && 所有id.has('src_mood'),
   '那两页的卡片还在（挪进隐藏的源容器，等块点开再搬）');
 说(页.includes("x.名 === '记忆'") && 页.includes("x.名 === '情绪'")
-  && 页.includes('块状态') && 页.includes('data-块'),
-  '记忆 / 情绪两个块里留了状态区（参数在上、状态在下）');
-说(页.includes('function 搬状态区(') && 页.includes("块.dataset.块")
-  && /\}, true\);\s*$|\}, true\);/m.test(页),
-  '点开块就把状态卡搬进去（只搬一次，id 不变，拉记忆 / 拉情绪 照旧按 id 填）');
+  && 页.includes('块状态') && 所有id.has('blk_mem') && 所有id.has('blk_mood'),
+  '记忆 / 情绪两张卡的弹层里留了状态区（参数在上、状态在下）');
+说(页.includes('function 搬状态区(块, 区)') && 页.includes("if (块) 搬状态区(块, ")
+  && 页.includes("区.dataset.搬过"),
+  '打开那张卡就把状态卡搬进去（只搬一次，id 不变，拉记忆 / 拉情绪 照旧按 id 填）');
 /* 一条设置一个四字名：这一列字数不齐，右边那列「原名」就参差 */
 const 有名字的 = [
   ...(((参数表 || {}).表) || []).flatMap((t) => t.字段 || []),

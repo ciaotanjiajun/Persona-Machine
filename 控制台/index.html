@@ -1048,6 +1048,72 @@ md-outlined-select.selbox {
 /* 计数靠右收尾：三段的「N 项」右边缘落在同一条竖线上 */
 .台头 > .cnt { margin-inline-start: auto; }
 
+/* ---------- 一个本事一张卡（2026-11-26 用户：「你自己参考一下 astrbot 的 webui 是怎么样的吧」）
+   AstrBot 的插件页是两列卡片：名字 + 开关在上，一句话在下，配置点开是个弹层。
+   以前这一页是「一行一条、数值折在行下面」，二十九条一路铺到三千多像素 ——
+   卡片化之后一屏能看十几件，数值不再占版面。 */
+.podgrid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px; align-items: stretch;
+}
+@media (max-width: 1000px) { .podgrid { grid-template-columns: minmax(0, 1fr); } }
+.pod {
+  display: flex; flex-direction: column; gap: 5px; min-inline-size: 0;
+  padding: 11px 13px 9px; border-radius: var(--m3-r-lg);
+  background: var(--surface-container-low);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 45%, transparent);
+  transition: var(--过);
+}
+.pod:hover { border-color: color-mix(in srgb, var(--primary) 32%, var(--outline-variant)); }
+.pod > .podhead { display: flex; align-items: center; gap: 8px; min-inline-size: 0; }
+.pod > .podhead > b { font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+/* 开关（含「开 / 关」那两个字）一律靠右收在同一根竖线上 */
+.pod > .podhead > .sw {
+  display: flex; align-items: center; gap: 6px;
+  margin-inline-start: auto; flex: 0 0 auto;
+}
+.pod > .podhead > .sw > .txt { font-size: 11.5px; color: var(--on-surface-variant); }
+.pod > .podone {
+  font-size: 12.5px; line-height: 1.45; color: var(--on-surface);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pod > .podwhy {
+  font-size: 11.5px; line-height: 1.5; color: var(--on-surface-variant);
+  display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2;
+  -webkit-box-orient: vertical; overflow: hidden;
+}
+/* 卡片底：左边是它落盘的键，右边一颗「打开配置」——底边永远对齐（margin-top:auto） */
+.pod > .podfoot {
+  display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 4px;
+  min-inline-size: 0;
+}
+.pod > .podfoot > .rawkey {
+  flex: 1 1 auto; min-inline-size: 0; font-family: ui-monospace, "JetBrains Mono", Consolas, monospace;
+  font-size: 11px; line-height: 1.4; color: var(--on-surface-variant);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pod > .podfoot > .pcfg { flex: 0 0 auto; margin-inline-start: auto; }
+/* 「没有可改的数值」那半句：靠右收，跟「打开配置」那颗钮同一个位置 */
+.pod > .podfoot > .pnone {
+  flex: 0 0 auto; margin-inline-start: auto; font-size: 11.5px;
+  color: var(--on-surface-variant);
+}
+/* 只有数值、没有开关的那几件：左上角点一颗小芯片说清「它没有开关」 */
+.pchip {
+  flex: 0 0 auto; font-size: 11px; line-height: 1.5; padding: 0 8px;
+  border-radius: var(--m3-r-full); color: var(--on-surface-variant);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 70%, transparent);
+}
+/* 卡头的搜索框：跟人格下拉同一个高度（56），不然卡头一列控件上下不齐 */
+#ext_search { inline-size: 216px; min-inline-size: 0; }
+@media (max-width: 1100px) { #ext_search { inline-size: 168px; } }
+@media (max-width: 860px) { #ext_search { inline-size: 132px; } }
+/* 配置弹层：一个本事自己的那几张字段，加上记忆 / 情绪这两个块「现在的样子」。
+   弹层宽度按下面这一行走，窄屏自动吃满宿主的 max-width。 */
+#extdlg { --md-dialog-container-min-width: 520px; }
+.extdlgtip { margin: 0 0 10px; }
+#blk_mem, #blk_mood { margin-top: 10px; }
+
 /* ---------- 参数页 ----------
    账号参数那张卡是唯一「内部滚」的地方：字段多到一百多个，
    但表单区自己有界、保存按钮永远在，翻再远也不用往回找。 */
@@ -1159,54 +1225,11 @@ md-outlined-select.selbox {
 .provnote.坏 { color: var(--error); }
 .provnote.好 { color: var(--primary); }
 
-/* 一个本事自己的设置（2026-11-26）：贴在它下面那一格里，左边缩半格 + 一根竖线打头，
-   一眼看得出「这是上面那颗开关的细则」。不再另开一段「细则」去别处摊。 */
-.pset {
-  margin: 0 0 10px 14px;
-  border-inline-start: 2px solid color-mix(in srgb, var(--primary) 24%, var(--outline-variant));
-}
-.pset > summary {
-  display: flex; align-items: center; gap: 10px;
-  padding: 6px 0 6px 10px; cursor: pointer; font-size: 12.5px; font-weight: 500;
-  color: var(--on-surface-variant); list-style: none;
-}
-.pset > summary::-webkit-details-marker { display: none; }
-.pset > summary > .cnt { margin-inline-start: auto; }
-/* 三级也要有展开引导（2026-11-26 用户：「三级菜单你为什么不做展开引导」）。
-   二级的「组」一直有那个小箭头，三级的「一件本事」和它下面的「设置 N 项」
-   却被 list-style:none 连箭头一起抹了 —— 看着就是两行字，看不出点得开。
-   现在三处同一个箭头、同一个转法：收起朝右下、展开朝右上。 */
-.func > summary::before,
-.pset > summary::before {
-  content: ""; flex: 0 0 auto; align-self: center; width: 6px; height: 6px;
-  margin: 0 6px 0 2px; border-right: 1.6px solid var(--on-surface-variant);
-  border-bottom: 1.6px solid var(--on-surface-variant);
-  transform: rotate(-45deg); transition: transform var(--动) var(--ease);
-}
-.func[open] > summary::before,
-.pset[open] > summary::before { transform: rotate(45deg); }
-/* 设置那行再加一句「点开」，跟箭头一起说清它是可点的 */
-.pset > summary > .点开 {
-  font-weight: 400; color: color-mix(in srgb, var(--on-surface-variant) 70%, transparent);
-}
+/* 一件本事的字段表（画字段表 用这个容器）：2026-11-26 起数值都进配置弹层，
+   「折在行下面」的那两层（.func / .pset）连同它们的箭头一起撤了 ——
+   现在页面上是卡片，点「打开配置」才摊字段。 */
 .psetform { padding: 0 0 2px 10px; }
 .psetform > .pgrp { margin-bottom: 0; }
-/* 只有数值、没有开关的那几条（名单、并发、备份…）：整行可点开。
-   左边缘跟普通开关行同一个位置 —— 它同样是「一件本事」，只是没有开关。 */
-.func { margin: 0 14px; border-top: 1px solid color-mix(in srgb, var(--outline-variant) 30%, transparent); }
-.func > summary {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px;
-  padding: 9px 6px 9px 10px; cursor: pointer; font-size: 13.5px; list-style: none;
-  border-radius: var(--m3-r-md); transition: var(--过);
-}
-.func > summary::-webkit-details-marker { display: none; }
-.func > summary > b { flex: none; min-inline-size: 4.6em; font-weight: 500; }
-.func > summary > .一句 {
-  flex: 1 1 200px; min-inline-size: 0; font-size: 12.5px;
-  color: var(--on-surface-variant);
-}
-.func > summary > .cnt { margin-inline-start: auto; }
-.func > .psetform { padding: 0 6px 8px 10px; }
 .pitem {
   /* 自适应：不再写死「标签 | 控件」两列。窗口宽就并排，窄到放不下就自动上下叠 ——
      把面板拉到半屏、或者字号调大时，不会挤成一条缝。 */
@@ -2246,6 +2269,9 @@ md-outlined-segmented-button-set { flex-wrap: wrap; row-gap: var(--相连-缝); 
    卡片还是原来那几张，只是现在挂在块里，宽度跟着块走。 */
 .块状态 { padding: 0 6px 10px 10px; }
 .块状态:empty { display: none; }
+/* 弹层里分了两块（记忆 / 情绪），没点开的那块得真藏起来 ——
+   光写 hidden 属性压不住别的 display，所以这里明着补一条。 */
+.块状态[hidden] { display: none !important; }
 .块状态 > .card {
   overflow: visible; min-height: 0; height: auto; margin-bottom: 14px;
 }
@@ -2709,11 +2735,10 @@ main:has(> #page-chat.on) { max-width: none; }
       <h2>插件扩展</h2>
       <span class="hint" id="ext_hint"></span>
       <div class="spacer"></div>
-      <!-- 数值类设置（名单、并发、备份这些）靠这两颗落盘；开关拨一下就自己落了。 -->
-      <md-outlined-button id="ext_save">保存改动</md-outlined-button>
-      <md-outlined-button id="ext_back">撤销改动</md-outlined-button>
-      <!-- 每件本事自己那份数值默认折着：想一眼看全部就按这颗 -->
-      <md-outlined-button id="ext_all">全部展开</md-outlined-button>
+      <!-- 搜本事：本事一多就靠这颗挑（AstrBot 的插件页顶上也是这么一颗），空的就全列。
+           数值类设置的保存不在这儿 —— 它们在每张卡的「打开配置」弹层里落盘。 -->
+      <md-outlined-text-field id="ext_search" label="搜本事" placeholder="名字或键"
+        clearable spellcheck="false"></md-outlined-text-field>
     </header>
     <!-- 一句话说清这一页是什么：她是靠这些本事活着的，一个本事一个开关，
          每个本事自己的上限/间隔就挂在它下面（2026-11-26 用户：「不要分细则了，
@@ -2721,8 +2746,8 @@ main:has(> #page-chat.on) { max-width: none; }
          注意这里**别再给左右内边距**：卡里的其它内容都是贴着卡的内边距走的，
          单独给这一段加 14px 就整段往右缩，看着就是「错位」（2026-11-26 截图）。 -->
     <p class="tip" id="ext_tip">
-      一个本事一个开关。拨完立刻写进「行为规则.yaml」，她下一轮就会按新样子干活；
-      上级关掉时，下面那些开关的值不变、只是暂时不生效。
+      一个本事就是一个插件：一张卡、一颗开关。拨完立刻写进「行为规则.yaml」，
+      她下一轮就会按新样子干活；上级关掉时，下级那些开关的值不变、只是暂时不生效。
     </p>
     <div id="ext_list"><div class="empty">加载中…</div></div>
   </section>
@@ -3020,6 +3045,23 @@ main:has(> #page-chat.on) { max-width: none; }
   <div slot="actions">
     <md-outlined-button id="nf_no">取消返回</md-outlined-button>
     <md-filled-button id="nf_ok">建好人格</md-filled-button>
+  </div>
+</md-dialog>
+
+<!-- 一件本事的配置弹层（照 AstrBot 的插件页：配置不在列表里铺开，点开是个弹层）。
+     里面就是这件本事自己的那几张字段；记忆 / 情绪这两件还多一块「现在的样子」——
+     原来那两页的卡片第一次点开时搬进来（id 不变，拉记忆() / 拉情绪() 照旧按 id 填）。 -->
+<md-dialog id="extdlg">
+  <div slot="headline" class="t-title-large" id="extdlgname">打开配置</div>
+  <div slot="content" class="sheet">
+    <div class="tip extdlgtip" id="extdlgtip"></div>
+    <div class="psetform" id="extdlgform"></div>
+    <div class="块状态" id="blk_mem" hidden></div>
+    <div class="块状态" id="blk_mood" hidden></div>
+  </div>
+  <div slot="actions">
+    <md-outlined-button id="extdlgback">撤销改动</md-outlined-button>
+    <md-filled-button id="extdlgsave">保存改动</md-filled-button>
   </div>
 </md-dialog>
 
@@ -4614,9 +4656,9 @@ function 表单改动(靶) {
   return 改;
 }
 
-async function 存表(位) {
-  // 「插件扩展」的字段散在 #ext_list 里（每个本事自己的设置就挂在它下面）
-  const 靶 = (位 === 'ext' ? 'ext_list' : 位 + '_form');
+async function 存表(位, 容器) {
+  // 「插件扩展」的字段在配置弹层里（一件本事的数值点开它自己的卡才摊出来）
+  const 靶 = 容器 || (位 === 'ext' ? 'ext_list' : 位 + '_form');
   const 说 = 位 + '_hint';
   let 改;
   try { 改 = 表单改动(靶); }
@@ -4722,91 +4764,109 @@ function 扩展项(键) {
    2026-11-26 用户：「影响聊天不代表属于聊天方式，就像 astrbot 一样，属于扩展插件」。
    所以这里不再有「主动行为 / 聊天方式 / 图片媒体」那种按聊天环节拼的桶。 */
 
-/* 一个本事一颗开关，每个本事自己的数值（上限 / 间隔 / 名单）就挂在它下面 ——
-   2026-11-26 用户：「不要分细则了，本来就是对应功能下面的设置，扩展插件只分通用，qq,哔哩哔哩」，
-   接着又说：「根据功能所属，分配通用，qq,哔哩哔哩归属，你弄出个其他设置是什么意思呢」。
-   所以这一页只有三段，每一段里的每一条都挂在某件本事下面，
-   **没有开关的本事（名单、并发、备份…）也是一条**，只是那一条不摆开关。
-   没有「兜底段」：兜底就是没想清楚它属于哪件本事。
-   **也没有「大类」**：一个本事就是一个插件，平铺；不按「它牵动了聊天的哪一环」
-   去分桶 —— 情绪不是「聊天方式」，打字延迟也不是。 */
+/* 一个本事就是一个插件（2026-11-26 用户：「影响聊天不代表属于聊天方式，
+   就像 astrbot 一样，属于扩展插件」；隔一轮又补：「你自己参考一下 astrbot 的 webui 是怎么样的吧」）。
+   所以这一页照 AstrBot 的插件页摆：
+     · 顶上三段（通用 / QQ / 哔哩哔哩），段里是**卡片网格**，一张卡一件本事；
+     · 卡上只有名字、一颗真开关、一句话、一句「关了会怎样」；
+     · 它自己那些数值（上限 / 间隔 / 名单）不铺在列表里，点「打开配置」进弹层改；
+     · 段里**不再套一层大类**：情绪不是「聊天方式」，打字延迟也不是 ——
+       一个本事本身就是一个插件，不按「它牵动了聊天的哪一环」分桶。
+   **没有开关的本事（名单、并发、备份…）也是一张卡**，只是卡上写着「只设置」。 */
+let 扩展搜 = '';            // 搜索框里的字（名字 / 键 / 一句话 / 影响 都算命中）
+
+function 扩展命中(x, 找) {
+  if (!找) return true;
+  const 字 = String(找).toLowerCase();
+  return [x.名, x.键, x.一句话, x.影响, x.台].some(function (t) {
+    return String(t === undefined || t === null ? '' : t).toLowerCase().indexOf(字) >= 0;
+  });
+}
+
 function 画扩展() {
   if (!扩展表) return;
   组名字典 = 扩展表.组名 || 组名字典;
-  /* 先搭骨架、后填字段：每个本事要一段字段表，骨架拼完再按坑位一个个画。
-     坑 = {id, 字们}：本事的数值一律平铺（同一个功能的东西不再套一层分组壳）。 */
-  const 坑 = [];
-  const 开坑 = function (字们) {
-    const 号 = 坑.length;
-    坑.push({id: 'ext_set' + 号, 字们: 字们});
-    return 'ext_set' + 号;
-  };
   $('ext_tip').textContent =
-    '一个本事就是一个插件：一件一行，自己一颗开关、自己一套数值，不按大类塞。'
-    + '整页只分三段——通用是两家都照办的本事；QQ 是主线聊天的地方，'
-    + '群、戳一戳、说说、空间、语音、主动问候只在这边；'
-    + '哔哩哔哩是视频分享与次聊天，逛 B 站、发视频卡在那边。'
-    + '每个本事自己的上限、间隔、名单就挂在它下面，拨完立刻写进「行为规则.yaml」。';
+    '一个本事就是一个插件：一张卡、一颗开关。整页只分三段——通用是两家都照办的本事；'
+    + 'QQ 是主线聊天的地方（群、戳一戳、说说、空间、语音、主动问候）；'
+    + '哔哩哔哩是视频分享与次聊天（逛 B 站、发视频卡）。'
+    + '每件本事自己的上限、间隔、名单不铺在这一页上，点卡上的「打开配置」进弹层改，'
+    + '保存后立刻写进「行为规则.yaml」。';
   $('ext_hint').textContent = (扩展表.文件 || '行为规则.yaml') + ' | 共 '
     + 扩展表.共 + ' 项 · ' + 扩展表.开着 + ' 项开着';
 
-  /* 一件本事：有开关的摆开关（数值折在下面），只有数值的一整行可点开 */
-  const 画项 = function (x) {
-    const 设 = x.设置 || [];
-    if (x.只设置) {
-      const id = 开坑(设);
-      /* 记忆、情绪这两个块除了参数，还要把它**现在的样子**摆出来（用户 2026-11-26：
-         「记忆管理和情绪状态也迁移进扩展里面啊」）—— 那两页的卡片搬进下面这个状态区，
-         参数在上、状态在下。别的块没有状态区，尾巴是空的。 */
-      const 块 = x.名 === '记忆' ? '记忆' : (x.名 === '情绪' ? '情绪' : '');
-      const 属性 = 块 ? ' data-块="' + 块 + '"' : '';
-      const 尾 = 块
-        ? '<div class="块状态" id="' + (块 === '记忆' ? 'blk_mem' : 'blk_mood') + '"></div>'
-        : '';
-      return '<details class="func"' + 属性 + '><summary><b>' + 转义(x.名) + '</b>'
-        + '<span class="一句">' + 转义(x.一句话) + '</span>'
-        + '<span class="hint cnt">' + 设.length + ' 项</span></summary>'
-        + '<div class="psetform" id="' + id + '"></div>' + 尾 + '</details>';
-    }
-    let 尾 = '';
-    if (设.length) {
-      const id = 开坑(设);
-      尾 = '<details class="pset"><summary><span>设置</span>'
-        + '<span class="点开">点开改</span>'
-        + '<span class="hint cnt">' + 设.length + ' 项</span></summary>'
-        + '<div class="psetform" id="' + id + '"></div></details>';
-    }
-    return '<div class="pitem"><div class="lbl"><b>' + 转义(x.名) + '</b>'
-      + '<span>' + 转义(x.一句话) + (x.影响 ? ' | ' + 转义(x.影响) : '') + '</span>'
-      + '<code class="rawkey">' + 转义(x.开关 || (x.键 + '.enable')) + '</code></div>'
-      + '<div class="switch"><md-switch data-扩展="' + 转义(x.键) + '"'
-      + (x.开 ? ' selected' : '') + (x.在 ? '' : ' disabled')
-      + ' aria-label="' + 转义(x.名 + ' 开关') + '"></md-switch>'
-      + '<span class="txt">' + (x.在 ? (x.开 ? '开' : '关') : '文件里没有')
-      + '</span></div></div>' + 尾;
+  /* 一张卡。开关是**真的**那颗：文件里找不到 enable 时点不动（在=false，
+     宁可点不动，也不让它拨完不落盘）。没有开关的那几件摆一颗「只设置」芯片。 */
+  const 画卡 = function (x) {
+    const 设 = (x.设置 || []).length;
+    const 头右 = x.只设置
+      ? '<span class="pchip">只设置</span>'
+      : '<md-switch data-扩展="' + 转义(x.键) + '"'
+        + (x.开 ? ' selected' : '') + (x.在 ? '' : ' disabled')
+        + ' aria-label="' + 转义(x.名 + ' 开关') + '"></md-switch>'
+        + '<span class="txt">' + (x.在 ? (x.开 ? '开' : '关') : '文件里没有') + '</span>';
+    const 键 = x.只设置 ? ''
+      : '<code class="rawkey">' + 转义(x.开关 || (x.键 + '.enable')) + '</code>';
+    const 配置 = 设
+      ? '<md-outlined-button class="pcfg" data-配置="' + 转义(x.键) + '">打开配置</md-outlined-button>'
+      : '<span class="pnone">没有可改的数值</span>';
+    return '<div class="pod" data-键="' + 转义(x.键) + '">'
+      + '<div class="podhead"><b>' + 转义(x.名) + '</b>'
+      + '<span class="sw">' + 头右 + '</span></div>'
+      + '<div class="podone">' + 转义(x.一句话) + '</div>'
+      + (x.影响 ? '<div class="podwhy">' + 转义(x.影响) + '</div>' : '')
+      + '<div class="podfoot">' + 键 + 配置 + '</div></div>';
   };
 
-  /* 一段一台：段头写清这是哪一家的本事，底下就是一条条平铺的本事。
-     段里**不再套一层「大类」** —— 情绪、打字延迟只是牵动她说话，
-     它们本身各自就是一个插件，不该被塞进「聊天方式」那个桶。
-     每条本事一行（名字 / 一句话 / 影响 / 真开关），它自己的数值折在下面。 */
-  const 画段 = function (段) {
+  /* 一段一台：段头写清这是哪一家的本事，底下就是卡片网格。
+     搜出来的字不命中就整段不画；命中的段里只画命中的卡。 */
+  const 片们 = [];
+  (扩展表.段 || []).forEach(function (段) {
+    const 命中 = 段.项.filter(function (x) { return 扩展命中(x, 扩展搜); });
+    if (!命中.length) return;
     const 可拨 = 段.项.filter(function (x) { return !x.只设置; });
     const 开数 = 可拨.filter(function (x) { return x.开; }).length;
     const 计 = 可拨.length ? (开数 + ' / ' + 可拨.length + ' 开着')
       : (段.项.length + ' 项设置');
-    return '<div class="台块" data-台="' + 转义(段.台) + '">'
+    片们.push('<div class="台块" data-台="' + 转义(段.台) + '">'
       + '<div class="台头"><b>' + 转义(段.台) + '</b>'
       + (段.说明 ? '<span class="hint">' + 转义(段.说明) + '</span>' : '')
       + '<span class="hint cnt">' + 计 + '</span></div>'
-      + 段.项.map(画项).join('') + '</div>';
-  };
-
-  const 片 = (扩展表.段 || []).map(画段).join('')
-    || '<div class="empty">这个人格没有可拨的扩展</div>';
+      + '<div class="podgrid">' + 命中.map(画卡).join('') + '</div></div>');
+  });
+  const 片 = 片们.join('') || '<div class="empty">'
+    + (扩展搜 ? '没搜到「' + 转义(扩展搜) + '」' : '这个人格没有可拨的扩展') + '</div>';
   换内容('ext_list', 片);
   铺滑块($('ext_list'));
-  坑.forEach(function (k) { 画字段表(k.id, k.字们, 'ext', {}, '', true); });
+}
+
+/* 打开一件本事的配置：弹层里就是它自己那几张字段。
+   记忆 / 情绪这两个块除了参数，还要把它**现在的样子**摆出来（用户 2026-11-26：
+   「记忆管理和情绪状态也迁移进扩展里面啊」）—— 原来那两页的卡片搁在隐藏的源容器里，
+   点开这两个块时搬进弹层里的状态区（只搬一次，id 不变，拉记忆() / 拉情绪() 照旧按 id 填）。 */
+function 搬状态区(块, 区) {
+  if (!块 || !区) return;
+  const 源 = $(块 === '记忆' ? 'src_mem' : 'src_mood');
+  if (源 && !区.dataset.搬过 && (源.children || []).length) {
+    while (源.firstElementChild) 区.appendChild(源.firstElementChild);
+    区.dataset.搬过 = '1';
+  }
+  if (块 === '记忆') 拉记忆();
+  else 拉情绪();
+}
+
+function 开配置(键) {
+  const x = 扩展项(键);
+  if (!x) return;
+  $('extdlgname').textContent = x.名;
+  $('extdlgtip').textContent = x.一句话 + (x.影响 ? ' | ' + x.影响 : '');
+  画字段表('extdlgform', x.设置 || [], 'ext', {}, '', true);
+  const 块 = x.名 === '记忆' ? '记忆' : (x.名 === '情绪' ? '情绪' : '');
+  const 记忆区 = $('blk_mem'), 情绪区 = $('blk_mood');
+  记忆区.hidden = 块 !== '记忆';
+  情绪区.hidden = 块 !== '情绪';
+  if (块) 搬状态区(块, 块 === '记忆' ? 记忆区 : 情绪区);
+  开弹层('extdlg');
 }
 
 async function 拨扩展(键, 开) {
@@ -4829,37 +4889,32 @@ async function 拨扩展(键, 开) {
   }
 }
 
-/* 数值类设置的保存：走跟其它字段表同一条 POST /api/params（逐行替换、注释留原样） */
-$('ext_save').addEventListener('click', function () { 存表('ext'); });
-$('ext_back').addEventListener('click', function () { 刷页('ext', true); });
+/* 搜本事：名字一多就靠这颗挑，空的就全列（照 AstrBot 的插件页顶那颗搜索框）。 */
+$('ext_search').addEventListener('input', function () {
+  扩展搜 = String(this.value || '').trim();
+  画扩展();
+});
 
-/* 记忆 / 情绪这两个块点开时，把原来那两页的卡片搬进来（只搬一次，id 不变，
-   拉记忆() / 拉情绪() 照旧按 id 填内容），再拉一遍真数据。 */
-function 搬状态区(块) {
-  const 名 = 块.dataset.块;
-  if (!名) return;
-  const 源 = $(名 === '记忆' ? 'src_mem' : 'src_mood');
-  const 靶 = 块.querySelector('.块状态');
-  if (源 && 靶 && !靶.dataset.搬过 && (源.children || []).length) {
-    while (源.firstElementChild) 靶.appendChild(源.firstElementChild);
-    靶.dataset.搬过 = '1';
-  }
-  if (名 === '记忆') 拉记忆();
-  else 拉情绪();
-}
-$('ext_list').addEventListener('toggle', function (e) {
-  const 块 = e.target;
-  if (!块 || 块.tagName !== 'DETAILS' || !块.dataset.块 || !块.open) return;
-  搬状态区(块);
-}, true);
+/* 点「打开配置」或者点整张卡（除开关）都进弹层 —— AstrBot 那边也是点卡片看细节。 */
+$('ext_list').addEventListener('click', function (e) {
+  const 钮 = e.target.closest ? e.target.closest('md-outlined-button[data-配置]') : null;
+  if (钮) { 开配置(钮.dataset.配置); return; }
+  if (e.target.closest && e.target.closest('md-switch')) return;
+  const 卡 = e.target.closest ? e.target.closest('.pod') : null;
+  if (!卡) return;
+  const x = 扩展项(卡.dataset.键);
+  if (x && (x.设置 || []).length) 开配置(x.键);
+});
 
-/* 「全部展开 / 全部收起」收放的是每件本事自己的那份数值（.func / .pset），
-   不再有「组」可以收放 —— 一个本事就是一个插件，页面上没有中间那层。 */
-$('ext_all').addEventListener('click', function () {
-  const 折们 = Array.prototype.slice.call(document.querySelectorAll('#ext_list details.func, #ext_list details.pset'));
-  const 都开 = 折们.length > 0 && 折们.every(function (d) { return d.open; });
-  折们.forEach(function (d) { d.open = !都开; });
-  this.textContent = 都开 ? '全部展开' : '全部收起';
+/* 弹层里那两颗：保存走跟其它字段表同一条 POST /api/params（逐行替换、注释留原样），
+   撤销就是关掉重拉 —— 面板不另存一份，文件里是什么就是什么。 */
+$('extdlgsave').addEventListener('click', async function () {
+  await 存表('ext', 'extdlgform');
+  收弹层('extdlg');
+});
+$('extdlgback').addEventListener('click', function () {
+  收弹层('extdlg');
+  刷页('ext', true);
 });
 
 $('prov_list').addEventListener('click', 拉模型表);
