@@ -2712,7 +2712,7 @@ main:has(> #page-chat.on) { max-width: none; }
       <!-- 数值类设置（名单、并发、备份这些）靠这两颗落盘；开关拨一下就自己落了。 -->
       <md-outlined-button id="ext_save">保存改动</md-outlined-button>
       <md-outlined-button id="ext_back">撤销改动</md-outlined-button>
-      <!-- 各段里的组默认全收起：想一眼看全部就按这颗，展开状态还会记住 -->
+      <!-- 每件本事自己那份数值默认折着：想一眼看全部就按这颗 -->
       <md-outlined-button id="ext_all">全部展开</md-outlined-button>
     </header>
     <!-- 一句话说清这一页是什么：她是靠这些本事活着的，一个本事一个开关，
@@ -4708,53 +4708,31 @@ async function 拉扩展() {
 }
 
 function 扩展项(键) {
-  const 组们 = (扩展表 && 扩展表.组) || [];
-  for (let i = 0; i < 组们.length; i++) {
-    for (let j = 0; j < 组们[i].项.length; j++) {
-      if (组们[i].项[j].键 === 键) return 组们[i].项[j];
+  const 段们 = (扩展表 && 扩展表.段) || [];
+  for (let i = 0; i < 段们.length; i++) {
+    for (let j = 0; j < 段们[i].项.length; j++) {
+      if (段们[i].项[j].键 === 键) return 段们[i].项[j];
     }
   }
   return null;
 }
 
-/* 哪几组是展开的：本机偏好里存一份（'扩展展开' = 组名数组）。
-   默认空＝全收起。别拿「组里有几个开着」去猜用户想不想看。 */
-function 展开组() {
-  const 存 = 偏好.取('扩展展开', []);
-  return Array.isArray(存) ? 存 : [];
-}
-function 记展开(名, 开) {
-  const 集 = new Set(展开组());
-  if (开) 集.add(名); else 集.delete(名);
-  偏好.存('扩展展开', Array.from(集));
-}
-
-/* 按台分段：清单每一项都带台，后端还给了台序（通用 / QQ / 哔哩哔哩）。
-   一个组可能横跨两家 —— 「主动行为」里发说说归 QQ、逛 B 站归哔哩哔哩，
-   每日问候两家都照办 —— 所以先按台切，再在每段里按原来的组摊。 */
-function 台段们(条们) {
-  const 序 = (扩展表 && 扩展表.台们) || ['通用', 'QQ', '哔哩哔哩'];
-  const 桶 = {};
-  (条们 || []).forEach(function (条) {
-    const 台 = 条.台 || '通用';
-    (桶[台] = 桶[台] || []).push(条);
-  });
-  const 顺 = 序.filter(function (t) { return 桶[t] && 桶[t].length; })
-    .concat(Object.keys(桶).filter(function (t) { return 序.indexOf(t) < 0; }));
-  const 说明 = (扩展表 && 扩展表.台说明) || {};
-  return 顺.map(function (台) { return {台: 台, 说明: 说明[台] || '', 条们: 桶[台]}; });
-}
+/* 这一页只有三段：通用 / QQ / 哔哩哔哩（后端 扩展清单.表() 已经切好、排好）。
+   **段底下没有「大类」**：一个本事就是一个插件，一条条平铺着摆 ——
+   2026-11-26 用户：「影响聊天不代表属于聊天方式，就像 astrbot 一样，属于扩展插件」。
+   所以这里不再有「主动行为 / 聊天方式 / 图片媒体」那种按聊天环节拼的桶。 */
 
 /* 一个本事一颗开关，每个本事自己的数值（上限 / 间隔 / 名单）就挂在它下面 ——
    2026-11-26 用户：「不要分细则了，本来就是对应功能下面的设置，扩展插件只分通用，qq,哔哩哔哩」，
    接着又说：「根据功能所属，分配通用，qq,哔哩哔哩归属，你弄出个其他设置是什么意思呢」。
    所以这一页只有三段，每一段里的每一条都挂在某件本事下面，
    **没有开关的本事（名单、并发、备份…）也是一条**，只是那一条不摆开关。
-   没有「兜底段」：兜底就是没想清楚它属于哪件本事。 */
+   没有「兜底段」：兜底就是没想清楚它属于哪件本事。
+   **也没有「大类」**：一个本事就是一个插件，平铺；不按「它牵动了聊天的哪一环」
+   去分桶 —— 情绪不是「聊天方式」，打字延迟也不是。 */
 function 画扩展() {
   if (!扩展表) return;
   组名字典 = 扩展表.组名 || 组名字典;
-  const 组们 = 扩展表.组 || [];
   /* 先搭骨架、后填字段：每个本事要一段字段表，骨架拼完再按坑位一个个画。
      坑 = {id, 字们}：本事的数值一律平铺（同一个功能的东西不再套一层分组壳）。 */
   const 坑 = [];
@@ -4764,8 +4742,9 @@ function 画扩展() {
     return 'ext_set' + 号;
   };
   $('ext_tip').textContent =
-    '一个本事一个开关，按「通用 / QQ / 哔哩哔哩」分三段：通用是两家都照办的本事，'
-    + 'QQ 是主线聊天的地方，群、戳一戳、说说、空间、语音、主动问候只在这边；'
+    '一个本事就是一个插件：一件一行，自己一颗开关、自己一套数值，不按大类塞。'
+    + '整页只分三段——通用是两家都照办的本事；QQ 是主线聊天的地方，'
+    + '群、戳一戳、说说、空间、语音、主动问候只在这边；'
     + '哔哩哔哩是视频分享与次聊天，逛 B 站、发视频卡在那边。'
     + '每个本事自己的上限、间隔、名单就挂在它下面，拨完立刻写进「行为规则.yaml」。';
   $('ext_hint').textContent = (扩展表.文件 || '行为规则.yaml') + ' | 共 '
@@ -4807,43 +4786,24 @@ function 画扩展() {
       + '</span></div></div>' + 尾;
   };
 
-  /* 一段一组：段头写清这是哪一家的本事，底下照原来的组摊开。 */
-  const 画组 = function (组) {
-    const 可拨 = 组.项.filter(function (x) { return !x.只设置; });
+  /* 一段一台：段头写清这是哪一家的本事，底下就是一条条平铺的本事。
+     段里**不再套一层「大类」** —— 情绪、打字延迟只是牵动她说话，
+     它们本身各自就是一个插件，不该被塞进「聊天方式」那个桶。
+     每条本事一行（名字 / 一句话 / 影响 / 真开关），它自己的数值折在下面。 */
+  const 画段 = function (段) {
+    const 可拨 = 段.项.filter(function (x) { return !x.只设置; });
     const 开数 = 可拨.filter(function (x) { return x.开; }).length;
-    /* **默认全收起**：以前是「这一组里只要有一个开的就自动展开」，
-       结果一进这一页五组全摊开、二十几个开关铺满一屏（用户 2026-11-24：
-       「插件与扩展怎么是默认打开的」）。现在只有人点开的组才开，开过哪几组记在本机偏好里，
-       下次进来还是那样 —— 页面默认状态是「一张分组清单」，不是「全部展开」。
-       记住的键是「台·组」：同名组在两家各有一份，不能算成一组。 */
-    const 记名 = (组.台 || '通用') + '·' + 组.组;
     const 计 = 可拨.length ? (开数 + ' / ' + 可拨.length + ' 开着')
-      : (组.项.length + ' 项设置');
-    return '<details class="pgrp" data-组="' + 转义(组.组) + '" data-台="'
-      + 转义(组.台 || '通用') + '"'
-      + (展开组().indexOf(记名) >= 0 ? ' open' : '') + '><summary><b>'
-      + 转义(组.组) + '</b><span class="hint cnt">' + 计 + '</span>'
-      /* 右边留一个空的定宽槽（跟 画字段表 那条 summary 同一个宽）：
-         不然这一页的分组行里，「别的组」的计数落在 1180、这些组落在 1294，
-         两列数字差 114px，一眼就是没对齐。 */
-      + '<span class="gtail"></span>'
-      + '</summary>'
-      + 组.项.map(画项).join('') + '</details>';
-  };
-
-  const 片 = 台段们(组们).map(function (段) {
-    const 可拨 = 段.条们.reduce(function (n, g) {
-      return n + g.项.filter(function (x) { return !x.只设置; }).length;
-    }, 0);
-    const 开数 = 段.条们.reduce(function (n, g) {
-      return n + g.项.filter(function (x) { return !x.只设置 && x.开; }).length;
-    }, 0);
+      : (段.项.length + ' 项设置');
     return '<div class="台块" data-台="' + 转义(段.台) + '">'
       + '<div class="台头"><b>' + 转义(段.台) + '</b>'
       + (段.说明 ? '<span class="hint">' + 转义(段.说明) + '</span>' : '')
-      + '<span class="hint cnt">' + 开数 + ' / ' + 可拨 + ' 开着</span></div>'
-      + 段.条们.map(画组).join('') + '</div>';
-  }).join('') || '<div class="empty">这个人格没有可拨的扩展</div>';
+      + '<span class="hint cnt">' + 计 + '</span></div>'
+      + 段.项.map(画项).join('') + '</div>';
+  };
+
+  const 片 = (扩展表.段 || []).map(画段).join('')
+    || '<div class="empty">这个人格没有可拨的扩展</div>';
   换内容('ext_list', 片);
   铺滑块($('ext_list'));
   坑.forEach(function (k) { 画字段表(k.id, k.字们, 'ext', {}, '', true); });
@@ -4873,12 +4833,6 @@ async function 拨扩展(键, 开) {
 $('ext_save').addEventListener('click', function () { 存表('ext'); });
 $('ext_back').addEventListener('click', function () { 刷页('ext', true); });
 
-/* `<details>` 的 toggle 事件不冒泡，只能在捕获阶段接 —— 接在这里记「人点开了哪一组」 */$('ext_list').addEventListener('toggle', function (e) {
-  const 组 = e.target;
-  if (!组 || 组.tagName !== 'DETAILS' || !组.dataset.组) return;
-  记展开((组.dataset.台 || '通用') + '·' + 组.dataset.组, 组.open);
-}, true);
-
 /* 记忆 / 情绪这两个块点开时，把原来那两页的卡片搬进来（只搬一次，id 不变，
    拉记忆() / 拉情绪() 照旧按 id 填内容），再拉一遍真数据。 */
 function 搬状态区(块) {
@@ -4899,13 +4853,12 @@ $('ext_list').addEventListener('toggle', function (e) {
   搬状态区(块);
 }, true);
 
+/* 「全部展开 / 全部收起」收放的是每件本事自己的那份数值（.func / .pset），
+   不再有「组」可以收放 —— 一个本事就是一个插件，页面上没有中间那层。 */
 $('ext_all').addEventListener('click', function () {
-  const 组们 = Array.prototype.slice.call(document.querySelectorAll('#ext_list details.pgrp'));
-  const 都开 = 组们.length > 0 && 组们.every(function (d) { return d.open; });
-  组们.forEach(function (d) {
-    d.open = !都开;
-    if (d.dataset.组) 记展开((d.dataset.台 || '通用') + '·' + d.dataset.组, !都开);
-  });
+  const 折们 = Array.prototype.slice.call(document.querySelectorAll('#ext_list details.func, #ext_list details.pset'));
+  const 都开 = 折们.length > 0 && 折们.every(function (d) { return d.open; });
+  折们.forEach(function (d) { d.open = !都开; });
   this.textContent = 都开 ? '全部展开' : '全部收起';
 });
 
