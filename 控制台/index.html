@@ -2589,16 +2589,11 @@ main:has(> #page-chat.on) { max-width: none; }
       </div>
     </div>
 
-    <!-- 平台这一层：接哪几家、每家几个号。账号在上一段，一行一个号。
-         用户要的分层就是这两级 —— 平台是「接哪几家」，账号是「哪几个号」，
-         平台名不该塞进号里让人从 uin 猜。 -->
-    <div class="platsec">
-      <div class="sechd">
-        <b>平台</b>
-        <span class="hint">接哪几家 | 加号时在上一段的「平台」里选</span>
-      </div>
-      <div class="list2" id="plat_kinds"><div class="empty">加载中…</div></div>
-    </div>
+    <!-- 这里原来还单开过一段「平台：接哪几家、每家几个号」。
+         2026-11-26 用户看着这一页问「平台是什么意思，你不觉得重复吗」——
+         那段是拿「号」那几行的字段再抄一遍：号那一行本来就有平台下拉、
+         状态行又有平台芯片，页头又数了一次「QQ 1 个、哔哩哔哩 1 个」。
+         同一件事在一屏里说了四遍，删掉。平台只在「一个号」那一行出现一次。 -->
 
     <!-- 通用设置：网络配置.yaml 里除了端点表之外的那几个平铺键，跟平台无关 -->
     <div class="platsec">
@@ -3851,21 +3846,15 @@ let 平台表 = null, 端点草 = [], 端点签 = '', 端点脏 = false;
 // 现成接好的平台。后端 /api/platform 会带上这一份，这里只是没拉到数据时的兜底。
 let 已知平台们 = ['QQ', '哔哩哔哩'];
 
-// 这个号是哪个平台：端点自己报的 app_name 认出来的（认不出来就是空串，不猜）
-function 平台名(uin) {
-  const 号 = String(uin || '');
-  if (!号) return '';
-  const 条 = ((平台表 && 平台表.端点) || []).filter(function (e) {
-    return String(e.uin || '') === 号;
-  })[0];
-  return 条 && 条.平台 ? String(条.平台) : '';
-}
-
-// 一行一个号：号（标签写平台）/ 地址 / token（只回掩码，留空＝不改）/ 删
+// 一行一个号：平台 / 号 / 地址 / token（只回掩码，留空＝不改）/ 删
 // 「主号」那颗按钮 2026-11-23 删了：账号一律平等（用户：「不要分什么主号了」）。
 // 后台主动行为「没人点名时用谁」由后端按配置算（端点主号），不再要人挑。
+//
+// 平台在这张页上**只出现这一次**（2026-11-26 用户：「图片这一页的平台是什么意思，
+// 你不觉得重复吗」）。以前是下拉 + 号那个框的标签「QQ号」+ 状态行一颗「QQ」芯片 +
+// 下面单开一段「平台」+ 运行信息里再数一次 —— 同一件事一屏说五遍。
+// 号那个框的标签就写「账号」，平台归上面那颗下拉。
 function 端点行(条, 序) {
-  const 平 = 平台名(条.uin);
   const 选台 = String(条.平台 || '');
   // 平台是配置项，不是靠端点回话猜的：猜错一个号，她的记忆和语气就串到另一个平台上。
   const 台项 = ['<md-select-option value=""><div slot="headline">未指定</div></md-select-option>']
@@ -3875,7 +3864,7 @@ function 端点行(条, 序) {
     })).join('');
   return '<div class="eprow" data-i="' + 序 + '">'
     + '<md-outlined-select data-f="平台" label="平台">' + 台项 + '</md-outlined-select>'
-    + '<md-outlined-text-field data-f="uin" label="' + 转义(平 ? 平 + '号' : '号') + '" value="'
+    + '<md-outlined-text-field data-f="uin" label="账号" value="'
     + 转义(条.uin || '') + '"></md-outlined-text-field>'
     + '<md-outlined-text-field data-f="url" label="端点地址" value="'
     + 转义(条.url || '') + '"></md-outlined-text-field>'
@@ -3903,16 +3892,13 @@ function 画端点() {
     const e = 状们[String(条.uin || '')] || {};
     const 下 = 行.nextElementSibling;
     if (!下 || !下.classList.contains('epstat')) return;
-    // 平台认出来了就把「号」那个框的标签改过来（不重画整行，正在打的字不能丢）
-    const 号框 = 行.querySelector('[data-f="uin"]');
-    if (号框) {
-      const 平 = String(e.平台 || '');
-      const 该 = 平 ? 平 + '号' : '号';
-      if (号框.label !== 该) 号框.label = 该;
-    }
+    // 平台的唯一一处是上面那颗下拉 —— 这里原来还有一颗「QQ」芯片，
+    // 跟下拉和「QQ号」那个标签说的是同一件事，2026-11-26 撤了。
+    // 号没选平台时在这儿点一句（下拉里那个「未指定」太容易漏看，不吭声就串台）。
     换内容(下, [
-      e.平台 ? 芯(e.平台) : '',
+      (条.uin && !String(条.平台 || '').trim()) ? 芯('没选平台', 'err') : '',
       芯(条.uin ? (e.在听 ? '在听' : '没在听') : '没填号', e.在听 ? 'on' : ''),
+      e.回话 ? 芯(e.回话) : '',
       e.回话 ? 芯(e.回话) : '',
       e.在线 === true ? 芯('在线', 'on') : (e.在线 === false ? 芯('离线') : ''),
       // 载荷健康：协议端脚下那条连到 QQ 里载荷的管道。90 秒没包进来就是断了 ——
@@ -3958,29 +3944,10 @@ async function 拉平台() {
       端点签 = '';
     }
     画端点();
-    const 平台们 = {};
-    (d.端点 || []).forEach(function (e) {
-      const 平 = String(e.平台 || '');
-      if (平) 平台们[平] = (平台们[平] || 0) + 1;
-    });
-    // 平台层：一行一个平台，号数 + 号们。没指定平台的号单独点出来
-    const 台行 = (d.平台们 || []).map(function (t) {
-      return '<div><span>' + 转义(t.平台) + '</span><i>' + (t.号数
-        ? (t.号数 + ' 个号｜' + (t.号们 || []).join('、'))
-        : '还没接号') + '</i></div>';
-    }).join('');
-    const 未定 = d.未指定平台 || [];
-    换内容('plat_kinds', (台行 || '<div class="empty">还没有平台</div>')
-      + (未定.length
-        ? '<div><span>未指定平台</span><i>' + 未定.join('、')
-          + ' 还没标平台｜在上面那个号那一行选一下</i></div>'
-        : ''));
+    /* 页头只报一个总数。以前这里报的是「QQ 1 个、哔哩哔哩 1 个」，
+       跟每一行那颗平台下拉说的是同一件事（2026-11-26 用户：不觉得重复吗）。 */
     $('plat_ephint').textContent = 端点草.length
-      ? ((Object.keys(平台们).length
-          ? Object.keys(平台们).map(function (平) {
-            return 平 + ' ' + 平台们[平] + ' 个';
-          }).join('、')
-          : '还没认出来平台'))
+      ? (端点草.length + ' 个号')
       : '还没有账号：点「加一个号」';
     const 跑 = (d.跑着的 || []).indexOf(d.看的) >= 0;
     const 行们 = [
@@ -3988,9 +3955,6 @@ async function 拉平台() {
       ['数据目录', '数据/' + d.看的 + '/'],
       ['端点', (d.端点 || []).filter(function (e) { return e.在听; }).length
         + ' / ' + (d.端点 || []).length + ' 个在听'],
-      ['平台', Object.keys(平台们).length
-        ? Object.keys(平台们).map(function (平) { return 平 + ' ' + 平台们[平]; }).join('、')
-        : '还没认出来'],
       ['监听端口', String(d.端口 || '—')],
       ['端口冲突', d.端口冲突 ? ('跟「' + d.端口冲突 + '」撞了') : '没有'],
     ];

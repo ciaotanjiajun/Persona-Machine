@@ -795,25 +795,20 @@ def 平台页(要求人格=""):
         if str(读状态(别路).get("listen_port") or "") == str(口 or ""):
             撞 = 别
             break
-    # 平台这一层单独算一遍：账号是账号，平台是平台。
-    # 加一个平台（微信、Telegram）就在这儿多一行，账号那边照旧一行一个号 ——
-    # 用户说的「分层」就是这两级分开，而不是把平台名塞进号里让人自己猜。
-    分组 = {}
-    for 段 in 表:
-        台 = str(段.get("平台") or "").strip() or "未指定"
-        分组.setdefault(台, []).append(段["uin"])
-    平台们 = [{"平台": 台, "号数": len(号们), "号们": 号们}
-              for 台, 号们 in sorted(分组.items()) if 台 != "未指定"]
-    缺的 = [{"平台": 未定, "号数": 0, "号们": []} for 未定 in 已知平台 if 未定 not in 分组]
-    平台们 += 缺的
-    未指定 = [u for u in 分组.get("未指定", [])]
+    # 这里原来还单独算一遍「平台们 / 未指定平台」，给页面上单开的那一段「平台」用。
+    # 2026-11-26 用户看着那一页问「平台是什么意思，你不觉得重复吗」—— 号那一行
+    # 本来就有平台，再单开一段列一遍就是同一件事说两遍，那段撤了，这份也不再算。
     return {"ok": True, "文件": "网络配置.yaml", "档": "网络", "看的": 看,
-            "平台们": 平台们, "已知平台": 已知平台, "未指定平台": 未指定,
+            "已知平台": 已知平台,
             "路径": os.path.relpath(路, Bot根) if 路 else "",
             "字段": 字段,
             "组名": 配置名词.分组名, "组开关": _组开关(字段),
             "端点": 端点们(看),
-            "端点表": [{"uin": 段["uin"], "url": 段["url"], "掩": 掩码(段["token"]),
+            # 「平台」必须跟着端点表一起出去：编辑框里那颗下拉就是照这个值选中的。
+            # 少了它，下拉永远显示「未指定」，人一点「保存账号」就把 yaml 里的
+            # 平台名抹成空 —— 平台一走空，她的记忆和语气就串到另一个平台上。
+            "端点表": [{"uin": 段["uin"], "平台": str(段.get("平台") or ""),
+                     "url": 段["url"], "掩": 掩码(段["token"]),
                      "有token": bool(段["token"])} for 段 in 表],
             # 「默认出面号」只在后端用（后台主动行为没人点名时用谁），
             # 页面上不显示、也不能改：账号一律平等。
@@ -1468,10 +1463,12 @@ def 存端点表(路, 主号="", 端点们=None):
         原 = f.read()
     行们 = 原.splitlines()
     旧表 = {}
+    旧台 = {}
     旧值 = 读状态(路)
     for 条 in (旧值.get("端点") or []) if isinstance(旧值.get("端点"), list) else []:
         if isinstance(条, dict) and str(条.get("uin") or "").strip():
             旧表[str(条["uin"]).strip()] = str(条.get("token") or "").strip()
+            旧台[str(条["uin"]).strip()] = str(条.get("平台") or "").strip()
     if not 旧表:                     # 老写法：一进门只有一个号，token 在 onebot_token 里
         老号 = str(旧值.get("self_qq") or "").strip()
         if 老号:
@@ -1484,7 +1481,14 @@ def 存端点表(路, 主号="", 端点们=None):
         uin = str(条.get("uin") or "").strip()
         url = str(条.get("url") or "").strip()
         tok = str(条.get("token") or "").strip()
-        台 = str(条.get("平台") or "").strip()
+        # 平台：整条**没带这个键**就是「没说」，沿用文件里原来那个（老脚本 / 旧版页面
+        # 发上来的就是这样）；明确带了空串才是「我就是要改成未指定」。
+        # 2026-11-26 出过一次：接口出参漏了平台，页面草稿里全是空，一按保存就把
+        # yaml 里的平台名抹平 —— 平台一走空，她的记忆和语气就串到另一家平台上。
+        if "平台" in 条:
+            台 = str(条.get("平台") or "").strip()
+        else:
+            台 = 旧台.get(uin, "")
         if not uin and not url and not tok:
             continue                                     # 空行，跳过
         if not (uin.isdigit() and len(uin) >= 5):
@@ -1562,7 +1566,8 @@ def 存端点表(路, 主号="", 端点们=None):
     else:
         for 要, 得 in zip(新表, 核表):
             if str((得 or {}).get("uin") or "") != 要["uin"] \
-                    or str((得 or {}).get("url") or "") != 要["url"]:
+                    or str((得 or {}).get("url") or "") != 要["url"] \
+                    or str((得 or {}).get("平台") or "") != 要["平台"]:
                 错 = "端点 %s 读回来不一样" % 要["uin"]
                 break
         if not 错 and str(核.get("主号") or "") != 主号:
