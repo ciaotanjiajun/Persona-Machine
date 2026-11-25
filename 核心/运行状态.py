@@ -70,7 +70,7 @@ def _find_src():
 #   备份/  两边的历史快照，刻意留在顶层（它是「别处」的副本，不属于任何一边）
 SRC_DIR = _find_src()                       # <Bot>/机器
 机器根 = SRC_DIR                             # 机器人本体（代码 + 数据 + 素材）
-仓库根 = os.path.dirname(SRC_DIR)            # <Bot>（连接/ 备份/ 在这一层）
+仓库根 = os.path.dirname(SRC_DIR)            # <Bot>（它旁边还住着 连接/ 和 备份/）
 PROJECT_ROOT = 机器根                         # 老名字，等同 机器根；新代码用 机器根
 
 BASE = SRC_DIR                                              # <Bot>/机器

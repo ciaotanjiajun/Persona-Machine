@@ -5,9 +5,9 @@
 <meta name="build" content="__构建__">
 <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
 <script type="module" src="/assets/material.js"></script>
-<!-- 统一前端层：开始（由 连接/共享/同步统一.py 从 连接/共享/统一.js 生成，别手改这一段） -->
+<!-- 统一前端层：开始（由本项目自己的 同步统一.py 从 统一.js 生成，别手改这一段） -->
 <script>
-/* 统一前端层 | 两个控制台共用同一份（源文件在 连接/共享/统一.js，内联进各自页面）
+/* 统一前端层 | 本项目自带的一份（内联进自己的页面；两个控制台各有一份独立副本，互不依赖）
  *
  * 这一层只做「跟页面内容无关、两个控制台必须一致」的事：
  *   1. 版本化状态 + 跨标签页/多屏广播（BroadcastChannel，兜底 storage 事件）
@@ -17,11 +17,11 @@
  *   5. 多行输入自适应高度（先重置再读实际高度，带最大高度上限，超出内部滚动）
  *   6. 人格优先上下文（当前人格 + 平台二级筛选，单一真值；别处改的只跟着走不回声）
  *   7. 跨端同步：两个控制台在**不同端口**（浏览器按源隔离），共用的那一份落在
- *      `连接/共享/两端状态.json`，本端只轮询自己的服务，不发跨域请求
+ *      `$XDG_STATE_HOME/persona/两端状态.json`，本端只轮询自己的服务，不发跨域请求
  *   8. 提示条 / 确认框的兜底实现（页面自己有 #toast / #ask 时优先复用，绝不用原生弹窗）
  *
  * 怎么进页面：改完这个文件跑一次
- *   python3 连接/共享/同步统一.py
+ *   python3 本项目的 同步统一.py
  * 它会把内容写进两个 index.html 里「统一前端层：开始 … 结束」那一段。
  * 两个工程的页面仍然各自独立，只共用这一个源。
  * 页面里通过 window.统一 取用；本文件不依赖框架、不主动改 DOM 结构，
@@ -595,7 +595,7 @@
      所以这层状态必须是**单一真值** —— 页面上那几个下拉只是它的视图，不许各自存一份。
 
      真值从哪来，按顺序：
-       ① 服务器上两端共用的那一份（`连接/共享/两端状态.json`，见下面第 7 段）——
+       ① 服务器上两端共用的那一份（`$XDG_STATE_HOME/persona/两端状态.json`，见下面第 7 段）——
           这样 8000 上切成谁，8100 那边下一轮就跟着走；
        ② 本机 localStorage（服务端那版还没有时，打开页面先按上次的来，不闪）；
        ③ 页面给的默认值（后端说「现在跑着的是谁」）。
@@ -704,7 +704,7 @@
      浏览器把 localStorage / BroadcastChannel 按「源」隔离，而源是含端口的三元组：
      8000 和 8100 在浏览器看来是两个完全不同的站，互相看不见。
      所以「这边切成谁，那边也切成谁」只能落一次服务器 ——
-     两个服务都读同一个文件（连接/共享/两端状态.json），谁变了谁的版本号就涨。
+     两个服务都读同一个文件（$XDG_STATE_HOME/persona/两端状态.json），谁变了谁的版本号就涨。
      本端只轮询**自己这个**服务（不发跨域请求，不用 CORS），1.5 秒一次，几字节。
      ============================================================ */
 
@@ -2518,7 +2518,7 @@ main:has(> #page-chat.on) { max-width: none; }
       <span class="hint" id="folk_who"></span>
       <div class="spacer"></div>
       <!-- 建人格在这儿：人格是「她是谁」，不是「她怎么被连上」。
-           建完落在两处（连接侧一行登记 + 机器人侧一份数据目录），规则在 连接/共享/人格.py；
+           建完落在两处（连接侧一行登记 + 机器人侧一份数据目录），规则在 机器/控制台/人格.py；
            号是连接的事，建完去连接控制台「配置账号」加 —— 这里不掺平台。 -->
       <md-outlined-button id="folk_del"><span class="msr" slot="icon">delete</span>删掉这个</md-outlined-button>
       <md-filled-button id="folk_new"><span class="msr" slot="icon">person_add</span>创建人格</md-filled-button>
@@ -2791,7 +2791,7 @@ main:has(> #page-chat.on) { max-width: none; }
           <md-outlined-text-field name="interval" label="刷新间隔 | 秒" type="number" min="0" required></md-outlined-text-field>
           <label class="switch"><md-switch id="panel_browser" aria-label="自动打开浏览器"></md-switch>自动打开浏览器</label>
           <!-- 访问令牌：留空＝不校验（默认）。只有「监听地址不是本机」+「这儿写了东西」
-               同时成立时，外面那条路才要令牌；本机访问永远不要（见 连接/共享/访问.py）。 -->
+               同时成立时，外面那条路才要令牌；本机访问永远不要（见 机器/控制台/前端/访问.py）。 -->
           <md-outlined-text-field name="token" label="访问令牌 | 留空＝只认本机"></md-outlined-text-field>
         </div>
         <div class="segbar"><md-filled-button id="panel_save" disabled>保存设置</md-filled-button><span class="hint" id="panel_status" role="status"></span></div>
@@ -3914,7 +3914,7 @@ function 画人格表() {
 
 // ---------------- 创建人格 ----------------
 /* 一个人格要在两处各落一份：连接侧一行登记（怎么被连上）+ 机器人侧一份数据目录（她是谁）。
-   所以这一下不是「本页自己写文件」，走 POST /api/persona —— 后端转给 连接/共享/人格.py，
+   所以这一下不是「本页自己写文件」，走 POST /api/persona —— 后端转给 机器/控制台/人格.py，
    那边是唯一一份规则（连接控制台建号时走的也是它）。 */
 let 抄自清单 = [];
 
@@ -4159,7 +4159,7 @@ async function 拉情绪() {
 }
 
 // ---------------- 参数（通用表单） ----------------
-/* 中文名不在这边定：唯一一份在 连接/共享/配置名词.py（后端随字段一起发下来）。
+/* 中文名不在这边定：唯一一份在 机器/控制台/配置名词.py（后端随字段一起发下来）。
    这里以前有两张表（组名 / 参数译名），跟后端的 键中文 三份各说各话，
    同一个键在三处可能叫三个名字；现在只剩「后端没给名时怎么兜底」这一件事。 */
 let 参数表 = null, 参数档 = 0;
@@ -4167,7 +4167,7 @@ let 参数表 = null, 参数档 = 0;
 // 哪个页面正在用哪份表单（保存/还原按这个走）
 const 表位 = {'plat': '平台', 'model': '模型', 'folk': '人格', 'cfg': '参数'};
 
-// 后端已经查好词典了（连接/共享/配置名词.py），这里只收拾一下符号：
+// 后端已经查好词典了（机器/控制台/配置名词.py），这里只收拾一下符号：
 // 英文括号换「」、竖线统一成空格夹竖线。后端没给名就照原样露键名 —— 界面会把它当
 // 「原名」摆在小号等宽那一行，比硬编一个「自定义参数」好认。
 function 参数显示名(字) {
@@ -5097,7 +5097,7 @@ $('model_back').addEventListener('click', function () { 刷页('model', true); }
 
 $('folk_save').addEventListener('click', function () { 存表('folk'); });
 $('folk_back').addEventListener('click', function () { 刷页('folk', true); });
-// 创建人格：弹层 → POST /api/persona（落两处目录的规则在 连接/共享/人格.py）
+// 创建人格：弹层 → POST /api/persona（落两处目录的规则在 机器/控制台/人格.py）
 $('folk_new').addEventListener('click', 开建人格);
 $('nf_no').addEventListener('click', function () { 收弹层('newfolk'); });
 $('nf_ok').addEventListener('click', 建人格);

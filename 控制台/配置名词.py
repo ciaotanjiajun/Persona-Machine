@@ -1,0 +1,353 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""配置名词 —— 配置文件里的键叫什么、中文该叫什么的**唯一一份**。
+
+## 为什么要有这个文件
+
+2026-11-24 之前，界面上那些中文标签是**从 yaml 注释里截出来的**：
+
+    接口请求: 30           # OneBot 常规调用
+                          ↑ 这段注释就被当成标签
+
+于是有两类坏结果：
+  1. 注释写长一点（「超过这个大小的图直接跳过、不下载 | 防大文件拖慢」），
+     标签跟着变长，那一行跟旁边的值对不齐，甚至撑成三行；
+  2. 只要有人改注释（注释本来是写给自己看的），界面文案就跟着变 ——
+     **文案和注释被绑在一起了**，谁都不敢动。
+
+所以拆开：注释继续写给人和机器人看，界面标签一律查这张表。
+表里没有的键，界面上就照原样显示英文键（前端会把它摆成小号等宽的「原名」），
+**绝不回头去读注释**。
+
+## 三张表，查找顺序就是路径 → 末段键 → 分组
+
+    路径名   完整路径（`auto.qzone_comment.max_chars`）—— 同名字段不同意思时用这张
+    键名     末段键（`max_chars`）—— 绝大多数够用
+    分组名   顶层键（`sticker`）—— 给 <details> 那个组标题用
+
+## 规矩
+
+- 只写「名词」，别写句子：这里是标签，不是说明。
+- 符号用 `|` 和「」；不用英文括号、不用波浪线。
+- 什么时候加：新配置键进了 yaml，就在这三张表里挑一张添一行。
+  没添也不报错，界面上显示原键 + 小号原名，一眼能看出漏了。
+"""
+
+# ---------------------------------------------------------------- 完整路径（优先）
+路径名 = {
+    # 模型 · 采样
+    "deepseek.base_url": "接口地址",
+    "deepseek.model": "模型名",
+    "deepseek.temperature": "温度",
+    "deepseek.max_tokens": "回复字数上限",
+    "deepseek.timeout": "超时 秒",
+    "deepseek.thinking": "思考开关",
+    "deepseek.quick_thinking": "短判定思考",
+    "context_window_tokens": "上下文上限",
+    "context_warn_ratio": "自动压缩线",
+    "context_messages": "每轮带几条",
+    "trigger_prefix": "触发前缀",
+    "context_forget.relevance": "遗忘 | 相关度",
+    "context_forget.recency": "遗忘 | 新旧",
+    "context_forget.info": "遗忘 | 信息量",
+    "context_forget.protect_recent": "遗忘 | 保护最近几条",
+    # 连接 · 监听
+    "listen_host": "监听地址",
+    "listen_port": "监听端口",
+    "listen_path": "回调路径",
+    # 密钥
+    "brain_key": "对话模型密钥",
+    "image_key": "生图密钥",
+    "search_key": "搜索密钥",
+    "bilibili_sessdata": "B 站登录态",
+    # 人设卡
+    "persona": "人设正文",
+    # 行为规则：同名不同意思的几条
+    "group_enable": "群聊总开关",
+    "group_at_only": "群里只 @ 才回",
+    "group_memory": "群聊记忆",
+    "concurrency": "同时处理几个会话",
+    "reply_hard_chars": "回复总字数上限",
+    "reply_piece_chars": "分段字数",
+    "reply_hard_messages": "连发条数上限",
+    "reply_quote_group": "群里引用回复",
+    "reply_quote_private": "私聊引用回复",
+    "reply_quote_streak_seconds": "连续引用窗口 秒",
+    "weather_city": "天气城市",
+    "memory_max_chars": "记忆字数上限",
+    # 图片
+    "image.max_per_msg": "一条消息最多几张图",
+    "image.ocr": "收到图认字",
+    "image.ocr_max_per_msg": "每条最多识几张",
+    "image.ocr_max_chars": "识字字数上限",
+    "image.ocr_max_kb": "识字图片体积上限",
+    "image.max_mb": "单张图体积上限",
+    "image.inline_small_kb": "内嵌小图体积上限",
+    "image.describe": "生成图片描述",
+    "image.desc_model": "写描述用哪个模型",
+    "image.desc_max_tokens": "描述输出上限",
+    "image.desc_chars": "描述字数",
+    "image.desc_effort": "描述详略",
+    "image.desc_timeout": "描述超时 秒",
+    "image.desc_max_mb": "描述图片体积上限",
+    # 生图
+    "image_gen.base_url": "接口地址",
+    "image_gen.model": "绘图模型",
+    "image_gen.size": "出图尺寸",
+    # 桌面
+    "desktop.keep_alive": "常驻不关的应用",
+    # 转发
+    "forward.max_messages": "一次最多转几条",
+    "forward.max_chars": "转发字数上限",
+    # 备份
+    "backup.every_hours": "备份间隔 小时",
+    "backup.keep": "保留份数",
+    "backup.include_media": "连媒体一起备",
+    # 终端
+    "shell.prefix": "命令前缀",
+    "shell.timeout": "超时 秒",
+    "shell.max_output": "输出上限",
+    "shell.confirm_ttl": "确认有效期 秒",
+    # 自主操作
+    "agent.max_rounds": "最多几轮",
+    # 路径
+    "paths.downloads": "下载目录",
+    # 主动行为
+    "auto.plan_minutes": "规划间隔 分钟",
+    "auto.qzone_browse.count": "每次看几条",
+    "auto.qzone_browse.like_max_per_run": "单次点赞上限",
+    "auto.qzone_browse.only_friends": "只看好友",
+    "auto.qzone_browse.from_group_members": "从群成员里挑",
+    "auto.qzone_browse.member_probe": "每群探几个成员",
+    "auto.qzone_comment.count": "每次评几条",
+    "auto.qzone_comment.max_chars": "评论字数上限",
+    "auto.qzone_comment.from_group_members": "从群成员里挑",
+    "auto.qzone_comment.member_probe": "每群探几个成员",
+    "auto.profile_like.count_min": "每次最少点几个",
+    "auto.profile_like.count_max": "每次最多点几个",
+    "auto.profile_like.times_per_friend": "每位好友几次",
+    "auto.profile_like.stop_on_limit": "到上限就停",
+    "auto.profile_like.maximize": "冲上限模式",
+    "auto.profile_like.recent_hours": "跳过最近点过的人 小时",
+    "auto.profile_like.skip": "跳过名单",
+    "auto.profile_like.groups": "从哪些群挑",
+    "auto.profile_like.with_group_members": "含群成员",
+    "auto.play.exclude": "排除名单",
+    "auto.play.min_gap_minutes": "最短间隔 分钟",
+    "auto.play.max_steps": "步数上限",
+    "auto.play.min_steps": "步数下限",
+    "auto.bili.min_gap_minutes": "最短间隔 分钟",
+    "auto.bili.post_dynamic_p": "发动态概率",
+    "auto.backlog.max_items": "条目上限",
+    "auto.backlog.text_len": "每条摘录几字",
+    "auto.daily_greet.targets": "问候谁",
+    "auto.daily_greet.max_unanswered": "没回就不追几条",
+    "auto.daily_greet.report_min_gap_minutes": "汇报最短间隔 分钟",
+    # 自动记忆
+    "auto_memory.every_turns": "每几轮记一次",
+    "auto_memory.private_only": "只记私聊",
+    # 群插话
+    "group_interject.quiet_messages": "安静多少条才算冷场",
+    "group_interject.quiet_minutes": "安静多少分钟算冷场",
+    "group_interject.at_follow_seconds": "被 @ 后跟进 秒",
+    "group_interject.min_interval_seconds": "两句最短间隔 秒",
+    "group_interject.at_min_interval_seconds": "被 @ 后最短间隔 秒",
+    # 表情包
+    "sticker.dir": "表情包目录",
+    "sticker.collect": "自动收藏",
+    "sticker.collect_max": "收藏上限",
+    "sticker.collect_max_kb": "收集体积上限",
+    "sticker.ask_model": "问模型挑哪张",
+    "sticker.ask_gap": "询问间隔 条",
+    "sticker.send_min_gap": "发送最短间隔 秒",
+    "sticker.allow_group": "群里能发",
+    "sticker.allow_private": "私聊能发",
+    # 语音
+    "voice.voice": "音色",
+    "voice.max_chars": "语音字数上限",
+    "voice.max_per_day": "每天最多几条",
+    "voice.allow_group": "群里能发",
+    "voice.bin": "合成程序路径",
+    # 日记
+    "diary.private_only": "只写私聊里的事",
+    "diary.min_interval_minutes": "最短间隔 分钟",
+    "diary.max_chars": "日记字数上限",
+    "diary.inject_recent": "带进记忆几篇",
+    "diary.keep": "保留份数",
+    "diary.keep_days": "保留天数",
+    "diary.every_messages": "每攒多少条写一篇",
+    # 戳一戳
+    "poke.back_cooldown_seconds": "回戳冷却 秒",
+    "poke.random_cooldown_minutes": "随机戳间隔 分钟",
+    "poke.only_friends": "只戳好友",
+    "poke.groups": "随机戳哪些群",
+    # 打字延迟
+    "reply_delay.max": "最长打多久 秒",
+    # 互动节制
+    "interaction.auto_accept_friend": "自动同意好友",
+    "interaction.cooldown_minutes": "对方不回就停 分钟",
+    "interaction.burst_window_minutes": "连发窗口 分钟",
+    "interaction.burst_limit": "窗口内最多几条",
+    "interaction.mute_minutes": "被凶后静音 分钟",
+    "interaction.nag_window_minutes": "催促窗口 分钟",
+    "interaction.wind_down_rounds": "收尾轮次",
+    "interaction.greet_skip_minutes": "刚问候过就别再问 分钟",
+    "interaction.group_chat_window_minutes": "群聊活跃窗口 分钟",
+    # 仲裁
+    "arbiter.private_cold_minutes": "私聊冷场 分钟",
+    "arbiter.group_hot_minutes": "群里多近算聊得正欢 分钟",
+    "arbiter.private_hot_minutes": "私聊热聊 分钟",
+    "arbiter.jealous_cooldown_minutes": "争宠冷却 分钟",
+    "arbiter.jealous_burst": "争宠就多发几条",
+    "arbiter.angry_minutes": "生气持续 分钟",
+    "arbiter.recent_chat_minutes": "刚聊过算多近 分钟",
+    "arbiter.active_lock_minutes": "主动开口后锁 分钟",
+    # 外部工具
+    "mcp.actions.open_app.server": "MCP 服务名",
+    "mcp.actions.open_app.tool": "工具名",
+    "mcp.actions.open_app.args.app_name": "应用名参数",
+    # 学习
+    "learning.interval_minutes": "学习间隔 分钟",
+    "learning.min_samples": "攒够几条就总结",
+    "learning.record_own": "也记自己说的话",
+    # 看门狗
+    "watchdog.restart_qq": "QQ 哑了就重启它",
+    # 通用规则（通用规则.yaml 的 rules 段）
+    "rules.constitution": "基本准则",
+    "rules.group_tone": "群聊语气",
+    "rules.low_chat": "低频聊天",
+    "rules.modern_words": "现代用语",
+    "rules.never_ai": "身份限制",
+    "rules.play_apps": "娱乐应用",
+    "rules.play_window": "娱乐时段",
+    "rules.say_human": "自然表达",
+    "rules.say_time": "时间表达",
+    "rules.task_words": "任务用语",
+    "rules.unknown_slang": "陌生用语",
+    "rules.login_windows": "登录时段",
+    "rules.desktop_exclude": "桌面排除项",
+    "rules.privacy": "隐私规则",
+    # 软件清单
+    "apps": "应用列表",
+    # 自我
+    "self.panel_inject": "面板注入进提示词",
+    "self.public_require_confirm": "公开操作要确认",
+    # B 站各项上限
+    "auto.bili.上限.like": "点赞上限",
+    "auto.bili.上限.coin": "投币上限",
+    "auto.bili.上限.fav": "收藏上限",
+    "auto.bili.上限.comment": "评论上限",
+    "auto.bili.上限.danmaku": "弹幕上限",
+    "auto.bili.上限.dynamic": "动态上限",
+    "auto.bili.上限.dm": "私信上限",
+}
+
+# ---------------------------------------------------------------- 末段键（主力）
+键名 = {
+    # 开关类：统一叫「启用」，分组标题上就是这么显示的
+    "enable": "启用",
+    "group_enable": "群聊总开关",
+    # 人设卡
+    "名字": "名字", "昵称": "昵称", "外貌": "外貌", "配色": "配色", "服饰": "服饰",
+    # 行为规则
+    "owners": "主人", "private_whitelist": "私聊白名单", "private_blacklist": "私聊黑名单",
+    "group_whitelist": "群白名单", "group_blacklist": "群黑名单",
+    # 通用量词
+    "max_chars": "字数上限", "max_mb": "体积上限 兆", "max_tokens": "输出上限",
+    "max_messages": "条数上限", "max_items": "条目上限", "max_rounds": "轮次上限",
+    "max_per_day": "每日上限", "max_per_msg": "每条上限", "max_output": "输出上限",
+    "max": "上限", "min": "下限", "keep": "保留", "keep_days": "保留天数",
+    "count": "条数", "count_min": "最少几个", "count_max": "最多几个",
+    "delay": "延迟", "timeout": "超时 秒", "interval_minutes": "间隔 分钟",
+    "min_interval_minutes": "最短间隔 分钟", "min_gap_minutes": "最短间隔 分钟",
+    "every_hours": "间隔 小时", "every_turns": "每几轮一次", "every_messages": "每几条一次",
+    "dir": "目录", "paths": "路径", "prefix": "前缀", "size": "尺寸",
+    "targets": "对象名单", "groups": "群名单", "skip": "跳过名单", "exclude": "排除名单",
+    "only_friends": "只对好友", "private_only": "只在私聊", "allow_group": "群里能用",
+    "allow_private": "私聊能用", "from_group_members": "从群成员里挑",
+    "with_group_members": "含群成员", "record_own": "记自己说的话",
+    "bin": "程序路径", "voice": "音色", "server": "服务名", "tool": "工具名",
+    "app_name": "应用名", "keep_alive": "常驻不关", "include_media": "连媒体一起备",
+    "downloads": "下载目录", "collect": "自动收集", "collect_max": "收集上限",
+    "collect_max_kb": "收集体积上限", "ask_model": "问模型挑", "ask_gap": "询问间隔",
+    "send_min_gap": "发送最短间隔 秒", "back_cooldown_seconds": "回戳冷却 秒",
+    "random_cooldown_minutes": "随机戳间隔 分钟", "inject_recent": "带进记忆几篇",
+    "post_dynamic_p": "发动态概率", "like_max_per_run": "单次点赞上限",
+    "times_per_friend": "每位好友几次", "member_probe": "每群探几个成员",
+    "stop_on_limit": "到上限就停", "maximize": "冲上限模式", "recent_hours": "跳过最近 小时",
+    "text_len": "摘录几字", "max_unanswered": "没回就不追几条",
+    "report_min_gap_minutes": "汇报最短间隔 分钟", "quiet_messages": "安静多少条算冷场",
+    "quiet_minutes": "安静多少分钟算冷场", "at_follow_seconds": "被 @ 后跟进 秒",
+    "min_interval_seconds": "两句最短间隔 秒",
+    "at_min_interval_seconds": "被 @ 后最短间隔 秒", "send_min": "发送最短间隔",
+    "desc_model": "写描述用哪个模型", "desc_max_tokens": "描述输出上限",
+    "desc_chars": "描述字数", "desc_effort": "描述详略", "desc_timeout": "描述超时 秒",
+    "desc_max_mb": "描述图片体积上限", "describe": "生成图片描述",
+    "inline_small_kb": "内嵌小图体积上限", "ocr": "收到图认字",
+    "ocr_max_per_msg": "每条最多识几张", "ocr_max_chars": "识字字数上限",
+    "ocr_max_kb": "识字图片体积上限", "base_url": "接口地址", "model": "模型名",
+    "temperature": "温度", "thinking": "思考开关", "quick_thinking": "短判定思考",
+    "context_window_tokens": "上下文上限", "context_warn_ratio": "自动压缩线",
+    "context_messages": "每轮带几条", "trigger_prefix": "触发前缀",
+    "reply_hard_chars": "回复总字数上限", "reply_piece_chars": "分段字数",
+    "reply_hard_messages": "连发条数上限", "reply_quote_group": "群里引用回复",
+    "reply_quote_private": "私聊引用回复", "reply_quote_streak_seconds": "连续引用窗口 秒",
+    "auto_accept_friend": "自动同意好友", "cooldown_minutes": "冷却 分钟",
+    "burst_window_minutes": "连发窗口 分钟", "burst_limit": "窗口内最多几条",
+    "mute_minutes": "静音 分钟", "nag_window_minutes": "催促窗口 分钟",
+    "wind_down_rounds": "收尾轮次", "greet_skip_minutes": "刚问候过就别再问 分钟",
+    "group_chat_window_minutes": "群聊活跃窗口 分钟",
+    "private_cold_minutes": "私聊冷场 分钟", "group_hot_minutes": "群里多近算聊得正欢 分钟",
+    "private_hot_minutes": "私聊热聊 分钟", "jealous_cooldown_minutes": "争宠冷却 分钟",
+    "jealous_burst": "争宠就多发几条", "angry_minutes": "生气持续 分钟",
+    "recent_chat_minutes": "刚聊过算多近 分钟", "active_lock_minutes": "主动开口后锁 分钟",
+    "restart_qq": "QQ 哑了就重启它", "min_samples": "攒够几条就总结",
+    "plan_minutes": "规划间隔 分钟", "steps": "步数", "max_steps": "步数上限",
+    "min_steps": "步数下限", "confirm_ttl": "确认有效期 秒",
+    "bilibili_sessdata": "B 站登录态", "brain_key": "对话模型密钥",
+    "image_key": "生图密钥", "search_key": "搜索密钥",
+}
+
+# ---------------------------------------------------------------- 分组（<details> 标题）
+分组名 = {
+    "顶层": "其它",
+    "超时": "超时", "间隔": "间隔", "上限": "上限", "生活": "生活",
+    "目的": "目的", "记忆": "记忆", "人设": "人设",
+    "deepseek": "对话模型", "context_forget": "上下文遗忘",
+    "image": "图片", "image_gen": "生图", "desktop": "桌面", "forward": "转发",
+    "backup": "备份", "shell": "终端", "agent": "自主操作", "paths": "路径",
+    "auto": "主动行为", "auto_memory": "自动记忆", "group_interject": "群插话",
+    "sticker": "表情包", "voice": "语音", "diary": "日记", "poke": "戳一戳",
+    "reply_delay": "打字延迟", "interaction": "互动节制", "arbiter": "仲裁",
+    "mcp": "外部工具", "learning": "学习", "watchdog": "看门狗", "self": "自我",
+    "后端": "后端", "前端": "前端", "面板": "面板",
+    "rules": "通用规则", "apps": "应用列表", "desc": "说明", "cats": "分类",
+}
+
+
+def 取(路径="", 键=""):
+    """一个键的中文名。查不到就返回原键（前端会把它当「原名」小号显示）。"""
+    路 = str(路径 or "")
+    末 = str(键 or (路.rsplit(".", 1)[-1] if 路 else ""))
+    return 路径名.get(路) or 键名.get(末) or 路径名.get(末) or 键名.get(路) or 末
+
+
+def 组(键="", 路径=""):
+    """分组标题。顶层键查不到就按名词表试一次，再不行就原样。"""
+    顶 = str(键 or "")
+    if not 顶:
+        路 = str(路径 or "")
+        顶 = 路.split(".", 1)[0] if 路 else "顶层"
+    return 分组名.get(顶) or 键名.get(顶) or 顶
+
+
+def 翻译表():
+    """给前端那一份（字段名 / 分组名两张）。"""
+    return {"字段": dict(键名), "路径": dict(路径名), "分组": dict(分组名)}
+
+
+if __name__ == "__main__":       # 手工查一眼：python3 机器/控制台/配置名词.py sticker.dir voice.bin
+    import sys as _sys
+
+    for _词 in _sys.argv[1:]:
+        print("%-42s %s" % (_词, 取(_词)))
