@@ -558,6 +558,58 @@ def _解状态(答):
     return 数据
 
 
+# ---------------------------------------------------------------- 连接控制台那边（只读）
+# 一个号真正的接法（端口 / token）是连接控制台生成的，机器人这边只是「怎么拨过去」。
+连接面板 = os.environ.get("连接面板") or "http://127.0.0.1:8000"
+_连接端表 = {"时": 0.0, "值": []}
+
+
+def 连接端点们(强刷=False):
+    """连接控制台（127.0.0.1:8000）那边有哪些号、各自怎么接：{uin, 平台, url, token, 投递}。
+
+    为什么要问它：**端口和 token 是连接那边生成的**，机器人这边只决定「怎么拨过去」。
+    让人手抄 token，抄错一位就是 401 —— 2026-11-26 就是这么撞上的：抖音那条 token 空着，
+    平台页报「端点回 401（token 对不对？）」，看着像抖音没接通，其实号是好的
+    （连接控制台里 get_status 是 online、会话也在收）。
+
+    只走它的公开只读接口 `/api/index`（那份出参本来就是给别家框架抄接法用的），
+    不 import 它的任何代码 —— 两边还是各自读自己那一半文件。
+    连接面板没起也不要紧：回空表，调用方按「不知道」处理。
+    """
+    现在 = time.time()
+    if not 强刷 and _连接端表["值"] and 现在 - _连接端表["时"] < 30:
+        return _连接端表["值"]
+    出 = []
+    try:
+        _直连 = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with _直连.open(连接面板.rstrip("/") + "/api/index", timeout=2) as r:
+            数 = json.loads(r.read().decode("utf-8", "replace"))
+        for 条 in (数.get("索引") or []):
+            if not isinstance(条, dict):
+                continue
+            端口 = str(条.get("端口") or "")
+            出.append({"uin": str(条.get("uin") or ""),
+                       "平台": str(条.get("平台") or ""),
+                       "url": ("http://127.0.0.1:%s" % 端口) if 端口.isdigit() else "",
+                       "token": str(条.get("token") or ""),
+                       "投递": str(条.get("投递") or ""),
+                       "昵称": str(条.get("昵称") or "")})
+    except Exception:                                        # noqa: BLE001
+        出 = []
+    if 出:
+        _连接端表.update({"时": 现在, "值": 出})
+    return 出
+
+
+def 连接一处(uin, 表=None):
+    """连接控制台里这个号的接法（找不到回 {}）。"""
+    uin = str(uin or "").strip()
+    for 条 in (表 if 表 is not None else 连接端点们()):
+        if 条["uin"] == uin:
+            return 条
+    return {}
+
+
 def _敲一敲(段):
     """敲一下这个端点的 get_status：回了就是在，不回就是不在。
 
@@ -581,8 +633,16 @@ def _敲一敲(段):
         import urllib.error as _er
         _直连 = _rq.build_opener(_rq.ProxyHandler({}))
         头 = {"Content-Type": "application/json"}
-        if 段.get("token"):
-            头["Authorization"] = "Bearer " + 段["token"]
+        令 = str(段.get("token") or "").strip()
+        借来的 = False
+        if not 令:
+            # 配置里 token 空着，但连接控制台那边知道这个号的真 token —— 借来敲一次。
+            # 不借的话人看到的永远是「端点回 401（token 对不对？）」，明明号是好的：
+            # token 是连接那边生成的，他这边根本抄不到（2026-11-26 抖音那条就是这样）。
+            令 = str(连接一处(段.get("uin")).get("token") or "").strip()
+            借来的 = bool(令)
+        if 令:
+            头["Authorization"] = "Bearer " + 令
         请求 = _rq.Request(段["url"].rstrip("/") + "/get_status", data=b"{}", headers=头)
         # 本机回环绝不能被系统代理接走：桌面上 http_proxy 常被写成 127.0.0.1:xxxx，
         # 而 Python 的 no_proxy 不认 127.0.0.0/8 这种写法 —— 于是「敲一下」永远回 502，
@@ -606,6 +666,10 @@ def _敲一敲(段):
         最后 = 数据.get("最后收包") or 0
         if 最后:
             出["距上次收包"] = max(0, int(time.time()) - int(最后))
+        if 借来的:
+            # 如实说：这次敲通了，但配置文件里那一格还是空的 —— 按「保存账号」落下去
+            出["回话"] = "ok（token 借的连接那边的，按保存账号写进去）"
+            出["借token"] = True
     except Exception as e:  # noqa: BLE001
         出["回话"] = "端点没回话：%s" % e
     return 出
@@ -810,7 +874,9 @@ def 平台页(要求人格=""):
             # 页面上不显示、也不能改：账号一律平等。
             "默认号": 主, "端口": 口, "端口冲突": 撞,
             "人格们": 名们, "当前人格": 当前人格(),
-            "跑着的": 运行中的人格(), "单元": 机器人单元(看)}
+            "跑着的": 运行中的人格(), "单元": 机器人单元(看),
+            # 连接控制台那边有哪些号、怎么接（只读）。「加一个号」照这份填，人不用抄 token。
+            "连接端点": 连接端点们()}
 
 
 def _模型段(深):
@@ -2434,7 +2500,28 @@ def 网页(端口=0, 地址="", 开浏览器=True):
                 try:
                     人 = 选人格(体.get("人格") or "", 人格们())
                     路2 = 网络配置路(人)
-                    文 = 存端点表(路2, 体.get("主号") or "", 体.get("端点") or [])
+                    端点 = 体.get("端点") or []
+                    # token 空着的那一条：连接控制台那边知道这个号的真 token，照它补上。
+                    # 不补就是「页面敲一下 401、机器人发消息也 401」—— 而那不是人抄漏了，
+                    # 是这格本来就不该由他填（token 是连接那边生成的）。
+                    补了 = []
+                    for 条 in 端点:
+                        if not isinstance(条, dict):
+                            continue
+                        uin = str(条.get("uin") or "").strip()
+                        if not str(条.get("token") or "").strip():
+                            一 = 连接一处(uin)
+                            if 一.get("token"):
+                                条["token"] = 一["token"]
+                                补了.append(uin)
+                        口 = str(条.get("url") or "").strip()
+                        if not 口:
+                            一 = 连接一处(uin)
+                            if 一.get("url"):
+                                条["url"] = 一["url"]
+                    文 = 存端点表(路2, 体.get("主号") or "", 端点)
+                    if 补了:
+                        文 = ("（%s 的 token 是照连接控制台那份补的，省得抄错）\n" % "、".join(补了)) + 文
                 except Exception as e:  # noqa: BLE001
                     return self._回(json.dumps(
                         {"ok": False, "message": "%s: %s" % (type(e).__name__, e)},

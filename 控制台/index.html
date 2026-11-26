@@ -3935,10 +3935,19 @@ async function 拉平台() {
     }
     画端点();
     /* 页头只报一个总数。以前这里报的是「QQ 1 个、哔哩哔哩 1 个」，
-       跟每一行那颗平台芯片说的是同一件事（2026-11-26 用户：不觉得重复吗）。 */
-    $('plat_ephint').textContent = 端点草.length
+       跟每一行那颗平台芯片说的是同一件事（2026-11-26 用户：不觉得重复吗）。
+       后半句是「连接那边还有几个号没接进来」—— 一个号在连接控制台建好之后，
+       这边不知道、也就一直不响，直到人去点「加一个号」才想起来。 */
+    const 连接 = d.连接端点 || [];
+    const 草号 = {};
+    端点草.forEach(function (x) { if (x.uin) 草号[String(x.uin)] = 1; });
+    const 没接 = 连接.filter(function (x) { return x.uin && !草号[String(x.uin)]; });
+    $('plat_ephint').textContent = (端点草.length
       ? (端点草.length + ' 个号')
-      : '还没有账号：点「加一个号」';
+      : '还没有账号：点「加一个号」')
+      + (没接.length
+          ? '｜连接那边还有 ' + 没接.length + ' 个号没接进来（点「加一个号」会自己带出来）'
+          : '');
     const 跑 = (d.跑着的 || []).indexOf(d.看的) >= 0;
     const 行们 = [
       ['状态', 跑 ? '是「' + (d.单元 || '') + '」' : '没在跑「' + (d.单元 || '') + ' 没起」'],
@@ -5364,8 +5373,29 @@ $('plat_eps').addEventListener('input', function () { 端点脏 = true; });
 $('plat_eps').addEventListener('change', function () { 端点脏 = true; });
 $('plat_add').addEventListener('click', function () {
   收端点草();
-  端点草.push({uin: '', url: '', token: '', 掩: '未配置'});
+  /* 「加一个号」不是让人从空白格开始填：号 / 地址 / token 三样**都不是他该抄的东西** ——
+     uin 是连上之后才有的，端口和 token 是连接控制台生成的。所以先问一句连接那边：
+     挑一个「还没接进来」的号，三格一起填好（2026-11-26 用户就是因为 token 空着，
+     平台页一直报「端点回 401（token 对不对？）」，看着像抖音没接通）。 */
+  const 已有 = {};
+  端点草.forEach(function (x) { if (x.uin) 已有[String(x.uin)] = 1; });
+  const 可填 = ((平台表 && 平台表.连接端点) || []).filter(function (x) {
+    return x.uin && !已有[String(x.uin)];
+  })[0];
+  端点草.push(可填
+    ? {uin: 可填.uin, url: 可填.url || '', token: 可填.token || '', 掩: '未配置'}
+    : {uin: '', url: '', token: '', 掩: '未配置'});
   画端点();
+  const 新行 = $('plat_eps').querySelectorAll('.eprow');
+  const 末 = 新行[新行.length - 1];
+  const 首框 = 末 && 末.querySelector('[data-f="uin"]');
+  if (首框) 首框.focus();
+  if (可填) {
+    提示('从连接控制台带过来的：「' + (可填.昵称 || 可填.uin) + '」'
+      + (可填.平台 ? '（' + 可填.平台 + '）' : '') + '｜按「保存账号」落进这个人格');
+  } else if (!((平台表 && 平台表.连接端点) || []).length) {
+    提示('没问到连接控制台（127.0.0.1:8000 没起？）—— 号 / 地址 / 令牌只能手填了', true);
+  }
 });
 $('plat_eps').addEventListener('click', function (ev) {
   const 删 = ev.target.closest ? ev.target.closest('[data-drop]') : null;
