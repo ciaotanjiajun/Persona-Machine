@@ -1,6 +1,6 @@
 # 机器 · persona-machine —— 一个开源的 AI 角色 / AI 人格项目
 
-> **AI 项目**：用大语言模型驱动的虚拟角色（AI 对话智能体）。本地跑一个带「人格」的 AI 机器人本体——人格设定、记忆、情绪、日程、学习，加一个 Web 控制台。她的「脑子」是可插拔的 LLM（默认 DeepSeek，可换任何 OpenAI 兼容接口）。
+> **AI 项目**：用大语言模型驱动的虚拟角色（AI 对话智能体）。本地跑一个带「人格」的 AI 机器人本体——人格设定、记忆、情绪、日程、学习，加一个 Web 控制台。她的「脑子」是可插拔的 LLM——任何 OpenAI 兼容接口都行，想接什么就接什么。
 
 ![Python](https://img.shields.io/badge/Python-3.8B-3776AB?logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Linux-FCC624?logo=linux&logoColor=black)
@@ -116,7 +116,7 @@ python3 启动入口.py --人格 伊蕾娜                  # 监听 127.0.0.1:8
 
 - **Python 3 标准库** —— `http.server` 收事件，`sqlite3` 存档案，`urllib` 调模型与端点。
 - **ruamel.yaml** —— 读写配置。选它是因为要保留注释和键顺序，配置是给人看的。
-- **OpenAI 兼容的模型接口** —— 对话与判断都走这套协议。`模型配置.yaml` 里改 `base_url` 与 `model` 就换脑子，默认那家是 DeepSeek，换中转、换厂商、换本地推理都行；密钥单独放 `密钥配置.yaml`。
+- **OpenAI 兼容的模型接口** —— 对话与判断都走这套协议。`模型配置.yaml` 里改 `base_url` 与 `model` 就换脑子，想接什么就接什么：换中转、换厂商、换本地推理都行；密钥单独放 `密钥配置.yaml`。
 - **OneBot 12** —— 唯一的外部输入口。换别家 OneBot 实现也照常工作。
 - **systemd 用户单元** —— `persona-machine` 是本体，`persona-machine-web` 是控制台，`persona-autopush` 每天 0 点自动构建（清理 + 提交推送）。
 
