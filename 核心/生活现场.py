@@ -151,11 +151,20 @@ PRESSURE = {"date": "", "score": 0.0, "awake_until": 0.0}
 # 只有点名才涨紧急度：群里闲聊不加分
 WEIGHT_QUOTE = 2.0        # 引用了她的话
 WEIGHT_AT = 3.0           # 点名 @
-WEIGHT_PRIVATE = 3.0      # 私聊
+WEIGHT_PRIVATE = 3.0      # 私聊（睡着时被砸）
+WEIGHT_BUSY = 2.0         # 她在忙（没睡，只是腾不出手）—— 比"睡着被吵醒"轻一档，
+                          # 但走的是**同一套**紧张度概率闸，不再每条都回
 
 
-def pressure_check(weight=WEIGHT_AT):
+def pressure_check(weight=WEIGHT_AT, 保持清醒秒=900, 基准=0.08, 斜率=0.09, 封顶=0.95):
     """睡着或忙着的时候又被点名：攒的紧急度越高，越可能去看一眼。
+
+    `保持清醒秒`：这次看了之后，接下来多久内「再看」不用掷骰子。
+    睡着用默认 900（醒了这 15 分钟里的话都接得住）；忙着传 0 —— 忙是**每条都重新掷**
+    （真忙的人不会因为回了一句，后面半小时的消息就条条都接）。
+    `基准 / 斜率 / 封顶`：概率曲线 p = min(封顶, 基准 + 斜率 × 累计分)。
+    睡着用默认（8%/分/95%）；忙着用更低的一档（5%/6%/60%）——理由同上：
+    一天两段「忙」加起来八小时，用睡着的曲线等于忙时也在热聊。
 
     只有点名算数——引用了她的话 +2、点名 @ +3、私聊 +3；群里闲聊不加分。
     分值按天累计，命中一次就把分值清零并保持清醒 15 分钟——
@@ -171,12 +180,14 @@ def pressure_check(weight=WEIGHT_AT):
     PRESSURE["score"] += float(weight or 1.0)
     if now < PRESSURE["awake_until"]:
         return True                       # 刚看过，这一阵别装睡
-    p = min(0.95, 0.08 + 0.09 * PRESSURE["score"])
+    p = min(float(封顶), float(基准) + float(斜率) * PRESSURE["score"])
     if random.random() < p:
         log("[紧急] 累计 %.0f 分，看了消息，概率 %.0f%%，保持清醒 15 分钟"
             % (PRESSURE["score"], p * 100))
         PRESSURE["score"] = 0.0
-        PRESSURE["awake_until"] = now + 900
+        # ⚠️ 别写成 `保持清醒秒 or 900`：传 0（忙着要每条重掷）会被 `or` 吃掉变成 900，
+        #    于是一整天两段「忙」里只要掷中一次，后面 15 分钟每条都回 —— 忙又白设了。
+        PRESSURE["awake_until"] = now + (900.0 if 保持清醒秒 is None else float(保持清醒秒))
         return True
     log("[紧急] 累计 %.0f 分，还没到看的份上，概率 %.0f%%"
         % (PRESSURE["score"], p * 100))
@@ -206,7 +217,7 @@ def _pending_save():
         log("[待回复] 落盘失败: %s" % e)
 
 
-def pending_add(gid, nickname, text, msg_id="", uid="", why=""):
+def pending_add(gid, nickname, text, msg_id="", uid="", why="", kind="group"):
     """读空气判定「该接」的那句话，她当时在忙或睡着，先记下来等闲了再回。
 
     why 记下她那会儿在干什么（睡觉、忙着、准备睡），补回时拿它当情境让她自己交代，
@@ -219,6 +230,7 @@ def pending_add(gid, nickname, text, msg_id="", uid="", why=""):
     rows.append({"gid": str(gid), "who": str(nickname or ""),
                  "uid": str(uid or ""), "text": text,
                  "msg_id": str(msg_id or ""), "why": str(why or ""),
+                 "kind": str(kind or "group"),      # group / private：补回时发到哪儿
                  "ts": time.time()})
     # 只留最近 40 条：睡一整夜攒下的闲聊，补的时候也不可能条条都回
     if len(rows) > 40:

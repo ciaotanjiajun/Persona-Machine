@@ -1062,14 +1062,25 @@ def _pending_reply(item):
     from 核心.运行状态 import reply_like_human as _rlh
     who = str(item.get("who") or "群友")
     said = str(item.get("text") or "")
-    why = str(item.get("why") or "")
-    line = compose("群里 %s 刚才说了一句「%s」。那会儿你%s，这条你没看见，"
-                   "到现在才回过来。现在接一句：让他知道你为什么这么晚才应，"
-                   "再顺着他说的话往下接。用你自己的口气，别套话，"
-                   "别道歉，也别提消息记录这类东西。"
-                   % (who, said, why or "腾不出手"), max_tokens=220)
+    why = str(item.get("why") or "腾不出手")
+    私聊 = str(item.get("kind") or "group") != "group"
+    line = compose(
+        ("他刚才发了一句「%s」。那会儿你%s，这条你没看见，到现在才回过来。"
+         "现在接一句：让他知道你为什么这么晚才应，再顺着他说的话往下接。"
+         "用你自己的口气，别套话，别道歉，也别提消息记录这类东西。"
+         % (said, why))
+        if 私聊 else
+        ("群里 %s 刚才说了一句「%s」。那会儿你%s，这条你没看见，"
+         "到现在才回过来。现在接一句：让他知道你为什么这么晚才应，"
+         "再顺着他说的话往下接。用你自己的口气，别套话，"
+         "别道歉，也别提消息记录这类东西。"
+         % (who, said, why)), max_tokens=220)
     if not line:
         return False
+    if 私聊:
+        # 私聊没有 @ 这回事，直接回过去
+        return bool(_rlh("private", str(item.get("gid") or ""), line, said,
+                         reply_to=(item.get("msg_id") or None)))
     # 群里补回旧消息必须带 @ 或引用，不然人家不知道她在回哪句；私聊才不用
     return bool(_rlh("group", str(item.get("gid") or ""), line, said,
                      reply_to=(item.get("msg_id") or None),

@@ -2047,8 +2047,24 @@ def private_guard(key, text, mtype, target_id, quote_id):
     #      「他托我办事就得办」这条不再用关键词表判断，规矩写在 rules.task_words 里，
     #      由模型自己分清「闲聊」和「正经事」。
     if mood == "busy":
+        # 忙跟睡走**同一套紧张度**（2026-11-26 用户：「忙还回的那么频繁，不是说了和睡觉
+        # 一样有紧张度吗」）。以前这里只问模型「这条要不要回」，模型几乎总说"回"，
+        # 于是她一天 8 小时的"忙"时段照样每条都答一句，忙成了摆设。
+        # 现在：先攒紧张度（压力条见 核心/生活现场.py 的 pressure_check），
+        # 没攒够就**先记进待回复**，等她闲下来自己补一句、顺带交代那会儿在干什么。
+        from 核心.生活现场 import WEIGHT_BUSY, pressure_check, pending_add
+        if not pressure_check(WEIGHT_BUSY, 保持清醒秒=0,
+                              基准=0.05, 斜率=0.06, 封顶=0.60):
+            try:
+                pending_add(target_id, "", text, "", target_id,
+                            why=("忙着" + ("（%s）" % sit["activity"] if sit.get("activity") else "")),
+                            kind="private")
+            except Exception as e:                       # noqa: BLE001
+                log("[节奏] 待回复记不下（%s）" % e)
+            log("[节奏] 日程说她正忙，这条先攒着（紧张度不够），等闲了再补")
+            return "drop"
         if not busy_should_reply("private", sit, text):
-            return "drop"                     # 忙着，这条先不理
+            return "drop"                     # 攒够了问一句，她说先不理就不理
         line = busy_line(sit, text, key)
         if line:
             reply_like_human(mtype, target_id, line, text, reply_to=quote_id)
