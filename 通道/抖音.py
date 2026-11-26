@@ -211,12 +211,22 @@ def 说明(条):
     return "，".join(句)
 
 
+def _评论文本(条):
+    """评论可能是纯文字，也可能是 {文字, 用户, 赞}：两种都认，认不出给空串。"""
+    if isinstance(条, str):
+        return " ".join(条.split())
+    if isinstance(条, dict):
+        return " ".join(str(条.get("文字") or 条.get("text") or 条.get("content") or "").split())
+    return ""
+
+
 def 评论们(作品, 条数=20):
-    """一条作品下的评论（"大家在说什么"）。"""
+    """一条作品下的评论（"大家在说什么"）。返回一串纯文字。"""
     if not str(作品 or "").strip():
         return []
     答 = _调("douyin_comments", video_id=str(作品), count=int(条数), 超时=120) or {}
-    return list(答.get("评论们") or [])
+    出 = [_评论文本(x) for x in (答.get("评论们") or [])]
+    return [x for x in 出 if x]
 
 
 def 看懂(作品="", 张=4, 看评论=True):
@@ -256,9 +266,7 @@ def 看懂(作品="", 张=4, 看评论=True):
            "帧们": 帧们, "描述们": 描述们}
     if 看评论 and _开("watch"):
         try:
-            热 = [str((x or {}).get("文字") or "").strip()
-                  for x in 评论们(作品, 条数=15) if (x or {}).get("文字")]
-            出["热评"] = 热[:8]
+            出["热评"] = [x for x in 评论们(作品, 条数=15) if x][:8]
         except Exception as e:                         # noqa: BLE001
             log("[抖音] 评论没读到：%s" % e)
     _记一笔("frame", 作品)

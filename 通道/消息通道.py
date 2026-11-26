@@ -1018,6 +1018,12 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
     key = "user_id" if kind == "private" else "group_id"
     all_ok = True
     chunks = split_reply(text, 0) if split else [str(text).strip()]
+    if split and len(chunks) > 1 and _平台现在() == "抖音":
+        # 抖音发一条私信要**起一次无头浏览器点前端**（实测一条 20~35 秒）。
+        # 分四段发就是两分钟，对方那边看到的是一句话隔半分钟冒出来 —— 不像人，像卡了。
+        # 所以抖音这边一次发完（一条长一点），分条只留给 QQ / B 站。
+        chunks = ["\n".join(c for c in chunks if str(c).strip())]
+        log("[发送] 抖音那边不分条：合成 1 条发（每分一条要多等一次浏览器）")
     epoch = send_epoch(target_id)          # 这一批分片属于哪一次对话
     if len(chunks) > 1:
         log("[发送] %s %s: %d 条 | %s" % (kind, target_id, len(chunks),
@@ -1069,11 +1075,36 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
         _archive_mine(kind, target_id, text)          # 自己说的话也留档
     return all_ok
 
+def _平台现在():
+    """这条线程现在说哪家的话：先看线程标记，再看端点表里配的平台。
+
+    抖音那边**只能发文字**（网页端连图片都发不了，协议端会把 image 段写成「[图片]」
+    四个字真发出去），所以发图/发语音前要问一句这是哪家。
+    """
+    try:
+        if 平台():
+            return 平台()
+    except Exception:                     # noqa: BLE001
+        pass
+    try:
+        条 = 端点当前() or {}
+        return str(条.get("平台") or "")
+    except Exception:                     # noqa: BLE001
+        return ""
+
+
 def send_image(kind, target_id, path):
     """发一张图给对方（截图、生图都走这里）。
 
     原图发，不压：压过的图看不清细节，那是替她省钱省到了画质上。
     """
+    if _平台现在() == "抖音":
+        # 抖音私信发不了图：协议端只会把 image 段转成「[图片]」四个字真发过去，
+        # 对方看到的是一行字。不如如实说发不了，让她改口说人话。
+        if "抖音发图" not in _未接平台:
+            _未接平台.add("抖音发图")
+            log("[发送] 抖音私信发不了图（只能发文字），要说的改成一句话")
+        return False, "抖音私信只能发文字，图发不出去"
     action = "send_private_msg" if kind == "private" else "send_group_msg"
     key = "user_id" if kind == "private" else "group_id"
     try:
@@ -1100,6 +1131,11 @@ def send_record(kind, target_id, path):
     和 send_image 一个路子：本地文件 → base64 → 协议端组 PTT 元素。
     语音的时长、silk 编码、highway 上传都在协议端做，这里只管把文件递过去。
     """
+    if _平台现在() == "抖音":
+        if "抖音语音" not in _未接平台:
+            _未接平台.add("抖音语音")
+            log("[发送] 抖音私信发不了语音（只能发文字）")
+        return False
     action = "send_private_msg" if kind == "private" else "send_group_msg"
     key = "user_id" if kind == "private" else "group_id"
     try:
@@ -1521,6 +1557,7 @@ def heart_age_loop(interval=None):
 
 
 _未登记号 = set()          # 投递进来但不在端点表里的号，只喊一次
+_未接平台 = set()          # 「这家平台这类消息没法回」的说明，只喊一次
 
 
 def _起处理器(event):
@@ -1656,6 +1693,15 @@ class Handler(BaseHTTPRequestHandler):
         # 这条线程接下来打的每一行都带平台（ThreadingHTTPServer 一个请求一条线程，
         # 不会串到别人身上）：日志页靠行尾的〔人格｜平台〕分维
         设平台(event["平台"])
+        # 抖音那边只有**私信**能说话：群聊用网页端发出去只有自己看得见
+        # （协议端实测回执 7523，群里别人没收到，手机端才正常）。
+        # 所以抖音群的消息只读不接 —— 接了也只能假回，不如说清楚不收。
+        if event.get("平台") == "抖音" and str(event.get("message_type") or "") == "group":
+            if "抖音群" not in _未接平台:
+                _未接平台.add("抖音群")
+                log("[入站] 抖音群消息不收：网页端发的群消息可能只有自己看得见"
+                    "（实测回执 7523，群里别人没收到）。私信照常。")
+            return
         if RECV_STAT["total"] <= 5 or RECV_STAT["total"] % 20 == 0:
             log("收到事件 #%d: %s/%s/%s | 号 %s | 平台 %s（认自 %s）| 原文: %s" % (
                 RECV_STAT["total"], event.get("post_type"),
