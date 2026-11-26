@@ -1286,17 +1286,14 @@ def handle_poke(event):
     if _闸_戳 is False:
         log("[戳一戳] 这档是「预设概率」，这次没轮到，不回戳")
         return
-    if _闸_戳 is True:
-        send_poke(gid, uid)
-        set_active_lock()
-        log("[戳一戳] 必回档：直接回戳 %s" % uid)
-        return
-    # 忙不忙只写进判断依据，不在这里一票否决
-    busy = "（手头正在「%s」，有点忙）" % act.get("title") if act.get("busy") else ""
     from 核心.模型判断 import yes_no
-    if not yes_no("有人戳了你一下%s。你要回戳吗？看心情和对方是谁。" % busy,
-                  default=True, tag="回戳"):
-        return
+    if _闸_戳 is None:
+        # 模型判断档：回不回戳问她。忙不忙只写进判断依据，不一票否决
+        busy = "（手头正在「%s」，有点忙）" % act.get("title") if act.get("busy") else ""
+        if not yes_no("有人戳了你一下%s。你要回戳吗？看心情和对方是谁。" % busy,
+                      default=True, tag="回戳"):
+            return
+    # 必回档 / 判完要回：都走到这儿（必回答不答「说句话」那一问，跟老逻辑一样）
     send_poke(gid, uid)
     set_active_lock()
     log("[戳一戳] 已回戳 %s" % uid)
