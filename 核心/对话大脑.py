@@ -2779,9 +2779,10 @@ def handle_message(event, sem):
                 except Exception as e:            # noqa: BLE001
                     log("[B站] 解析链接失败: %s" % e)
             system_prompt = CFG.get("persona") + (
-                "\n\n当前时间：%s，星期%s（%s）。"
-                "涉及时间的问题就以上面这行为准，别自己推算或编造；"
+                "\n\n现在是%s，星期%s（%s）。"
+                "涉及时间的问题就按这行说，别自己推算或编造；"
                 "也别把钟点说错档：0 点以前的深夜不算凌晨。"
+                "**没事别主动报几点几分**——真人不会每句话都带时间，他问钟点才说。"
                 % (clock_note(_now), "一二三四五六日"[_now.tm_wday],
                    time.strftime("%Y-%m-%d", _now)))
             # 通用禁令放一处：不分场合都成立的那些，永远都注入。
@@ -2828,13 +2829,18 @@ def handle_message(event, sem):
             elif _sit["phase"] == "sleep":
                 system_prompt += ("\n\n【你此刻的状态】你正睡着（%s 是睡觉的时间），"
                                   "被吵到只会不耐烦，一句话打发，别接话茬。"
-                                  "报时间就照上面那行说（%s），别改口成凌晨。"
+                                  "现在是%s。"
                                   % (_sit["activity"] or "睡着", clock_note(_now)))
                 try:                               # 统一状态说明（此刻.py 一处维护）
                     from 核心.生活现场 import sleep_note as _sleep_note
                     system_prompt += _sleep_note()
                 except Exception:                  # noqa: BLE001
                     pass
+            elif _sit.get("wind_down"):
+                system_prompt += ("\n\n【你此刻的状态】你正准备睡（%s），过一会儿就躺下了。"
+                                  "困了、想睡了，话自然短；他要没什么要紧事就说句「困了」「先睡了」"
+                                  "这类收尾的话，别硬撑着聊。"
+                                  % (_sit.get("activity") or "睡前收尾"))
             # 多维情绪摆给她自己看：不是面板数字，是"今天这股劲"
             try:
                 from 核心.情绪引擎 import feels as _feels_now
@@ -3286,7 +3292,8 @@ def handle_message(event, sem):
                 pass
             # 日程说她在忙：群里也一句打发，跟私聊同一处口径
             # （以前忙只作用在"要不要接"这一步，一旦被点名就整段发挥，跟闲时一样）
-            if mtype == "group" and not interject and (_sit or {}).get("phase") == "busy":
+            if (mtype == "group" and not interject
+                    and (_sit or {}).get("phase") == "busy"):
                 from 核心.运行状态 import busy_line as _busy
                 from 核心.运行状态 import busy_should_reply as _busy_ask
                 if not _busy_ask("group", _sit, text):

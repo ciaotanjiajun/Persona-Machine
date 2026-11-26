@@ -42,12 +42,14 @@ ASK_JEALOUS = (
 )
 
 ASK_WOKEN = (
-    "你正睡着（%s），被消息吵醒，很不耐烦。对方发来的是「%s」。\n"
-    "抱怨一句，然后继续睡。说时间就照括号里的钟点说，别自己改口。"
+    "你正睡着，被消息吵醒，很不耐烦。对方发来的是「%s」。\n"
+    "抱怨一句，然后继续睡。说时间就照大概说「大半夜的」「这么晚」，"
+    "别说几点几分——真人半夜被吵醒不会报分钟数。"
 )
 
 ASK_WOKEN_ANGRY = (
-    "你睡到一半被吵醒（%s），气还没消。冷冷地噎回去。"
+    "你睡到一半被吵醒，气还没消。冷冷地噎回去。"
+    "说时间就照大概说「大半夜的」「这么晚」，别说几点几分。"
 )
 
 ASK_BUSY = (
@@ -1680,7 +1682,7 @@ SESS_MAX = int(cfg_get("基础.会话缓存条数"))
 
 SESS_LOCK = threading.Lock()
 
-def get_history(key):
+def get_history(key, 工具=False):
     with SESS_LOCK:
         hist = SESSIONS.get(key)
         if hist is None:
@@ -2073,7 +2075,7 @@ def private_guard(key, text, mtype, target_id, quote_id):
             return "drop"
         # 睡醒被吵 + 还在生气：带刺回一句，不是"睡了明天说"这么温和
         if sit["mood"] == "angry":
-            line = _say(ASK_WOKEN_ANGRY % (clock_note(),),
+            line = _say(ASK_WOKEN_ANGRY,
                         max_tokens=800, context=get_history(key))
             st["silent_until"] = now + float(icfg["mute_minutes"] or 30) * 60
             if line:
@@ -2082,7 +2084,7 @@ def private_guard(key, text, mtype, target_id, quote_id):
             log("[节奏] 睡觉+生气，带刺回一句后装死")
             return "replied"
         said = re.sub(r"\[CQ:[^\]]+\]", "", str(text or "")).strip()
-        sleepy = _say(ASK_WOKEN % (clock_note(), said or "一条空消息"),
+        sleepy = _say(ASK_WOKEN % (said or "一条空消息",),
                       max_tokens=800, context=get_history(key))
         st["silent_until"] = now + float(icfg["mute_minutes"] or 30) * 60
         if sleepy:
@@ -2150,6 +2152,9 @@ def private_guard(key, text, mtype, target_id, quote_id):
             log("[节奏] 判断层不可用，这条按必回处理")
     return None
 
+
+
+# 测试闸门已删除（2026-11-27）：用户要求完全回滚，恢复原始行为。
 
 
 # ---------------- 跨频道统一事件仲裁器 ----------------
@@ -2793,29 +2798,36 @@ def rules_prompt(*keys):
             + "\n".join(lines))
 
 
-def clock_note(now=None):
+def clock_note(now=None, 精确=False):
     """时间口径：给所有「要说出几点」的提示词用。
 
     0 点以后到今天天亮前才算凌晨；23 点刚过还是今晚的深夜。
     不给这口径，模型看到「现在 23:02」+「你正睡着」，就会顺口说她凌晨被吵醒。
+
+    **默认不报精确分钟**（精确=False）：模型看到精确分钟就照抄进回复，
+    跟 say_time 规则「不许报精确的分钟数」直接矛盾。只说大概时段。
+    真要报钟点（被问「几点了」、设提醒）才用 精确=True。
     """
     now = now or time.localtime()
     hhmm = time.strftime("%H:%M", now)
     hour = now.tm_hour
     if hour < 6:
-        return "%s（凌晨，天还没亮）" % hhmm
-    if hour < 9:
-        return "%s（早上）" % hhmm
-    if hour < 12:
-        return "%s（上午）" % hhmm
-    if hour < 14:
-        return "%s（中午）" % hhmm
-    if hour < 18:
-        return "%s（下午）" % hhmm
-    if hour < 23:
-        return "%s（今晚，还没到 0 点，别说成凌晨）" % hhmm
-    return ("%s（今晚的深夜，还没到 0 点，不算凌晨；"
-            "别说成凌晨、半夜起夜或天快亮）" % hhmm)
+        段 = "凌晨，天还没亮"
+    elif hour < 9:
+        段 = "早上"
+    elif hour < 12:
+        段 = "上午"
+    elif hour < 14:
+        段 = "中午"
+    elif hour < 18:
+        段 = "下午"
+    elif hour < 23:
+        段 = "今晚，还没到 0 点，别说成凌晨"
+    else:
+        段 = "今晚的深夜，还没到 0 点，不算凌晨；别说成凌晨、半夜起夜或天快亮"
+    if 精确:
+        return "%s（%s）" % (hhmm, 段)
+    return 段
 
 
 def self_action_text(window_min=45):
