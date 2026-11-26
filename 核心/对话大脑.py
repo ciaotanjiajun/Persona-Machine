@@ -2110,6 +2110,19 @@ def handle_message(event, sem):
                     to_me = True
                     log("上下文判断：这条在接我的话题，直接回")
             if to_me:
+                # 「群里点名」这一档（必回 / 模型判断 / 预设概率）。
+                # 点名包括：@ 她、引用她的话、判出来是在接她的话题。
+                from 核心.运行状态 import 过闸 as _过闸_点名
+                _闸_点名 = _过闸_点名("group_at")
+                if _闸_点名 is False:
+                    log("[节奏] 群里点名这档是「预设概率」，这条没轮到，不回")
+                    return
+                if _闸_点名 is None and not _is_cmd:
+                    from 核心.运行状态 import should_interject as _si_点名
+                    if not _si_点名(gid, nickname, text, at_follow=at_follow,
+                                    quote_hint=quote_me, addressed=True, 过闸落=False):
+                        log("[节奏] 群里点名这档是「模型判断」，读空气说这条不接")
+                        return
                 # 被 @ 这条路原来根本不看阶段：睡着了一样当场回。
                 # 睡着就是睡着——记一笔等她醒，别在半夜冒话。
                 if _ph == "sleep" and not _is_cmd:

@@ -1265,9 +1265,11 @@ md-outlined-select.selbox {
    值只有 11 个字符也占着 320，长一点的又得在里面横着滚。现在宽度跟着内容走：
    量字宽在 JS 里做（见 量框，字体取输入框自己的 computed font），这里只撤掉
    「拉满」「定高」，给个最小宽/最小高兜底。 */
-.pitem > .pin, .pitem > .pnum {
+.pitem > .pin, .pitem > .pnum, .pitem > select.psel {
   flex: 0 0 auto; width: auto; min-width: 88px; max-inline-size: 100%;
 }
+/* 下拉自带箭头和一点留白：比输入框宽一点，三选一的中文才不挤 */
+.pitem > select.psel { min-width: 136px; padding-right: 6px; }
 .pitem > .ptext {
   flex: 0 0 auto; width: auto; min-height: 0; max-inline-size: 100%;
   resize: none;               /* 高度由内容算，手动拖高会被下一次输入抹掉 */
@@ -1747,7 +1749,7 @@ button .i { font-size: 17px; line-height: 1; }
    outline-variant 描边、聚焦就是 primary 描边 + 1 圈内描边（不用外发光圈——
    发光圈是另一套语言，别的控件都不发光）。
    宽度不在这里管：谁用谁给自己定 flex / width。 */
-.pin, .pnum, .ptext, .dbgin, .dbgbody,
+.pin, .pnum, select.psel, .ptext, .dbgin, .dbgbody,
 .field input[type=text], .field input[type=number], .field input:not([type]),
 .sheet .form > input, .sheet .form .urows input, .sheet .form .afg input {
   height: var(--控件-h); padding: 0 14px; box-sizing: border-box;
@@ -1762,7 +1764,7 @@ button .i { font-size: 17px; line-height: 1; }
   border-radius: var(--m3-field-r); background: var(--surface-container);
   color: var(--on-surface); border: 1px solid var(--outline-variant); outline: none; transition: var(--过);
 }
-.pin:focus, .pnum:focus, .ptext:focus, .dbgin:focus, .dbgbody:focus,
+.pin:focus, .pnum:focus, select.psel:focus, .ptext:focus, .dbgin:focus, .dbgbody:focus,
 .field input:focus, .field textarea:focus,
 .sheet .form > input:focus, .sheet .form .urows input:focus, .sheet .form .afg input:focus {
   border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset;
@@ -4483,6 +4485,18 @@ function 参数控件(字) {
   }
   const 旧值 = 转义(String(字.值 === undefined || 字.值 === null ? '' : 字.值));
   if (字.只读) return '<div class="pdim">' + 转义(字.类型) + '</div>';
+  // 三选一（必回 / 模型判断 / 预设概率）：后端带了「选项」就给下拉。
+  // 值原样就是配置里那串中文，选中哪个写哪个，不另存映射表。
+  if (Array.isArray(字.选项)) {
+    const 当前 = String(字.值 === undefined || 字.值 === null ? '' : 字.值);
+    return '<select class="psel" data-k="' + 键 + '" data-old="' + 旧值
+      + '" aria-label="' + 转义(参数显示名(字)) + '">'
+      + 字.选项.map(function (v) {
+          return '<option value="' + 转义(v) + '"'
+            + (String(v) === 当前 ? ' selected' : '') + '>' + 转义(v) + '</option>';
+        }).join('')
+      + '</select>';
+  }
   if (字.类型 === '列表' && Array.isArray(字.条目)) {
     return 列表控件(字.条目, 列表模板[字.键] ?? 字.条目[0] ?? '', 参数显示名(字),
       ' data-k="' + 键 + '" data-old="' + 转义(JSON.stringify(字.条目)) + '"');

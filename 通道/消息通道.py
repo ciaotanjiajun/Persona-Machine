@@ -1280,6 +1280,17 @@ def handle_poke(event):
     if act.get("sleep"):
         log("[戳一戳] 她正睡着，不回戳")
         return
+    # 「戳一戳」这一档：必回 / 模型判断（下面让模型定）/ 预设概率
+    from 核心.运行状态 import 过闸 as _过闸_戳
+    _闸_戳 = _过闸_戳("poke")
+    if _闸_戳 is False:
+        log("[戳一戳] 这档是「预设概率」，这次没轮到，不回戳")
+        return
+    if _闸_戳 is True:
+        send_poke(gid, uid)
+        set_active_lock()
+        log("[戳一戳] 必回档：直接回戳 %s" % uid)
+        return
     # 忙不忙只写进判断依据，不在这里一票否决
     busy = "（手头正在「%s」，有点忙）" % act.get("title") if act.get("busy") else ""
     from 核心.模型判断 import yes_no

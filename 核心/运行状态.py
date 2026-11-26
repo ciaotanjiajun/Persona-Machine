@@ -1558,8 +1558,47 @@ def looks_reply_to_me(text):
             return True
     return len(t) <= 12
 
+# 她说出去的话分几类，每类一颗开关（2026-11-26 用户：「所有的回复类型都加上这个设置」）。
+#   必回 / 模型判断 / 预设概率 —— 三选一，写在 行为规则.yaml 的 reply_gate:<类>。
+回复类型名 = {"private": "私聊", "group_at": "群里点名", "group_free": "群里插话",
+              "proactive": "主动开口", "poke": "戳一戳"}
+
+
+def reply_gate(哪类="private"):
+    """这一类回复由谁定：必回 / 模型判断 / 预设概率。没写或写错都按必回。"""
+    表 = CFG.get("reply_gate")
+    档 = str((表 or {}).get(哪类) or "").strip() if isinstance(表, dict) else ""
+    return 档 if 档 in ("必回", "模型判断", "预设概率") else "必回"
+
+
+def 过闸(哪类):
+    """这一类回复该不该发：True=该发，False=不发，None=「模型判断」档。
+
+    三种返回分开，是为了让各处只接管自己多出来的那一步：
+      · 必回     → True，调用处不必再判；
+      · 预设概率 → 掷 chance_pass，没中就 False；
+      · 模型判断 → None，调用处走它原来那条判断链（群聊读空气 / 私聊问一句 / …）。
+    """
+    档 = reply_gate(哪类)
+    if 档 == "必回":
+        return True
+    if 档 == "预设概率":
+        return chance_pass("%s这条" % 回复类型名.get(哪类, ""))
+    return None
+
+
+def chance_pass(where=""):
+    """预设概率档：掷一次。reply_chance = 1.0 时每次都过。"""
+    概 = CFG.get("reply_chance")
+    概 = 1.0 if 概 is None else max(0.0, min(1.0, float(概)))
+    if 概 < 1.0 and random.random() >= 概:
+        log("[节奏] %s没轮到（预设概率 %d%%），不回" % (where or "", round(概 * 100)))
+        return False
+    return True
+
+
 def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
-                     addressed=False, hint=""):
+                     addressed=False, hint="", 过闸落=True):
     """不 @ 的时候：交给模型判断要不要接话（提示词里写明“极少主动接”）。
 
     at_follow：他刚光杆 @ 过她、中间也没别人说话，这条很可能是在接着问她。
@@ -1569,6 +1608,14 @@ def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
     cfg = CFG.get("group_interject")
     if not cfg["enable"]:
         return False                     # 关掉插话就是真的不插，不再去问模型
+    # 这一句要不要接，按「群里插话」那档定（必回 / 模型判断 → 往下读空气 / 预设概率）。
+    # 过闸落=False：调用方已经替它判过了（比如群里点名那条），别抽两次。
+    if 过闸落:
+        _闸 = 过闸("group_free")
+        if _闸 is True:
+            return True
+        if _闸 is False:
+            return False
     # addressed=True：这条是冲着她来的（发来一张图、或者点名问她），
     # 节流阀是防"没人理还硬插话"的，不该把她的话一起挡掉。
     pace_note = ""
@@ -1603,30 +1650,15 @@ def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
         pass
     from 核心.对话大脑 import deepseek_quick          # 延迟导入，避免循环依赖
     ans = deepseek_quick(prompt, max_tokens=4, temperature=0.2)
-    # 判了「接」也不等于必接：主动搭话按 group_interject.chance 再掷一次。
-    # 被 @ / 冲她来的（addressed）、光杆 @ 之后的接续（at_follow）不掷 ——
-    # 那些是冲她来的，漏掉就是不理人；「顺手引用一下」不在此列，照掷。
-    # 1.0 = 老行为：判接就接。
-    def _稀释(得):
-        if not 得 or addressed or at_follow:
-            return 得
-        p = cfg.get("chance")
-        p = 1.0 if p is None else max(0.0, min(1.0, float(p)))
-        if p < 1.0 and random.random() >= p:
-            log("[读空气] 判了要接，但这条没轮到（插话概率 %d%%），不接"
-                % round(p * 100))
-            return False
-        return 得
-
     if not ans:
         from 核心.模型判断 import yes_no
         fallback = yes_no("刚才没接上，这条你要接吗？", default=False, tag="群接话(兜底)")
         log("[读空气] 模型没回，再问一次：%s" % ("接" if fallback else "不接"))
-        return _稀释(fallback)
+        return fallback
     decision = ans.strip().startswith("接")
     log("[读空气] %s（群友最后一句：%s）" % ("接" if decision else "不接",
                                              (ctx.splitlines()[-1] if ctx else "")))
-    return _稀释(decision)
+    return decision
 
 SKIP_STAT = {"n": 0}
 
@@ -2104,16 +2136,18 @@ def private_guard(key, text, mtype, target_id, quote_id):
     if hints:
         st["rhythm_hint"] = "；".join(hints)
 
-    # 5) 闲着也不是有问必答：掷一次回话概率（reply_free_chance）。
-    #    以前这里直接放行 —— 只要她没睡、没忙，谁发都回，真人没这么勤快。
-    #    1.0 就是老行为；调低她就挑着回：没轮到的这条不回，也不进待回复
-    #    （进待回复就成了「只是晚点回」，等于没调）。
+    # 5) 回不回按「私聊」那档定：必回 / 模型判断 / 预设概率。
     #    指令不归这儿管：日程 / 提醒 / 忘记这些在 private_guard 之前就 return 了。
-    概 = CFG.get("reply_free_chance")
-    概 = 1.0 if 概 is None else max(0.0, min(1.0, float(概)))
-    if 概 < 1.0 and random.random() >= 概:
-        log("[节奏] 她闲着，这条没轮到（回话概率 %d%%），不回" % round(概 * 100))
+    _闸 = 过闸("private")
+    if _闸 is False:
         return "drop"
+    if _闸 is None:
+        决, 由 = _ask_reply("private", sit, text)
+        if 决 is False:
+            log("[节奏] 闲着，模型判断这条不回（%s）" % (由 or "无理由"))
+            return "drop"
+        if 决 is None:
+            log("[节奏] 判断层不可用，这条按必回处理")
     return None
 
 

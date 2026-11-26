@@ -92,8 +92,10 @@
     "reply_piece_chars": "分段字数",
     "reply_hard_messages": "连发条数上限",
     "reply_split_douyin": "抖音也分条",
-    "reply_free_chance": "闲时回话概率",
-    "group_interject.chance": "插话概率",
+    "reply_gate": "怎么定回不回", "reply_chance": "回话概率",
+    "reply_gate.private": "私聊回复", "reply_gate.group_at": "群里点名",
+    "reply_gate.group_free": "群里插话", "reply_gate.proactive": "主动开口",
+    "reply_gate.poke": "戳一戳",
     "reply_quote_group": "群里引用回复",
     "reply_quote_private": "私聊引用回复",
     "reply_quote_streak_seconds": "连续引用窗口 秒",
@@ -548,6 +550,7 @@ _四字名 = {
 # 分组标题一律四个字：一列标题字数不齐，右边那个「N 项」就跟着参差（用户点过几次）。
 分组名 = {
     "基础": "基础设置", "顶层": "其它参数", "情绪": "情绪设置", "名单": "主人与准入",
+    "reply_gate": "回不回谁定",
     "超时": "超时设置", "间隔": "间隔设置", "上限": "上限设置", "生活": "生活节奏",
     "目的": "目的设置", "记忆": "记忆设置", "人设": "人设设置",
     "模型": "对话模型", "llm": "对话模型", "deepseek": "对话模型",
@@ -561,6 +564,17 @@ _四字名 = {
     "mcp": "外部工具", "learning": "学习设置", "watchdog": "进程守护", "self": "自我设定",
     "后端": "后端设置", "前端": "前端设置", "面板": "面板设置",
     "rules": "通用规则", "apps": "应用列表", "desc": "说明文字", "cats": "分类设置",
+}
+
+
+# 三选一那种值：扫出来是「文本」，但页面上该给下拉，不该让人手打字符串。
+# key = 配置里的路径，值 = 候选（顺序就是下拉里的顺序）。
+选项 = {
+    "reply_gate.private": ("必回", "模型判断", "预设概率"),
+    "reply_gate.group_at": ("必回", "模型判断", "预设概率"),
+    "reply_gate.group_free": ("必回", "模型判断", "预设概率"),
+    "reply_gate.proactive": ("必回", "模型判断", "预设概率"),
+    "reply_gate.poke": ("必回", "模型判断", "预设概率"),
 }
 
 
