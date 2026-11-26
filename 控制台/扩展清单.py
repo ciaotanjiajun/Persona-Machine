@@ -143,7 +143,7 @@ def 项(键, 名, 一句话, 影响="", 依赖="", 台="通用", 只设置=False
       影响="改的是她怎么开口，不影响说不说", 只设置=True,
       收=("reply_hard_chars", "reply_piece_chars", "reply_hard_messages",
           "reply_quote_group", "reply_quote_private", "reply_quote_streak_seconds",
-          "reply_split_douyin")),
+          "reply_split_douyin", "reply_free_chance")),
     项("reply_delay", "打字延迟", "按字数估一下，像人在打字",
       影响="关了她秒回，一条接一条地发"),
     项("interaction", "互动节制", "多久算冷场、连发多少算刷屏",

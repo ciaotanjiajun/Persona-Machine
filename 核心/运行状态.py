@@ -5,6 +5,7 @@
 
 import json
 import os
+import random
 import re
 import shutil
 import sys
@@ -2087,6 +2088,17 @@ def private_guard(key, text, mtype, target_id, quote_id):
 
     if hints:
         st["rhythm_hint"] = "；".join(hints)
+
+    # 5) 闲着也不是有问必答：掷一次回话概率（reply_free_chance）。
+    #    以前这里直接放行 —— 只要她没睡、没忙，谁发都回，真人没这么勤快。
+    #    1.0 就是老行为；调低她就挑着回：没轮到的这条不回，也不进待回复
+    #    （进待回复就成了「只是晚点回」，等于没调）。
+    #    指令不归这儿管：日程 / 提醒 / 忘记这些在 private_guard 之前就 return 了。
+    概 = CFG.get("reply_free_chance")
+    概 = 1.0 if 概 is None else max(0.0, min(1.0, float(概)))
+    if 概 < 1.0 and random.random() >= 概:
+        log("[节奏] 她闲着，这条没轮到（回话概率 %d%%），不回" % round(概 * 100))
+        return "drop"
     return None
 
 
