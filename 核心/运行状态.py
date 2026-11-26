@@ -1603,15 +1603,30 @@ def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
         pass
     from 核心.对话大脑 import deepseek_quick          # 延迟导入，避免循环依赖
     ans = deepseek_quick(prompt, max_tokens=4, temperature=0.2)
+    # 判了「接」也不等于必接：主动搭话按 group_interject.chance 再掷一次。
+    # 被 @ / 冲她来的（addressed）、光杆 @ 之后的接续（at_follow）不掷 ——
+    # 那些是冲她来的，漏掉就是不理人；「顺手引用一下」不在此列，照掷。
+    # 1.0 = 老行为：判接就接。
+    def _稀释(得):
+        if not 得 or addressed or at_follow:
+            return 得
+        p = cfg.get("chance")
+        p = 1.0 if p is None else max(0.0, min(1.0, float(p)))
+        if p < 1.0 and random.random() >= p:
+            log("[读空气] 判了要接，但这条没轮到（插话概率 %d%%），不接"
+                % round(p * 100))
+            return False
+        return 得
+
     if not ans:
         from 核心.模型判断 import yes_no
         fallback = yes_no("刚才没接上，这条你要接吗？", default=False, tag="群接话(兜底)")
         log("[读空气] 模型没回，再问一次：%s" % ("接" if fallback else "不接"))
-        return fallback
+        return _稀释(fallback)
     decision = ans.strip().startswith("接")
     log("[读空气] %s（群友最后一句：%s）" % ("接" if decision else "不接",
                                              (ctx.splitlines()[-1] if ctx else "")))
-    return decision
+    return _稀释(decision)
 
 SKIP_STAT = {"n": 0}
 

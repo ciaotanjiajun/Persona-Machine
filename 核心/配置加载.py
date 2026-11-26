@@ -45,7 +45,7 @@ REQUIRED = {
         "desktop.keep_alive", "diary.every_messages", "diary.inject_recent",
         "diary.keep", "diary.keep_days", "diary.max_chars", "forward.enable",
         "forward.max_chars", "forward.max_messages", "group_at_only",
-        "group_blacklist", "group_enable", "group_interject.at_follow_seconds",
+        "group_blacklist", "group_enable", "group_interject.at_follow_seconds", "group_interject.chance",
         "interaction.auto_accept_friend",
         "group_memory", "group_whitelist", "image.enable",
         "image.inline_small_kb", "image.max_mb", "image.max_per_msg",
