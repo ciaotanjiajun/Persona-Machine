@@ -52,8 +52,8 @@ REQUIRED = {
         "image.ocr", "image.ocr_max_chars", "image.ocr_max_kb",
         "image.ocr_max_per_msg", "image_gen", "interaction",
         "learning.record_own", "mcp.enable",
-        "memory_max_chars", "owners", "paths.downloads",
-        "poke", "private_blacklist", "private_whitelist", "reply_delay.enable",
+        "memory_max_chars", "paths.downloads",
+        "poke", "reply_delay.enable",
         "reply_hard_chars", "reply_hard_messages", "reply_quote_group",
         "reply_quote_private", "reply_quote_streak_seconds",
         "self.panel_inject", "self.public_require_confirm", "self.panel_max_chars",
@@ -63,7 +63,7 @@ REQUIRED = {
         # 从 参数配置.yaml 搬过来的「功能自己的数」（2026-11-26）
         "超时.语音合成", "超时.视频解析", "超时.接口请求", "超时.接口长请求",
         "超时.生图", "间隔.问候检查分钟", "间隔.记忆维护轮询秒",
-        "间隔.协议端探活秒", "间隔.协议端失败轮数", "间隔.好友申请轮询秒",
+        "间隔.协议端探活秒", "间隔.协议端失败轮数",
         "间隔.目的提炼分钟", "上限.图片描述缓存", "上限.跨会话发言条数",
         "生活.每天事件数", "目的.过期小时",
         "记忆.一级天数", "记忆.二级天数", "记忆.三级天数", "记忆.删除天数",
@@ -75,12 +75,16 @@ REQUIRED = {
     "通用规则.yaml": (
         "rules",
     ),
-    # 只剩「机器自己的节奏」：线程节拍、会话缓存、媒体与文件记多久、日志留多大。
+    # 机器自己的节奏：线程节拍、会话缓存、媒体与文件记多久、日志留多大。
     # 功能自己的数（记忆 / 日程 / 生图 / 语音 / 看图 / 接口拓展…）在 行为规则.yaml，
     # 跟着那件本事走 —— 一个数只有一处。
+    # 名单是唯一的例外：owners / 私聊准入禁入 是「这个人是谁」，所有本事都照着它
+    # 认人（指令权限 / 私聊准入 / 记忆标签 / 定时任务报给谁），所以它是机器基础参数，
+    # 不是哪个扩展的选项（2026-11-27 用户：「主人名单不是机器参数吗，在 astrbot 属于基础」）。
     "参数配置.yaml": (
         "基础.定时任务轮询秒", "基础.维护检查分钟", "基础.会话缓存条数",
         "基础.最近媒体有效期秒", "基础.最近文件有效期秒", "基础.事件日志MB",
+        "基础.好友申请轮询秒", "owners", "private_whitelist", "private_blacklist",
     ),
     "网络配置.yaml": NETWORK_REQUIRED,
     "密钥配置.yaml": (
@@ -164,6 +168,15 @@ def merge(layers, secrets, network, legacy=None):
     sess = sec.get("bilibili_sessdata") or ""
     if sess:
         cfg["bilibili_sessdata"] = str(sess).strip()
+
+    # 名单：参数页按「路径首段」分组，摊成顶层键只会挤进「其它参数」，
+    # 所以在文件里写成一段 `名单: {owners, private_whitelist, private_blacklist}`，
+    # 合并时摊回顶层 —— 代码里 CFG["owners"] 那几十处一行都不用改。
+    # 它属于「这个人是谁」，不是某件本事的选项（2026-11-27）。
+    名单 = cfg.pop("名单", None)
+    if isinstance(名单, dict):
+        for _k, _v in 名单.items():
+            cfg[str(_k)] = _v
 
     # 网络：网络配置.yaml 优先级最高，且只覆盖 NETWORK_KEYS 里那几个键
     for key in NETWORK_KEYS:
