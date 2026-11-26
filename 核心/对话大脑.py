@@ -670,6 +670,12 @@ def _tools_now():
             料 = 料 + BILI_TOOLS
     except Exception:                      # noqa: BLE001
         pass
+    try:                                   # 抖音同理：端点不在就一个字都不提
+        from 通道 import 抖音 as _dy
+        if _dy.可用() and _dy._开():
+            料 = 料 + DOUYIN_TOOLS
+    except Exception:                      # noqa: BLE001
+        pass
     for item in 料:
         clone = json.loads(json.dumps(item, ensure_ascii=False))
         fn = clone.get("function") or {}
@@ -1025,6 +1031,93 @@ def _bili_tool(name, args):
                     else "视频没发（今天额度用完了 / 对方收不到 / 链接认不出来）")
         ok = _bili.私信(谁, 文)
         return "私信发出去了" if ok else "私信没发（空内容 / 今天额度用完了 / 对方收不到）"
+    return "不认识的动作"
+
+
+# ---- 抖音：全部走「连接」的抖音协议端（刷推荐流 / 看懂视频 / 分享卡片 / 评论）----
+# 跟 B 站那套是并列的两家：B 站那边能搜、能看弹幕、能发动态；抖音这边只有推荐流，
+# 「看懂」靠抽帧交给看图模型（抖音没有字幕接口）。两边都只在她明确要做时才调。
+DOUYIN_TOOLS = [{
+    "type": "function",
+    "function": {
+        "name": "douyin_browse",
+        "description": "刷抖音：推荐流里一条一条往下翻。返回几条作品的文案 / 作者 / 时长 / 评论数，"
+                       "挑一条有意思的用 douyin_watch 看画面。抖音没有搜索也没有热门榜，只能顺着推荐流翻。",
+        "parameters": {"type": "object", "properties": {
+            "count": {"type": "integer", "description": "翻几条，1~5，默认 1"}}}
+    }
+}, {
+    "type": "function",
+    "function": {
+        "name": "douyin_watch",
+        "description": "看懂一条抖音视频：抽几帧真画面，逐帧认出来讲给你听，再带上热评。"
+                       "对方发抖音分享卡 / 作品号过来时用它；看完就能聊内容了。",
+        "parameters": {"type": "object", "properties": {
+            "video_id": {"type": "string", "description": "作品 id，留空=推荐流当前这条"},
+            "count": {"type": "integer", "description": "抽几帧，2~8，默认 4"}}}
+    }
+}, {
+    "type": "function",
+    "function": {
+        "name": "douyin_share",
+        "description": "把一条抖音作品**当卡片**分享到私信里（走抖音自己的分享面板，"
+                       "比你甩个链接好看）。to 留空就是发给主人；面板只列最近聊过的人，"
+                       "陌生人得先发一句话。",
+        "parameters": {"type": "object", "properties": {
+            "video_id": {"type": "string", "description": "作品 id"},
+            "to": {"type": "string", "description": "可选：发给谁（sec_uid 或会话里的昵称），留空=主人"},
+            "text": {"type": "string", "description": "随卡片一起说的那句话"}},
+            "required": ["video_id"]}
+    }
+}, {
+    "type": "function",
+    "function": {
+        "name": "douyin_act",
+        "description": "对一条抖音作品做动作：like=点赞，fav=收藏，comment=发评论（要 text），"
+                       "follow=关注作者。评论别人看得见，别乱发；每天有上限。",
+        "parameters": {"type": "object", "properties": {
+            "video_id": {"type": "string"},
+            "do": {"type": "string", "description": "like|fav|comment|follow"},
+            "text": {"type": "string", "description": "comment 要写的内容"}},
+            "required": ["video_id", "do"]}
+    }
+}]
+
+
+def _douyin_tool(name, args):
+    """抖音工具的落地：一律交给 通道/抖音.py（它再调连接那边的协议端）。"""
+    from 通道 import 抖音 as _dy
+    if not _dy.可用():
+        return "抖音那边没连上（端点没认出来），这次先别上抖音"
+    作品 = str(args.get("video_id") or args.get("作品") or "").strip()
+    if name == "douyin_browse":
+        行 = _dy.刷(int(args.get("count") or 1) or 1)
+        if not 行:
+            return "推荐流没翻出来（登录态还在吗？）"
+        return "\n".join("- %s（%s）" % (_dy.说明(x), x.get("作品id")) for x in 行[:5])
+    if name == "douyin_watch":
+        答 = _dy.看懂(作品, 张=int(args.get("count") or 4) or 4)
+        句 = _dy.看懂的说明(答)
+        return 句 or "这条没看开（抽帧没成，或者看图模型没答上来）"
+    if name == "douyin_share":
+        谁 = str(args.get("to") or "").strip() or _dy.主人抖音号()
+        if not 谁:
+            return "不知道该分享给谁（老主顾名单里没有他的抖音号）"
+        出 = _dy.分享(谁, 作品, str(args.get("text") or ""))
+        return "卡片分享过去了" if 出 else "没分享成（额度用完 / 面板里没有这个人 / 开关关着）"
+    if name == "douyin_act":
+        做 = str(args.get("do") or "").lower().strip()
+        文 = str(args.get("text") or "")
+        if 做 == "comment":
+            return ("评论发出去了" if _dy.评论(作品, 文)
+                    else "评论没发（没写内容、开关关着，或今天额度用完了）")
+        if 做 == "like":
+            return "点了赞" if _dy.点赞(作品) else "赞没点上（开关关着，或今天额度用完了）"
+        if 做 == "fav":
+            return "收藏了" if _dy.收藏(作品) else "收藏没成（开关关着）"
+        if 做 == "follow":
+            return "关注了" if _dy.关注(作品) else "关注没成（开关关着）"
+        return "不认识的动作：%s" % 做
     return "不认识的动作"
 
 
@@ -1508,6 +1601,16 @@ def agent_turn(messages, key, mtype, target_id, uid="", goal=""):
                 except Exception as e:            # noqa: BLE001
                     content = "B 站那边出错了：%s" % e
                 log("[B站] 工具 %s %s -> %s" % (name, _short_args(args), content[:80]))
+                messages.append({"role": "tool", "tool_call_id": call.get("id"),
+                                 "content": content})
+                continue
+
+            if name in ("douyin_browse", "douyin_watch", "douyin_share", "douyin_act"):
+                try:
+                    content = _douyin_tool(name, args)
+                except Exception as e:            # noqa: BLE001
+                    content = "抖音那边出错了：%s" % e
+                log("[抖音] 工具 %s %s -> %s" % (name, _short_args(args), content[:80]))
                 messages.append({"role": "tool", "tool_call_id": call.get("id"),
                                  "content": content})
                 continue
@@ -2901,13 +3004,16 @@ def handle_message(event, sem):
             # 同一个人格的记忆只有一份，换平台不是换人 —— 别问「你是谁」，也别拒。
             _平台 = str(event.get("平台") or "QQ").strip()
             if _平台 and _平台 != "QQ":
+                能收 = ("这边只能收文字" if _平台 == "抖音" else "这边只能收文字和图")
+                不可提 = ("别许诺发语音、发图、发文件，"
+                          if _平台 == "抖音" else "别许诺发语音、发文件，")
                 system_prompt += (
                     "\n\n【在哪儿说话】这条是从%s私信发来的，不是 QQ。\n"
                     "你记着的人和事照旧算数：要是同一个人换了地方来找你，"
                     "认得出就认，别装不认识、别问「你是谁」、也别说「我加不了你」。\n"
-                    "这边只能收文字和图，"
-                    "所以别许诺发语音、发文件，也别提 QQ 上的功能（空间、说说、戳一戳）——"
-                    "那些在这儿没有。" % _平台)
+                    "%s，所以%s"
+                    "也别提 QQ 上的功能（空间、说说、戳一戳）——"
+                    "那些在这儿没有。" % (_平台, 能收, 不可提))
             sp = schedule_prompt()
             if sp:
                 system_prompt += sp
@@ -2955,6 +3061,21 @@ def handle_message(event, sem):
                                       "对方追问「开了吗 / 成功了吗 / 刚才那个怎么样了」时，"
                                       "**不要搜索**：先用 run_command 查进程（pgrep）或截图确认，再回答。"
                                       "对方的文件一般放在 %s ，找文件先看这里，存文件也存这里。" % downloads_dir())
+                    # 抖音那边是另一家：B 站能搜，抖音只有推荐流；「看懂」靠抽帧
+                    try:
+                        from 通道 import 抖音 as _dy2
+                        _有抖音 = _dy2.可用() and _dy2._开()
+                    except Exception:                 # noqa: BLE001
+                        _有抖音 = False
+                    if _有抖音:
+                        system_prompt += (
+                            "\n\n【抖音】她还有个抖音号，那边用 douyin_ 开头的工具："
+                            "douyin_browse 刷推荐流（只能一条条往下翻，没有搜索也没有热榜）、"
+                            "douyin_watch 看懂一条作品（抽几帧真画面认出来，抖音没字幕可读）、"
+                            "douyin_share 把作品当卡片分享到私信、douyin_act 点赞收藏关注/评论。"
+                            "**有人发抖音分享链接或作品号过来，就直接 douyin_watch 看**，"
+                            "别用浏览器去开抖音网页（登录不上，也看不见画面）。"
+                            "想给他看一条好视频，用 douyin_share 发卡片，别甩链接。")
             elif CFG.get("owners"):
                 system_prompt += ("\n\n【对话对象】对方是普通客人，报酬要算清楚，别轻易让价。")
             if mtype == "private":

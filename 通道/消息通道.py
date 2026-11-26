@@ -80,9 +80,21 @@ def onebot_api(action, timeout=None, **params):
             % action)
         return None
     url = 条["url"].rstrip("/") + "/" + action
+    # 等多久：常规调用 30 秒够了，但**抖音那条私信要起无头浏览器点前端**，
+    # 十几秒到三十几秒（长文案更久）。用 30 秒等它，机器人会在它真发出去之前就放手：
+    # 2026-11-26 抖音发「菜单」就是这样丢的 —— 机器人 11:49:36 报 timed out，
+    # 协议端 11:49:39 才把那条菜单发出去，而回执已经没人接了。
+    时限 = float(timeout or _T_API)
+    if not timeout and str(action).startswith("send"):
+        try:
+            这家 = str(条.get("平台") or 平台() or "")
+            if 这家 == "抖音":
+                时限 = max(时限, float(cfg_get("超时.抖音发送") or 90))
+        except Exception:                     # noqa: BLE001
+            pass
     try:
         答 = http_json(url, params, 条["token"] or None,
-                       timeout=(timeout or _T_API))
+                       timeout=时限)
     except Exception as e:
         log("调用 OneBot 接口 %s 失败: %s" % (action, e))
         return None
@@ -1628,21 +1640,27 @@ class Handler(BaseHTTPRequestHandler):
                 log("[入站] %s 投进来一条事件，但 网络配置.yaml 的 端点 里没有这个号 → 丢弃"
                     "（在这个人格的网络配置里补一段 端点，不然回了也是用别人的号发）" % 号)
             return
-        # 这条事件是哪个平台投来的：哔哩哔哩协议端会在事件里塞一段 "哔哩"（会话/msg_type
-        # 留证据用），有它就是 B 站私信；没有就是 QQ。**同一个「她」、同一份记忆**，
-        # 只是说话的地方不同 —— 平台只用来决定「怎么说、能干什么」，不改记忆归属。
-        if isinstance(event.get("哔哩"), dict) or event.get("平台") == "哔哩哔哩":
-            event["平台"] = "哔哩哔哩"
-        else:
-            event.setdefault("平台", "QQ")
+        # 这条事件是哪个平台投来的。**问事件自己**（self.platform / 平台段落 / 端点表），
+        # 不在这里写「不是哔哩哔哩就算 QQ」—— 那种判法把抖音私信整片算成 QQ：
+        # 日志页标〔QQ〕、提示词按 QQ 说、回复还走 QQ 的地址（抖音的 uid 在 QQ 那边
+        # 根本不是人，2026-11-26 抖音发「菜单」没反应就是这么来的）。
+        # **同一个「她」、同一份记忆**，只是说话的地方不同：
+        # 平台只用来决定「怎么说、能干什么」，不改记忆归属。
+        try:
+            from 通道.协议适配 import 事件平台 as _事件平台
+            平, 凭 = _事件平台(event)
+        except Exception as e:                    # noqa: BLE001
+            log("[入站] 认不出平台，按 QQ 处理：%s" % e)
+            平, 凭 = "QQ", "退回"
+        event["平台"] = 平
         # 这条线程接下来打的每一行都带平台（ThreadingHTTPServer 一个请求一条线程，
         # 不会串到别人身上）：日志页靠行尾的〔人格｜平台〕分维
         设平台(event["平台"])
         if RECV_STAT["total"] <= 5 or RECV_STAT["total"] % 20 == 0:
-            log("收到事件 #%d: %s/%s/%s | 号 %s | 平台 %s | 原文: %s" % (
+            log("收到事件 #%d: %s/%s/%s | 号 %s | 平台 %s（认自 %s）| 原文: %s" % (
                 RECV_STAT["total"], event.get("post_type"),
                 event.get("meta_event_type"), event.get("message_type"),
-                号 or "?", event.get("平台"), raw_body.replace("\n", " ")))
+                号 or "?", event.get("平台"), 凭, raw_body.replace("\n", " ")))
         if event.get("post_type") == "meta_event":
             note_meta(event)
         if event.get("post_type") in ("message", "message_sent"):

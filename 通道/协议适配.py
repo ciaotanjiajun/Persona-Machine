@@ -147,6 +147,51 @@ def adapt(action, params=None):
     return act, params
 
 
+# ---------------------------------------------------------------- 认平台
+# 这条事件从哪一家来。以前只认哔哩哔哩一家（判 event["哔哩"] / 平台=="哔哩哔哩"），
+# 别的都默认成 QQ —— 抖音接上之后，抖音私信全被当成 QQ：
+# 日志页打〔人格｜QQ〕、提示词按 QQ 说、回复还拿 QQ 的地址去发（uid 是抖音的，
+# QQ 那边根本没有这个人）。2026-11-26 用户在抖音发「菜单」没反应就是这么来的。
+_台别名 = {
+    "qq": "QQ",
+    "bilibili": "哔哩哔哩", "bili": "哔哩哔哩", "哔哩哔哩": "哔哩哔哩",
+    "douyin": "抖音", "douyin_web": "抖音", "抖音": "抖音",
+}
+
+
+def 事件平台(事件, 退回="QQ"):
+    """(平台名, 这个平台从哪认出来的)。
+
+    三条线索按可靠程度排：
+      1. `self.platform`：OneBot 12 的规范字段，协议端自己报的（douyin / bilibili / qq）；
+      2. 协议端顺手捎的自家标记（抖音那一段 `抖音`、B 站那一段 `哔哩`）；
+      3. 都没带就问端点表：`网络配置.yaml` 里这个号写的是什么平台。
+    三条都认不出来才算退回（默认 QQ）—— 认不出就猜，只会把一个人格的记忆和语气串到别人身上。
+    """
+    if isinstance(事件, dict):
+        自己 = 事件.get("self")
+        if isinstance(自己, dict):
+            名 = str(自己.get("platform") or "").strip().lower()
+            if 名 in _台别名:
+                return _台别名[名], "self.platform"
+        if 事件.get("平台"):
+            return str(事件["平台"]), "事件自带"
+        for 键 in ("抖音", "哔哩"):
+            if isinstance(事件.get(键), dict):
+                return "抖音" if 键 == "抖音" else "哔哩哔哩", "事件段落"
+        号 = str(事件.get("self_id") or "").strip()
+        if 号:
+            try:
+                from 核心.运行状态 import 端点
+                段 = 端点(号) or {}
+                名 = str(段.get("平台") or "").strip()
+                if 名 in _台别名.values():
+                    return 名, "端点表"
+            except Exception:                     # noqa: BLE001
+                pass
+    return 退回, "退回"
+
+
 def info():
     """给面板/自检看的一行：每个号一段。"""
     段们 = PROTO.get("按端") or {}
