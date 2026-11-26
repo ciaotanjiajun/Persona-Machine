@@ -202,6 +202,52 @@ def forward_text(raw, limit_msgs=None, limit_chars=None):
     return text
 
 
+_抖音昵称 = {"名": "", "号": "", "ts": 0.0}
+
+
+def _她的抖音昵称(号):
+    """她那个抖音号叫什么（"喵呜"）。缓存十分钟：只在群里 @ 那条路上用。"""
+    号 = str(号 or "")
+    if _抖音昵称["名"] and _抖音昵称["号"] == 号 and time.time() - _抖音昵称["ts"] < 600:
+        return _抖音昵称["名"]
+    旧 = 设当前号(号)
+    try:
+        回 = onebot_api("get_login_info", timeout=5) or {}
+        名 = str(((回.get("data") or {}) or {}).get("nickname") or "")
+    except Exception:                       # noqa: BLE001
+        名 = ""
+    finally:
+        设当前号(旧)
+    if 名:
+        _抖音昵称.update(名=名, 号=号, ts=time.time())
+    return 名
+
+
+def _抖音群的点名(event):
+    """抖音群里 @ 人是**一段纯文字**（"@喵呜 你..."），不是 OneBot 的 at 段。
+
+    机器人认「被 @」只认 at 段（mentioned_me），所以在入口把「@她自己的昵称」
+    改写成 at 段 —— 不然群里点名叫她，她把这句当旁人闲聊，读空气照旧判「不接」。
+    （2026-11-26 实测：群里有人发「@喵呜 oi，你是deepspeek嘛」，她一声不响。）
+    """
+    号 = str(event.get("self_id") or "")
+    名 = _她的抖音昵称(号)
+    if not 名 or not 号:
+        return event
+    原 = event.get("raw_message")
+    if not isinstance(原, str) or ("@" + 名) not in 原.replace("@ ", "@"):
+        return event
+    改 = re.sub(r"@\s*" + re.escape(名), "[CQ:at,qq=%s]" % 号, 原)
+    if 改 == 原:
+        return event
+    event = dict(event)
+    event["raw_message"] = 改
+    if isinstance(event.get("message"), str):
+        event["message"] = 改
+    log("[入站] 抖音群里点名叫她：「%s」" % 改[:60])
+    return event
+
+
 def mentioned_me(raw, self_id):
     if not self_id:
         return False
@@ -1693,15 +1739,24 @@ class Handler(BaseHTTPRequestHandler):
         # 这条线程接下来打的每一行都带平台（ThreadingHTTPServer 一个请求一条线程，
         # 不会串到别人身上）：日志页靠行尾的〔人格｜平台〕分维
         设平台(event["平台"])
-        # 抖音那边只有**私信**能说话：群聊用网页端发出去只有自己看得见
-        # （协议端实测回执 7523，群里别人没收到，手机端才正常）。
-        # 所以抖音群的消息只读不接 —— 接了也只能假回，不如说清楚不收。
+        # 抖音群：默认**只读不接**，归「抖音群聊」那颗开关管（auto.douyin.group.enable）。
+        # 为什么要开关、默认还关着：网页端发群消息在另一个号上实测回执 7523
+        # （页面看得见、群里别人没收到）。这个号进群后重新对了一遍，回执是 0/OK ——
+        # 两号两结论，所以先把决定权交给人，别让她在群里自说自话。
         if event.get("平台") == "抖音" and str(event.get("message_type") or "") == "group":
-            if "抖音群" not in _未接平台:
-                _未接平台.add("抖音群")
-                log("[入站] 抖音群消息不收：网页端发的群消息可能只有自己看得见"
-                    "（实测回执 7523，群里别人没收到）。私信照常。")
-            return
+            try:
+                接群 = bool(cfg_get("auto.douyin.group.enable"))
+            except Exception:                     # noqa: BLE001
+                接群 = False
+            if 接群:
+                event = _抖音群的点名(event)
+            if not 接群:
+                if "抖音群" not in _未接平台:
+                    _未接平台.add("抖音群")
+                    log("[入站] 抖音群消息只读不接（auto.douyin.group.enable 关着）："
+                        "网页端发群消息在别的号上实测过「只有自己看得见」，"
+                        "所以先要人点过头才在群里说话。私信照常。")
+                return
         if RECV_STAT["total"] <= 5 or RECV_STAT["total"] % 20 == 0:
             log("收到事件 #%d: %s/%s/%s | 号 %s | 平台 %s（认自 %s）| 原文: %s" % (
                 RECV_STAT["total"], event.get("post_type"),
