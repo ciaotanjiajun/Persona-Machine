@@ -1,6 +1,6 @@
 # 机器 · persona-machine —— 一个开源的 AI 角色 / AI 人格项目
 
-> **AI 项目**：用大语言模型驱动的虚拟角色（AI 对话智能体）。本地跑一个带「人格」的 AI 机器人本体——人格设定、记忆、情绪、日程、学习，加一个 Web 控制台。她的「脑子」是可插拔的 LLM——任何 OpenAI 兼容接口都行，想接什么就接什么。
+> **AI 制作的项目**：本项目由 AI 编程助手开发与维护，代码、文档皆出自 AI 之手。它是一个本地跑的 AI 机器人本体——人格设定、记忆、情绪、日程、学习，加一个 Web 控制台。她的「脑子」是可插拔的 LLM——任何 OpenAI 兼容接口都行，想接什么就接什么。
 
 ![Python](https://img.shields.io/badge/Python-3.8B-3776AB?logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Linux-FCC624?logo=linux&logoColor=black)
@@ -88,7 +88,7 @@
 ```bash
 pip install ruamel.yaml requests pillow qrcode jieba trafilatura
 cp 数据/密钥配置.示例.yaml 数据/密钥配置.yaml      # 填对话模型 / 生图的 key
-python3 启动入口.py --人格 伊蕾娜                  # 监听 127.0.0.1:8080/onebot
+python3 启动入口.py --人格 <人格名>               # 监听 127.0.0.1:8080/onebot
 ```
 
 然后让协议端把事件投到这个地址。
