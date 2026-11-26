@@ -53,7 +53,7 @@ REQUIRED = {
         "image.ocr_max_per_msg", "image_gen", "interaction",
         "learning.record_own", "mcp.enable",
         "memory_max_chars", "paths.downloads",
-        "poke", "reply_delay.enable",
+        "poke", "reply_delay.enable", "reply_split_douyin",
         "reply_hard_chars", "reply_hard_messages", "reply_quote_group",
         "reply_quote_private", "reply_quote_streak_seconds",
         "self.panel_inject", "self.public_require_confirm", "self.panel_max_chars",
