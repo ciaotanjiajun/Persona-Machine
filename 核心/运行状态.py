@@ -18,18 +18,34 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from ruamel.yaml import YAML
 
 # 机器人根在哪：启动时自己往上找「机器/」那一层，不靠数 dirname 层数
+# 读空气的提示词。6 个 %s 位按「现场 → 自己刚说了什么 → 节奏 → 重点提醒 → 语气/梗规则」排：
+#   1. busy_note    —— 忙不忙
+#   2. ctx          —— 最近群聊（已带「@某人」标注）
+#   3. self_note    —— 她自己刚在群里说过什么（不是 pace，是"上下文里没有我：那段"）
+#   4. pace_note    —— 说多不多、刚说完没有
+#   5. focus_note   —— 重点提醒（@ 谁、引用了谁、是不是在催她）—— 单列一档
+#   6. rules        —— group_tone / unknown_slang 规则
+# 以前所有 hint 全堆在最后一位里，语义搅在一起，模型看到"@ 别人"也会被"管理员发来的"
+# 这种口吻盖过去。现在分开摆，模型照着现场一条条掂量。
 ASK_INTERJECT = (
     "这是 QQ 群的最近聊天，你在群里，叫伊蕾娜。%s\n"
     "\n"
     "%s\n"
     "\n"
     "现在轮到你决定要不要说话。\n"
-    "%s你是那种嘴上不让人、好奇心重、爱钱、爱吐槽的人：有人聊游戏、吃的、钱、旅途见闻，有人吹牛、有人被怼、有人问事、有人说傻话，你会想接一句。\n"
+    "%s"
+    "%s"
+    "你是那种嘴上不让人、好奇心重、爱钱、爱吐槽的人：有人聊游戏、吃的、钱、旅途见闻，有人吹牛、有人被怼、有人问事、有人说傻话，你会想接一句。\n"
     "但群里是大家聊天，不是你在答话：绝大多数时候你都在听；别人互相聊得正欢，你插一句反而打扰。\n"
+    "判断要不要开口**之前先看清楚：这条是谁说的、@ 的是谁、引用的是谁的话**——\n"
+    "@ 别人不是在叫你；引用了你的话也不一定是在问你；别人互相聊得好好的，你更不用插。\n"
     "这几种情况你懒得开口：整屏表情包、复读刷屏、你完全看不懂他们在说什么；还有别人在讲自己的私事（家里、感情、身体、钱上的难处）——这种时候插嘴很讨人厌，别接。\n"
     "带「我：」的是你自己刚说的话——同一个话题你已经说过了就别再重复，除非有人明确问你。\n"
-    "%s%s看不懂的梗、黑话、谐音、表情代称（「福利机」「🐔」「符离集」这种），别硬接也别猜，回「不接」最省事。\n"
+    "看不懂的梗、黑话、谐音、表情代称（「福利机」「🐔」「符离集」这种），别硬接也别猜，回「不接」最省事。\n"
     "真想插一句就说得随意点，别端着，也别长篇大论。\n"
+    "\n"
+    "现场提示：\n"
+    "%s"
     "%s\n"
     "想说话就回「接」，不想说就回「不接」。只回两个字。"
 )
@@ -1482,6 +1498,10 @@ def scrub_qq(text):
     只在**输出**这一层兜：上下文里该有号码还得有（认人、群友记忆都按号码记），
     但落到聊天里一串「100000001」很难看，也容易被人拿去查。
     只屏蔽已知号码（自己、主人、群里出现过的人），不碰价格、时间这类普通数字。
+    两种格式都要兜：
+      · 纯号码：「100000001 在吗」→ 只剩「在吗」；
+      · 「QQ<号>」前缀（note_group_message 的记录格式）：整段连前缀一起删，
+        免得剩下「QQ」孤字（以前就是这么把"她的话是：「」"拼成空的）。
     """
     out = str(text or "")
     if not out:
@@ -1495,25 +1515,39 @@ def scrub_qq(text):
     for num in sorted((n for n in nums if n and len(n) >= 5), key=len, reverse=True):
         if num not in out:
             continue
-        out = re.sub(r"(?:QQ|qq)\s*%s" % re.escape(num), "", out)
-        out = out.replace(num, "")
-    return re.sub(r"[ \t]{2,}", " ", out).strip()
+        out = re.sub(r"(?:QQ|qq)\s*%s" % re.escape(num), " ", out)
+        out = out.replace(num, " ")
+    return re.sub(r"[ \t\u3000]{2,}", " ", out).strip()
 
 
 def group_roster(gid, limit=12):
-    """这个群里出现过的人，一律按 QQ 号列——认人、关联群友记忆都靠号码。"""
+    """这个群里出现过的人：QQ 号 + 群名片一起给。
+
+    以前只给「QQ<号>」——模型手里只有一串数字，分不清谁是谁，于是谁 @ 一下它
+    都以为是"老主顾在叫她"。号是唯一凭据，但配上名字看得才清楚。
+    """
     members = GROUP_MEMBERS.get(str(gid)) or {}
-    return "、".join("QQ%s" % uid for uid in list(members)[:limit])
+    out = []
+    for uid in list(members)[:limit]:
+        name = members.get(uid) or ""
+        out.append("QQ%s(%s)" % (uid, name) if name else "QQ%s" % uid)
+    return "、".join(out)
 
 
 def group_ctx_text(gid):
-    """群近况原样给模型看：**保留 QQ 号**。
+    """群近况给模型看：**QQ 号当 ID，但叫人用昵称**。
 
-    号码是认人的唯一凭据（昵称重名、会改），群友记忆也是按号码记的，
-    所以记录里不能换成昵称。她要做的只是「别把号码念出来」——那是输出侧的事，
-    由 scrub_qq() 在她发出的那句话上兜。
+    以前只给「QQ<号>：文本」——模型手里只有一串数字，她就拿数字当称呼叫人，
+    于是在群里说话会蹦出「QQ123456789 你什么时候交报告」这种像系统消息的句子
+    （2026-11-27 用户报「说话会说 QQ 号，而不是 @ 人」）。
+    现在每行前面加一份「群名片/昵称」当显示名，号码留着当 ID（认人、关联记忆靠号码），
+    但模型开口叫人时自然会用名字。scrub_qq() 在她发出去的那句话上兜底，真念出号码也会被抹掉。
+
+    「@某人」这段不裁剪、整段留着——只有让模型看见这条 @ 的是谁，
+    它才分得清"@小明 你啥时候来"是在叫小明不是在叫她（2026-11-27 张冠李戴的根因）。
     """
     me = 我的号()                    # 这条线程正在替哪个号说话（多号时各是各的）
+    members = GROUP_MEMBERS.get(str(gid)) or {}
     out = []
     for line in list(GROUP_RECENT.get(str(gid), [])):
         text = str(line)
@@ -1521,19 +1555,33 @@ def group_ctx_text(gid):
         # 两边都塞等于同一句话说两遍，白烧 token 还容易让她以为有人在重复。
         if text.startswith("我："):
             continue
+        # 把行首的「QQ<uid>：」换成「<昵称>（QQ<uid>）：」
+        def _repl(m):
+            uid = m.group(1)
+            name = members.get(uid) or ""
+            return ("%s（QQ%s）：" % (name, uid)) if name else m.group(0)
+        text = re.sub(r"QQ(\d+)：", _repl, text)
+        # 把「@她自己」换成「@你」，别的 @ 一律留原样
         out.append(text.replace("@%s" % me, "@你") if me else text)
     return "\n".join(out)
 
-def is_reply_to_me(gid, nickname, text):
-    """结合上下文判断：这条消息是不是在接我的话 / 延续我在聊的话题。"""
+def is_reply_to_me(gid, nickname, text, hint=""):
+    """结合上下文判断：这条消息是不是在接我的话 / 延续我在聊的话题。
+
+    加一个 hint 参数（调用方塞 @ 谁、引用了谁的现场）——以前模型只看到
+    「昵称：文本」，谁 @ 谁都看不见，只能瞎猜"是不是冲我来的"，于是张冠李戴。
+    """
     ctx = "\n".join(list(GROUP_RECENT.get(str(gid), []))[:])
     prompt = (
-        "这是 QQ 群的最近聊天。带「我：」的是你自己（伊蕾娜）刚刚说的话。\n\n%s\n\n"
-        "新消息：%s：%s\n\n"
-        "判断：这条新消息是不是在接你的话、或者顺着你在聊的话题往下说？"
-        "（比如回答你、反问你、吐槽你刚才说的、接着同一个话题补充）\n"
+        "这是 QQ 群的最近聊天。带「我：」的是你自己（伊蕾娜）刚刚说的话。\n"
+        "带「@某人」的是 @ 那个人——不是 @ 你的话就不是在叫你。\n\n%s\n\n"
+        "新消息：%s：%s\n%s\n"
+        "判断：这条新消息是不是在接**你**的话、或者顺着**你**在聊的话题往下说？\n"
+        "（比如回答你、反问你、吐槽你刚才说的、接着你开的头往下说；"
+        "如果是 @ 别人、和别人聊、自顾自开新话题，就都不算）\n"
         "只回答一个字：接 或者 不接。别解释。"
-        % (ctx or "（暂无）", nickname or "群友", (text or ""))
+        % (ctx or "（暂无）", nickname or "群友", (text or ""),
+           (("\n现场：%s" % hint.strip()) if hint else ""))
     )
     try:                                       # 接不接也照她自己攒的经验来
         from 核心.学习引擎 import with_lessons as _wl
@@ -1549,20 +1597,38 @@ def is_reply_to_me(gid, nickname, text):
     return yes
 
 def looks_reply_to_me(text):
-    """粗判：像不像在接着我的话往下说。"""
+    """粗判：像不像在接着我的话往下说。
+
+    只做**门卫**，不是判"这条就是冲我来的"——以前还加一条 `len(t) <= 12` 就判 True，
+    结果群里任何短消息（"哈哈哈哈""今天好热""嗯""嗯嗯""？"）都判成"在接我的话"，
+    转头又喂给 is_reply_to_me 问模型"是不是在接我的话"，模型见短消息就倾向"接"，
+    于是她张冠李戴把别人说给别人的当成说给她（2026-11-27 用户报的"不认人、回错人"）。
+    现在只认两类强信号：
+      · 真问句（？结尾）；
+      · 对着「你/妳」称呼、且明显是在叫她（"你说呢""你咋看""你为什么这样"——
+        以「你」开头或中段带问号才算了，光"你"字在里不算）；
+      · 「那/这」+动词或问句，是接着上文说（"那怎么办""这我就不懂了"）。
+    """
     t = (text or "").strip()
     if not t or len(t) > 40:
         return False
     if t.endswith(("?", "？")):
         return True
-    for p in ("你", "妳", "那", "这", "嗯", "对", "是", "不", "哈", "哦", "啊", "喂"):
-        if t.startswith(p):
-            return True
-    return len(t) <= 12
+    # 「你/妳」开头且后面有实际内容（不是光"你好""你们"）才算在叫她
+    if re.match(r"^[你妳](?![好们俩])", t) and len(t) >= 2:
+        return True
+    # 句中带问号又带"你"——"你是不是傻？"这种
+    if re.search(r"[？?]", t) and re.search(r"[你妳]", t):
+        return True
+    # 「那/这」+动词或问句，是接着上文说（"那怎么办""这我就不懂了"）
+    if re.match(r"^[那这][^，。？！,.!?]", t):
+        return True
+    return False
 
 # 她说出去的话分几类，每类一颗开关（2026-11-26 用户：「所有的回复类型都加上这个设置」）。
 #   必回 / 模型判断 / 预设概率 —— 三选一，写在 行为规则.yaml 的 reply_gate:<类>。
-回复类型名 = {"private": "私聊", "group_at": "群里点名", "group_free": "群里插话",
+回复类型名 = {"private": "私聊", "group_at": "群里点名", "group_at_soft": "群里认人",
+              "group_free": "群里插话",
               "proactive": "主动开口", "poke": "戳一戳"}
 
 
@@ -1606,6 +1672,11 @@ def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
     at_follow：他刚光杆 @ 过她、中间也没别人说话，这条很可能是在接着问她。
     quote_hint：这条引用了她的话（常是顺手引用，不代表在跟她说话）。
     两个都只是现场信息，接不接仍然由她自己判断——不设"必回"。
+
+    addressed=False 这条路是「她在插话」——频率闸要硬：今天说过几句、距上次多久、
+    刚说完又刷了几条，三道闸都直接 return False，不给模型绕过去（2026-11-27 用户报
+    "主动搭话概率高"就是模型看 pace_note 当耳旁风、照接不误）。addressed=True
+    （这条是冲她来的）不走闸：该回的还是得回。
     """
     cfg = CFG.get("group_interject")
     if not cfg["enable"]:
@@ -1618,32 +1689,49 @@ def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
             return True
         if _闸 is False:
             return False
-    # addressed=True：这条是冲着她来的（发来一张图、或者点名问她），
-    # 节流阀是防"没人理还硬插话"的，不该把她的话一起挡掉。
+    # ---- 硬闸：插话频率 ----
+    # addressed=False 走闸；addressed=True（@ 她 / 引用她 / 点名）不走闸——
+    # 她被叫了就该回，频率只该管"自己想插话"。
     pace_note = ""
     if not addressed:
-        # 说得多不多、刚说完没有：这些是现场，不是闸。摆给她自己掂量要不要开口。
+        _too, _why = group_too_frequent(gid)
+        if _too:
+            log("[节奏] 这条不该插：%s" % _why)
+            return False                    # 以前只是 pace_note 摆给模型看，模型照接不误
+        if _just_spoke(gid):
+            last = GROUP_SPOKE.get(str(gid)) or (0, 0)
+            _刷了 = int(GROUP_SEEN.get(str(gid), 0)) - int(last[1])
+            log("[节奏] 这条不该插：刚说完一句，群里才刷了 %d 条" % _刷了)
+            return False
+    else:
+        log("[读空气] 这条是冲她来的（图/问句）")
+        # addressed 时 pace 只作提示，不拦
         _too, _why = group_too_frequent(gid)
         if _too:
             pace_note = ("你在这个群刚说过话（%s），要不要接这句你自己掂量。\n" % _why)
-        if _just_spoke(gid):
-            last = GROUP_SPOKE.get(str(gid)) or (0, 0)
-            pace_note += ("你刚说完一句，之后群里又刷了 %d 条——"
-                          "别人说一句你跟一句就太黏了。\n"
-                          % (int(GROUP_SEEN.get(str(gid), 0)) - int(last[1])))
-    else:
-        log("[读空气] 这条是冲她来的（图/问句）")
-    # 忙不忙、是不是刚在私聊，都只是上下文：两件事能同时做，只排个先后
+    # ---- 上下文 ----
     ctx = "\n".join(GROUP_RECENT.get(str(gid), []))
     busy_note = ""          # 忙的时候根本走不到这儿（上面已经一刀切拦了）
-    follow_note = ("他刚才只 @ 了一下、没说别的，中间也没别人插话，这条很可能是在接着问你；"
-                   "要真是在问你，就接；他要是自顾自跟别人聊别的，你听着就行。\n"
-                   if at_follow else "")
+    # 她自己刚说了什么（提示词第 3 位）：避免"同一句你刚说过"还反复说
+    self_note = ""
+    _spoke_ts = GROUP_SPOKE.get(str(gid))
+    if _spoke_ts:
+        self_note = ("你在这个群刚说过话（%d 秒前），同一个话题别再重复一遍。\n"
+                     % int(time.time() - _spoke_ts[0]))
+    # 重点提醒（提示词第 5 位）：@ 谁 / 引用了谁 / 在催 / 他刚才光杆 @
+    focus_note = ""
+    if at_follow:
+        focus_note += ("他刚才只 @ 了一下、没说别的，中间也没别人插话，这条很可能是在接着问你；"
+                       "要真是在问你，就接；他要是自顾自跟别人聊别的，你听着就行。\n")
     if quote_hint:
-        follow_note += ("这条引用了你刚才的话——顺手引一下而已，不代表在问你；"
-                        "他要是接着聊自己的事，你就不用接。\n")
-    prompt = ASK_INTERJECT % (busy_note, ctx or "（暂无）", pace_note,
-                              follow_note, hint,
+        focus_note += ("这条引用了你刚才的话——顺手引一下而已，不代表在问你；"
+                       "他要是接着聊自己的事，你就不用接。\n")
+    if hint:
+        focus_note += str(hint).strip() + "\n"
+    focus_note += ("再强调一遍：先看清这条是谁说的、@ 的是谁、引用的是谁——"
+                   "@ 别人不是在叫你；别人互相聊得好好的你更别插。\n")
+    prompt = ASK_INTERJECT % (busy_note, ctx or "（暂无）", self_note,
+                              pace_note, focus_note,
                               rules_prompt("group_tone", "unknown_slang"))
     try:                                       # 接不接也照她自己攒的经验来
         from 核心.学习引擎 import with_lessons as _wl

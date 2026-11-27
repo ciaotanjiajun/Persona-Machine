@@ -132,3 +132,54 @@ def fmt_list(items, text_len=60):
         body = str(it.get("text") or "").replace("\n", " ")[:int(text_len)]
         lines.append("#%d %s [%s] %s：%s" % (n, d, where, it.get("who") or "某人", body))
     return lines
+
+
+def purge_old(days=0, kind=""):
+    """按天数清理旧消息（0=不清理）。
+
+    抄 NRM 的 MESSAGE_RETAIN_DAYS：只删早于 N 天的行，每批 5000 行。
+    配置：行为规则.yaml 的 聊天保留天数（0=永远不清理）。
+    撤回墓碑、记忆卡片、日记不受影响。
+    """
+    days = int(days or 0)
+    if days <= 0:
+        return 0
+    cutoff = time.time() - days * 86400
+    total = 0
+    kinds = (kind,) if kind in HISTORY_PATHS else tuple(HISTORY_PATHS.keys())
+    for k in kinds:
+        p = HISTORY_PATHS[k]
+        if not os.path.exists(p):
+            continue
+        with LOCK:
+            try:
+                rows = jsonl_read(p)
+            except Exception as e:  # noqa: BLE001
+                log("[档案] 清理 %s 读取失败: %s" % (k, e))
+                continue
+            kept = [r for r in rows if float(r.get("ts") or 0) >= cutoff]
+            dropped = len(rows) - len(kept)
+            if dropped <= 0:
+                continue
+            try:
+                with open(p, "w", encoding="utf-8") as f:
+                    for r in kept:
+                        import json
+                        f.write(json.dumps(r, ensure_ascii=False, default=str) + "\n")
+                total += dropped
+                log("[档案] 清理 %s：删掉 %d 条早于 %d 天前的" % (k, dropped, days))
+            except Exception as e:  # noqa: BLE001
+                log("[档案] 清理 %s 写盘失败: %s" % (k, e))
+    return total
+
+
+def auto_purge():
+    """定时清理入口：读配置里的 聊天保留天数，>0 就清。"""
+    try:
+        from 核心.配置加载 import cfg_get
+        days = int(cfg_get("聊天保留天数") or 0)
+        if days > 0:
+            return purge_old(days)
+    except Exception:  # noqa: BLE001
+        pass
+    return 0

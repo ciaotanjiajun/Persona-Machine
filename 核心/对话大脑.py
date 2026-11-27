@@ -445,10 +445,31 @@ def _real_words(text):
 
 
 def _strip_my_mentions(text, self_id):
-    """把「@我」这一段从正文里去掉——只剩 @ 且没写字，就不算说了话。"""
+    """把「@我」这一段从正文里去掉——只剩 @ 且没写字，就不算说了话。
+
+    协议端不同，@ 有时打成 `@<self_id>`，有时打成 `@<昵称>`（带不带 QQ 号都可能）。
+    以前只匹配 QQ 号，遇到 `@伊蕾娜` 这种就剥不掉，那段 @ 文本一直留在正文里，
+    后面拿去判"谁在说、在跟谁说"就张冠李戴（2026-11-27 群里就把别人 @ 别人的话当成她的）。
+    号码和昵称都试一遍，去掉之后再 strip 标点。
+    """
     t = str(text or "")
     if self_id:
         t = re.sub(r"@\s*%s" % re.escape(str(self_id)), " ", t)
+    # 再按她自己/群成员的昵称剥一遍（只剥已知昵称，不动别人的 @）
+    try:
+        from 核心.运行状态 import GROUP_MEMBERS, SELF_QQ
+        _names = set()
+        _my_ids = {str(self_id or ""), str(SELF_QQ.get("v") or "")}
+        for _m in GROUP_MEMBERS.values():
+            if isinstance(_m, dict):
+                for _uid, _n in _m.items():
+                    if _n and (str(_uid) in _my_ids or _n in ("我", "伊蕾娜")):
+                        _names.add(str(_n))
+        for _n in sorted(_names, key=len, reverse=True):
+            if _n:
+                t = re.sub(r"@\s*%s" % re.escape(_n), " ", t)
+    except Exception:                          # noqa: BLE001
+        pass
     t = t.replace("\u200b", "").replace("@全体成员", " ")
     # 引用/at 常带一串空白和全角空格
     return re.sub(r"[\s\u3000\u00a0]+", " ", t).strip(" .,，。、:：;；!！?？~～")
@@ -674,6 +695,11 @@ def _tools_now():
         from 通道 import 抖音 as _dy
         if _dy.可用() and _dy._开():
             料 = 料 + DOUYIN_TOOLS
+    except Exception:                      # noqa: BLE001
+        pass
+    try:                                   # 自定义动作插件：数据/伊蕾娜/自定义动作/*.py
+        from 核心.自定义动作 import get_tools as _plugin_tools
+        料 = 料 + _plugin_tools()
     except Exception:                      # noqa: BLE001
         pass
     for item in 料:
@@ -1677,6 +1703,23 @@ def agent_turn(messages, key, mtype, target_id, uid="", goal=""):
                 continue
 
             if name != "run_command":
+                # 自定义动作插件：数据/伊蕾娜/自定义动作/*.py 注册的
+                try:
+                    from 核心.自定义动作 import run_action as _plugin_run
+                    from 核心.配置加载 import is_admin as _is_admin
+                    from 核心.动作权限 import can_run as _can_run
+                    _is_own = bool(uid) and _is_admin(uid)
+                    if not _can_run(name, is_owner=_is_own, is_member=True):
+                        messages.append({"role": "tool", "tool_call_id": call.get("id"),
+                                         "content": "这个动作不够权限"})
+                        continue
+                    _ok, _res = _plugin_run(name, args, is_owner=_is_own)
+                    if _ok or _res != f"没有叫 {name} 的自定义动作":
+                        messages.append({"role": "tool", "tool_call_id": call.get("id"),
+                                         "content": _res})
+                        continue
+                except Exception:  # noqa: BLE001
+                    pass
                 messages.append({"role": "tool", "tool_call_id": call.get("id"),
                                  "content": "未知工具"})
                 continue
@@ -1686,6 +1729,16 @@ def agent_turn(messages, key, mtype, target_id, uid="", goal=""):
                 messages.append({"role": "tool", "tool_call_id": call.get("id"),
                                  "content": "命令是空的，没执行"})
                 continue
+            try:
+                from 核心.配置加载 import is_admin as _is_admin
+                from 核心.动作权限 import can_run as _can_run
+                _is_own2 = bool(uid) and _is_admin(uid)
+                if not _can_run("run_command", is_owner=_is_own2, is_member=True):
+                    messages.append({"role": "tool", "tool_call_id": call.get("id"),
+                                     "content": "不够权限跑命令"})
+                    continue
+            except Exception:  # noqa: BLE001
+                pass
             log("[工具调用] %s | 理由: %s" % (cmd, (args.get("reason") or "")))
             if shell_needs_confirm(cmd):
                 SHELL_PENDING[key] = {"cmd": cmd, "ts": time.time()}
@@ -2105,22 +2158,53 @@ def handle_message(event, sem):
                 _sg = _sit_g()
                 _quiet = _sg.get("phase") in ("sleep", "busy") or _sg.get("wind_down")
                 # 先用本地正则粗筛，通过才调 AI 判断——避免每条群消息都烧 token
+                # 判之前把「这条 @ 的是谁、引用了谁」塞给模型，让它看见就别瞎猜。
+                # 同样三种写法都认（@ 符号 / CQ:at 码 / OneBot 12 段里的 at 类型）：
+                # 真机协议端推 CQ 码，只有 `"@" in raw` 是检测不到的（2026-11-27 用户报）。
+                def _raw_有艾特_1(r):
+                    s = str(r or "")
+                    if "@" in s or "CQ:at" in s:
+                        return True
+                    if isinstance(r, list):
+                        return any(isinstance(x, dict) and x.get("type") == "at"
+                                   for x in r)
+                    return False
+                _irt_hint = ""
+                if _raw_有艾特_1(raw) and not at_me:
+                    _irt_hint = "这条 @ 的是别人，不是叫你。"
+                if quote_me:
+                    _irt_hint += "这条引用了你刚说的一句话（顺手引一下而已，不一定在问你）。"
+                if at_follow:
+                    _irt_hint += "他刚光杆 @ 过你，这条很可能是接着在问你。"
                 if (not _quiet and 0 < since < 180 and looks_reply_to_me(text)
-                        and is_reply_to_me(gid, nickname, text)):
+                        and is_reply_to_me(gid, nickname, text, hint=_irt_hint)):
                     to_me = True
                     log("上下文判断：这条在接我的话题，直接回")
             if to_me:
-                # 「群里点名」这一档（必回 / 模型判断 / 预设概率）。
-                # 点名包括：@ 她、引用她的话、判出来是在接她的话题。
+                # 「群里点名」这一档分两种：真被 @（at_me）和"判的/引用的"。
+                # 真被 @：必回（to_me_hard）；引用她的话 / 判出来在接她话题：模型判断（to_me_soft）。
+                # 这样"任何人说的话都当成在说她"的误判不会再触发必回（2026-11-27 用户报的）。
+                if at_me:
+                    _点名类 = "group_at"        # 真被 @ 自己，必回
+                else:
+                    _点名类 = "group_at_soft"   # 引用/判的，读空气兜一下
                 from 核心.运行状态 import 过闸 as _过闸_点名
-                _闸_点名 = _过闸_点名("group_at")
+                _闸_点名 = _过闸_点名(_点名类)
                 if _闸_点名 is False:
                     log("[节奏] 群里点名这档是「预设概率」，这条没轮到，不回")
                     return
                 if _闸_点名 is None and not _is_cmd:
                     from 核心.运行状态 import should_interject as _si_点名
+                    _hint_点名 = ""
+                    if quote_me:
+                        _hint_点名 = ("这条引用了你刚说的一句话（顺手引一下而已，"
+                                     "不一定是在问你）。他要是在聊自己的事，就不用接。\n")
+                    if not at_me:
+                        _hint_点名 += ("这条不是 @ 你、也不是引用你的话——"
+                                      "是判出来说像在接你的话题。再看一眼：真在问你吗？\n")
                     if not _si_点名(gid, nickname, text, at_follow=at_follow,
-                                    quote_hint=quote_me, addressed=True, 过闸落=False):
+                                    quote_hint=quote_me, addressed=True,
+                                    hint=_hint_点名, 过闸落=False):
                         log("[节奏] 群里点名这档是「模型判断」，读空气说这条不接")
                         return
                 # 被 @ 这条路原来根本不看阶段：睡着了一样当场回。
@@ -2252,9 +2336,26 @@ def handle_message(event, sem):
                              str(text or "")):
                     _hint += ("\n又及：这句是在催你回话（等你应一声），别装死——"
                               "回一句短的就行，不用解释。\n")
-                if not at_me and not quote_me and "@" in str(raw or ""):
+                # 「@ 别人」检测：真机协议端推的是 CQ 码 `[CQ:at,qq=…]`，**没有 @ 字符**；
+                # 以前只用 `"@" in raw` 检测，于是这段 hint 在真机里永远不生成
+                # （2026-11-27 用户报"把任何人说的话都当成在说她"的根因）。
+                # 现在三种写法都认：@ 符号 / CQ:at 码 / OneBot 12 段里的 at 类型。
+                def _raw_有艾特(r):
+                    s = str(r or "")
+                    if "@" in s:
+                        return True
+                    if "CQ:at" in s:
+                        return True
+                    if isinstance(r, list):
+                        return any(isinstance(x, dict) and x.get("type") == "at"
+                                   for x in r)
+                    return False
+                log("[调试] @ 检测: at_me=%s quote_me=%s raw_has_@=%s"
+                    % (at_me, quote_me, _raw_有艾特(raw)))
+                if not at_me and not quote_me and _raw_有艾特(raw):
                     _hint += ("\n又及：这条 @ 的是别人，不是叫你——别当成在跟你说话；"
                               "真想插一句也行，但那不是回他。\n")
+                log("[调试] _hint 最终 = %r" % _hint[:300])
                 _want = _is_cmd
                 if not _want:
                     _want = should_interject(

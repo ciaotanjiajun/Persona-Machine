@@ -154,6 +154,15 @@ def run_once(force=False):
     except Exception as e:                             # noqa: BLE001
         log("[维护] 日志清理失败: %s" % e)
         done.append("日志：出错（%s）" % e)
+    # 5.6) 聊天档案：按「聊天保留天数」清理（抄 NRM 的 MESSAGE_RETAIN_DAYS）
+    try:
+        from 核心.聊天档案 import auto_purge
+        n = auto_purge()
+        if n:
+            done.append("聊天档案：清掉 %d 条旧的" % n)
+    except Exception as e:                             # noqa: BLE001
+        log("[维护] 聊天档案清理失败: %s" % e)
+        done.append("聊天档案：出错（%s）" % e)
     # 6) 记忆向量：趁夜里把还没算过的条目先算好，聊天时不用现算（现算要几秒）
     try:
         from 核心.记忆卡片 import _embed
