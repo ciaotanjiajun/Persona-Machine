@@ -1519,10 +1519,6 @@ body {
 }
 .appbar .spacer { flex: 1; }
 .appbar .chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-/* 窄窗口（手机上开面板）顶栏会挤：取色钮只留短字 */
-@media (max-width: 560px) {
-  #monet { min-inline-size: 0; padding: 0 12px; }
-}
 
 /* ---------- 骨架 ---------- */
 main {
@@ -2496,7 +2492,6 @@ main:has(> #page-chat.on) { max-width: none; }
   <span class="hint 访问chip" id="访问chip"></span>
   <md-chip-set id="ports"></md-chip-set>
   <md-outlined-button id="look_open">外观设置</md-outlined-button>
-  <md-filter-chip id="monet" label="跟随壁纸"></md-filter-chip>
 </div>
 
 <main>
@@ -5222,22 +5217,14 @@ document.addEventListener('click', function (e) {
 
 /* ---------------- 莫奈取色 | 算法与状态都在 统一.js ----------------
    种子色 → 整套 M3 角色、开关、预设、自定义色、恢复默认，全在 /assets/统一.js
-   （两个控制台共用同一份）。这里只剩三件事：
+   （两个控制台共用同一份）。这里只剩两件事：
      1) 问服务端要壁纸种子（/api/monet → 桌面外观服务；拿不到就问浏览器 AccentColor）
-     2) 把顶栏那颗莫奈按钮和「外观」弹层接上
-     3) 状态一变就把按钮和弹层重画一遍
+     2) 状态一变就把「外观」弹层重画一遍
+   莫奈不再单独摆一颗顶栏按钮 —— 全部收进「外观」弹层里，跟动效档位一起。
    切换不再写 localStorage 了 —— 统一.js 自己落盘，并广播给别的标签页。 */
 (function () {
   const 取 = window.统一;
   if (!取) return;
-
-  function 画钮() {
-    const 钮 = $('monet');
-    if (!钮) return;
-    钮.selected = !!取.取色.开;
-    钮.label = 取.取色.开 ? '莫奈开' : '莫奈关';
-    钮.setAttribute('aria-label', '莫奈取色：' + 取.取色.说明());
-  }
 
   /* 浏览器自己的系统强调色（CSS Color 4 AccentColor）。Linux 上很多环境没配，
      读出来是纯黑 —— 当成「没给」，别拿黑当种子。 */
@@ -5259,28 +5246,19 @@ document.addEventListener('click', function (e) {
     const 浏 = 浏览器强调色();
     if (浏) {
       取.取色.收壁纸({ 种子: 浏, 种子浅: 浏, 种子深: 浏, 源: '浏览器强调色' });
-      画钮();
       if (window.__画面板) window.__画面板();
       return;
     }
     fetch('/api/monet', { cache: 'no-store' }).then(function (r) { return r.json(); })
       .then(function (d) {
         取.取色.收壁纸(d || {});
-        画钮();
         if (window.__画面板) window.__画面板();
-      }).catch(function () { 画钮(); });
+      }).catch(function () { });
   }
 
-  $('monet').addEventListener('click', function () {
-    取.取色.设开(!取.取色.开);
-    画钮();
-    if (window.__画面板) window.__画面板();
-  });
   取.订阅('取色', function () {
-    画钮();
     if (window.__画面板) window.__画面板();
   });
-  画钮();
   拉取色();
   setInterval(拉取色, 60000);   // 换了壁纸，一分钟内跟上（服务端那只缓存 10 秒）
 })();
