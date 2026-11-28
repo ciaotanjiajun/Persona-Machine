@@ -2409,6 +2409,27 @@ def handle_message(event, sem):
             if not private_allowed(uid):
                 log("私聊不在允许名单，忽略 %s" % uid)
                 return
+            # 睡着了：私信跟群一样，睡觉判断对**全部对话生效**，不冒话。
+            # 先记一笔（kind=private，醒来补到私信里），醒了再回。
+            # 主人指令不算（睡着也执行）——跟群里 _is_cmd 跳过同一个口径。
+            _ph_priv = ""
+            try:
+                from 核心.情绪引擎 import situation as _sit_p
+                _ph_priv = str(_sit_p().get("phase") or "")
+            except Exception:        # noqa: BLE001
+                _ph_priv = ""
+            _is_cmd_priv = _is_owner_command(str(text or ""), is_admin(uid))
+            if _ph_priv == "sleep" and not _is_cmd_priv:
+                try:
+                    from 核心.生活现场 import pending_add as _pend_pv
+                    _pend_pv(str(uid), nickname or str(uid), text,
+                             event.get("message_id"), str(uid or ""),
+                             why="睡觉", kind="private")
+                    log("[待回复] 睡着时来私信，记一笔，醒了再回：%s"
+                        % (text or "")[:24])
+                except Exception as e:   # noqa: BLE001
+                    log("[待回复] 记账失败: %s" % e)
+                return
             # 他回私聊了：吃醋那笔账结掉，别等他回了还挂在那儿
             try:
                 from 核心.运行状态 import clear_jealous_asked as _clear_ja
