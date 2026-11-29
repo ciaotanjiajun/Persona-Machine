@@ -16,7 +16,7 @@ import threading
 import time
 from contextlib import contextmanager
 
-from 核心.运行状态 import (cfg_get, 设当前号, 设平台, 端点表, log,
+from 核心.框架.运行状态 import (cfg_get, 设当前号, 设平台, 端点表, log,
                            yaml_dump, yaml_load, _data_path)
 
 状态路径 = _data_path("抖音状态.yaml")
@@ -253,7 +253,7 @@ def 看懂(作品="", 张=4, 看评论=True):
         if not 路:
             continue
         try:
-            from 核心.媒体处理 import describe_image as _认图
+            from 核心.框架.媒体处理 import describe_image as _认图
             句 = _认图(路)
         except Exception as e:                         # noqa: BLE001
             log("[抖音] 这一帧没认成：%s" % e)

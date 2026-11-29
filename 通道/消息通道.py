@@ -20,14 +20,14 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 
-from 核心.运行状态 import 机器根
-from 核心.运行状态 import (cfg_get, check_can_trigger, media_dir, set_active_lock, send_epoch,
+from 核心.框架.运行状态 import 机器根
+from 核心.框架.运行状态 import (cfg_get, check_can_trigger, media_dir, set_active_lock, send_epoch,
                            note_bot_msg, CFG, GROUP_RECENT, META_STAT, POKE_LAST, RECV_STAT, SEEN, SEEN_LOCK, SELF_QQ, 
                            SELF_NICK, SEM, log, remember_sent, sent_by_me, TS_FMT,
                            记心跳, 心跳们, 主号, 端点, 端点表, 端点当前, 设当前号, 当前号, 我的号,
                            设平台, 平台,
 )
-from 核心.日程管理 import current_activity
+from 核心.插件.日程.日程管理 import current_activity
 
 _T_API = float(cfg_get("超时.接口请求"))
 
@@ -1005,7 +1005,7 @@ def _archive_mine(kind, target_id, text):
     那边会拿 自己发过的() 认出来（同一句、同一去处、一分钟内），不记第二遍。
     """
     try:
-        from 核心.聊天档案 import record as _record
+        from 核心.框架.聊天档案 import record as _record
         _record(kind, "我", str(text), me=True, chat=str(target_id),
                 uid=str(target_id))
         _我发过.append((kind, str(target_id), str(text), 我的号(), time.time()))
@@ -1056,7 +1056,7 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
     # 忙时快捷回复、待回复补发这两条漏了——18:57 那条「100000001 华为上身？」
     # 就是忙时快捷回复照抄群友整活句漏出去的。
     try:
-        from 核心.运行状态 import scrub_qq as _scrub_qq
+        from 核心.框架.运行状态 import scrub_qq as _scrub_qq
         text = _scrub_qq(text)
     except Exception:                    # noqa: BLE001
         pass
@@ -1080,7 +1080,7 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
         log("[发送] %s %s: %s" % (kind, target_id, str(chunks[0])))
     if kind != "private":
         try:
-            from 核心.运行状态 import note_group_spoke
+            from 核心.框架.运行状态 import note_group_spoke
             note_group_spoke(target_id)        # 记下"她刚在这个群说过话"
         except Exception:                      # noqa: BLE001
             pass
@@ -1109,7 +1109,7 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
             remember_sent(mid)
         if index < len(chunks) - 1:
             try:
-                from 核心.模型判断 import gap_seconds
+                from 核心.框架.模型判断 import gap_seconds
                 wait = gap_seconds(chunks[index], chunks[index + 1])
             except Exception:                    # noqa: BLE001
                 wait = 0.0                       # 判断层都没了，就别再干等
@@ -1219,7 +1219,7 @@ def post_qzone(content, routine=None, images=None):
     if not content:
         return False, "内容不能为空"
     # 公共门禁（文档 A P5a）：PAUSE 在 → 只提议；新主题 → 默认要老主顾点头
-    from 核心.运行状态 import paused as _paused
+    from 核心.框架.运行状态 import paused as _paused
     if _paused():
         log("[门禁] 这条说说没发：PAUSE 在，只提议不动手")
         return False, "公共门禁拦下：PAUSE 在"
@@ -1281,12 +1281,12 @@ def handle_poke(event):
         log("[戳一戳] 她正睡着，不回戳")
         return
     # 「戳一戳」这一档：必回 / 模型判断（下面让模型定）/ 预设概率
-    from 核心.运行状态 import 过闸 as _过闸_戳
+    from 核心.框架.运行状态 import 过闸 as _过闸_戳
     _闸_戳 = _过闸_戳("poke")
     if _闸_戳 is False:
         log("[戳一戳] 这档是「预设概率」，这次没轮到，不回戳")
         return
-    from 核心.模型判断 import yes_no
+    from 核心.框架.模型判断 import yes_no
     if _闸_戳 is None:
         # 模型判断档：回不回戳问她。忙不忙只写进判断依据，不一票否决
         busy = "（手头正在「%s」，有点忙）" % act.get("title") if act.get("busy") else ""
@@ -1299,7 +1299,7 @@ def handle_poke(event):
     log("[戳一戳] 已回戳 %s" % uid)
     if yes_no("刚回戳了对方一下。要说句话吗？一句就够，也可以不说。",
               default=False, tag="戳后回话"):
-        from 核心.情绪引擎 import compose        # 延迟导入，避免循环
+        from 核心.插件.情绪.情绪引擎 import compose        # 延迟导入，避免循环
         line = compose("有人戳了你一下，回一句话的反应，可以傲娇或者嫌烦",
                        max_tokens=30)
         if line:
@@ -1368,7 +1368,7 @@ def maybe_random_poke(gid, uid):
     cfg = CFG.get("poke")
     if not cfg["enable"] or not gid or not uid:
         return
-    from 核心.模型判断 import yes_no
+    from 核心.框架.模型判断 import yes_no
     if not yes_no("你刚在群里说完话。想不想顺手戳一下刚才跟你说话的人？"
                   "无聊的客套就别戳了。", default=False, tag="主动戳"):
         return
@@ -1629,7 +1629,7 @@ def _起处理器(event):
         设当前号(号)
         旧平 = 设平台(平)
         try:
-            from 核心.对话大脑 import handle_message       # 延迟导入，避免循环依赖
+            from 核心.框架.对话大脑 import handle_message       # 延迟导入，避免循环依赖
             handle_message(event, SEM)
         except Exception as e:                             # noqa: BLE001
             log("[入站] 处理事件出错（号 %s）：%s" % (号 or "?", e))
@@ -1679,7 +1679,7 @@ class Handler(BaseHTTPRequestHandler):
             body = {"ok": True, "model": CFG["deepseek"]["model"],
                     "key_ready": bool(CFG["deepseek"].get("api_key"))}
             try:
-                from 核心.记忆卡片 import context_usage
+                from 核心.插件.记忆学习.记忆卡片 import context_usage
                 body["context"] = context_usage()
             except Exception:                     # noqa: BLE001
                 pass

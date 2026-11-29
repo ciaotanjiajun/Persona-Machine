@@ -35,20 +35,20 @@ if _人格:
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from 核心.运行状态 import CFG, log
+from 核心.框架.运行状态 import CFG, log
 from 通道.消息通道 import (Handler, heart_age_loop, )
-from 核心.定时任务 import auto_loop, daily_greet_loop, reminder_loop
-from 核心.好友申请 import request_loop
-from 核心.生活现场 import goal_loop as purpose_loop
-from 核心.夜间维护 import loop as night_loop
-from 核心.日程管理 import warm_up
+from 核心.插件.定时维护.定时任务 import auto_loop, daily_greet_loop, reminder_loop
+from 核心.插件.定时维护.好友申请 import request_loop
+from 核心.插件.生活.生活现场 import goal_loop as purpose_loop
+from 核心.插件.定时维护.夜间维护 import loop as night_loop
+from 核心.插件.日程.日程管理 import warm_up
 
-from 核心.学习引擎 import learning_loop
+from 核心.插件.记忆学习.学习引擎 import learning_loop
 
 def main():
     # 跨会话上下文：把每人说过的话从聊天档案回填（模块加载完之后再做，避免循环导入）
     try:
-        from 核心.运行状态 import load_user_lines
+        from 核心.框架.运行状态 import load_user_lines
         load_user_lines()
     except Exception as e:                       # noqa: BLE001
         log("回填跨会话发言失败: %s" % e)
@@ -57,7 +57,7 @@ def main():
     # 几个人格各跑一个进程，端口撞了第二个根本绑不上 —— 说清是谁占了，别让人对着
     # "Address already in use" 猜是哪一个她。
     try:
-        from 核心.运行状态 import 人格 as _人格名, 端口占用者 as _占
+        from 核心.框架.运行状态 import 人格 as _人格名, 端口占用者 as _占
         _别人 = _占(port, 排除=_人格名)
         if _别人:
             log("端口 %s 已经被「%s」占了（数据/%s/网络配置.yaml 里写着同一个 listen_port）"
@@ -75,7 +75,7 @@ def main():
     except Exception as e:                       # noqa: BLE001
         log("MCP 探测失败: %s" % e)
     try:
-        from 核心.运行状态 import endpoint_summary
+        from 核心.框架.运行状态 import endpoint_summary
         log("端点：%s" % endpoint_summary())        # 一个号一段，各报各的
     except Exception as e:                       # noqa: BLE001
         log("端点探测失败: %s" % e)
@@ -115,7 +115,7 @@ def main():
            "开" if CFG.get("reply_quote_private") else "关")))
     log("=" * 56)
     try:                       # 群近况、会话历史都是 聊天全档 的视图：全部模块加载完之后再派生
-        from 核心.运行状态 import load_group_recent, rebuild_sessions
+        from 核心.框架.运行状态 import load_group_recent, rebuild_sessions
         load_group_recent()
         rebuild_sessions()
     except Exception as e:     # noqa: BLE001
@@ -134,7 +134,7 @@ def main():
 
     def _warm_meme():
         try:                       # 梗词典的索引有 6881 个键，提前建好，别让第一条消息等
-            from 核心.网络梗库 import available, _index
+            from 核心.插件.网络.网络梗库 import available, _index
             if available():
                 _index()
         except Exception as e:     # noqa: BLE001

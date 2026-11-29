@@ -12,7 +12,7 @@
 
 import time
 
-from 核心.运行状态 import log
+from 核心.框架.运行状态 import log
 
 # OneBot11 标准动作：换谁都得有
 STANDARD = {
@@ -49,7 +49,7 @@ def _条(号=""):
     以前是一份全局 PROTO：两个号一起跑时，A 号没有空间接口被判死，
     B 号有也一起被关掉 —— 一个号的短板拖累另一个号。
     """
-    from 核心.运行状态 import 当前号, 主号
+    from 核心.框架.运行状态 import 当前号, 主号
     名 = str(号 or 当前号() or 主号() or "默认")
     return PROTO["按端"].setdefault(名, {"name": "", "ext": True, "ts": 0.0})
 
@@ -62,7 +62,7 @@ def probe(onebot_api):
     现在改成探一个只读的扩展接口（get_profile_like：查自己收到多少赞），
     它答得上来就说明这套扩展在；答不上来先按在跑，等第一次调用失败再关（见 判失败）。
     """
-    from 核心.运行状态 import 端点表, 设当前号
+    from 核心.框架.运行状态 import 端点表, 设当前号
     表 = 端点表()
     if not 表:
         log("[协议] 没有端点可探（网络配置.yaml 里既没有 端点: 也没有 onebot_url）")
@@ -114,7 +114,7 @@ def 判失败(act):
 
 
 def _条名():
-    from 核心.运行状态 import 当前号
+    from 核心.框架.运行状态 import 当前号
     return 当前号() or "主号"
 
 
@@ -182,7 +182,7 @@ def 事件平台(事件, 退回="QQ"):
         号 = str(事件.get("self_id") or "").strip()
         if 号:
             try:
-                from 核心.运行状态 import 端点
+                from 核心.框架.运行状态 import 端点
                 段 = 端点(号) or {}
                 名 = str(段.get("平台") or "").strip()
                 if 名 in _台别名.values():

@@ -1,0 +1,307 @@
+"""配置加载：多份 YAML 合并、必需项校验、热加载检测。
+
+只负责「读文件 → 得到一份 CFG 字典」，不持有全局，
+因此可以被单独导入和测试，不依赖 运行状态，避免循环依赖。
+
+这里不存默认值：配置文件就是唯一真相。缺了哪一项由 required_missing()
+点名，启动入口据此拒绝启动。以前代码里也写着同样的数字，改配置不改代码
+就是两套真相；配置写错还会被默认值悄悄吃掉，看着一切正常，其实用的旧值。
+"""
+
+import os
+
+from ruamel.yaml import YAML
+
+_YAML = YAML()
+_YAML.preserve_quotes = True
+_YAML.allow_unicode = True
+
+# 网络配置.yaml 能往里写的键。前三个是**监听口**（一个进程一份，端口不能撞）；
+# 「主号 + 端点」是**端点表**：一个号一段，谁投递进来（self_id）就用谁的地址回话。
+# onebot_url / onebot_token / self_qq 是老写法（只有一个号时的样子），
+# 只留着读旧文件：真读了会由 运行状态 合成一条端点，并在控制台里显示成端点表。
+NETWORK_KEYS = ("listen_host", "listen_port", "listen_path", "主号", "端点",
+                "onebot_url", "onebot_token", "self_qq")
+
+# 必须有的只有监听口。端点那边二选一：要么有 端点: 一段，要么有老的 onebot_url
+# —— 两样都没有她不知道该往哪发话，所以那条由 网络缺什么() 单独查。
+NETWORK_REQUIRED = ("listen_host", "listen_port", "listen_path")
+
+# 代码会去读的配置项，按「该写在哪个文件」分组。
+# 少任何一项，启动入口逐条报出来并退出：宁可开不起来，也不要带着默认值跑。
+REQUIRED = {
+    "人设卡片.yaml": (
+        "persona", "名字", "外貌", "配色", "服饰",
+    ),
+    "模型配置.yaml": (
+        "context_forget", "context_messages", "context_min_keep",
+        "deepseek", "trigger_prefix",
+    ),
+    "行为规则.yaml": (
+        "agent.enable", "arbiter", "auto.backlog", "auto.daily_greet",
+        "auto.daily_greet.report_min_gap_minutes",
+        "auto.play.exclude", "auto.play.min_gap_minutes", "auto.profile_like",
+        "auto.qzone_comment", "auto_memory", "concurrency",
+        "desktop.keep_alive", "diary.every_messages", "diary.inject_recent",
+        "diary.keep", "diary.keep_days", "diary.max_chars", "forward.enable",
+        "forward.max_chars", "forward.max_messages", "group_at_only",
+        "group_blacklist", "group_enable", "group_interject.at_follow_seconds", "reply_chance",
+        "interaction.auto_accept_friend",
+        "group_memory", "group_whitelist", "image.enable",
+        "image.inline_small_kb", "image.max_mb", "image.max_per_msg",
+        "image.ocr", "image.ocr_max_chars", "image.ocr_max_kb",
+        "image.ocr_max_per_msg", "image_gen", "interaction",
+        "learning.record_own", "mcp.enable",
+        "memory_max_chars", "paths.downloads",
+        "poke", "reply_delay.enable", "reply_split_douyin",
+        "reply_gate.private", "reply_gate.group_at", "reply_gate.group_free",
+        "reply_gate.proactive", "reply_gate.poke",
+        "reply_hard_chars", "reply_hard_messages", "reply_quote_group",
+        "reply_quote_private", "reply_quote_streak_seconds",
+        "self.panel_inject", "self.public_require_confirm", "self.panel_max_chars",
+        "shell.max_output", "sticker", "voice",
+        "watchdog.restart_qq", "watchdog.quiet_minutes", "weather_city",
+        "backup.keep", "group_interject.max_per_hour", "memory_max_per_user",
+        # 从 参数配置.yaml 搬过来的「功能自己的数」（2026-11-26）
+        "超时.语音合成", "超时.视频解析", "超时.接口请求", "超时.接口长请求",
+        "超时.生图", "间隔.问候检查分钟", "间隔.记忆维护轮询秒",
+        "间隔.协议端探活秒", "间隔.协议端失败轮数",
+        "间隔.目的提炼分钟", "上限.图片描述缓存", "上限.跨会话发言条数",
+        "生活.每天事件数", "目的.过期小时",
+        "记忆.一级天数", "记忆.二级天数", "记忆.三级天数", "记忆.删除天数",
+        "记忆.间隔倍数", "记忆.热层字数", "记忆.摘要天数", "记忆.检索条数",
+        "记忆.相关阈值", "记忆.向量维度",
+        "情绪.凉得快慢", "情绪.疲惫恢复", "情绪.开口基线", "情绪.信任起手",
+    ),
+    # 通用禁令：一个人格一套，跟账号无关，所以放 数据/ 外层
+    "通用规则.yaml": (
+        "rules",
+    ),
+    # 机器自己的节奏：线程节拍、会话缓存、媒体与文件记多久、日志留多大。
+    # 功能自己的数（记忆 / 日程 / 生图 / 语音 / 看图 / 接口拓展…）在 行为规则.yaml，
+    # 跟着那件本事走 —— 一个数只有一处。
+    # 名单是唯一的例外：owners / 私聊准入禁入 是「这个人是谁」，所有本事都照着它
+    # 认人（指令权限 / 私聊准入 / 记忆标签 / 定时任务报给谁），所以它是机器基础参数，
+    # 不是哪个扩展的选项（2026-11-27 用户：「主人名单不是机器参数吗，在 astrbot 属于基础」）。
+    "参数配置.yaml": (
+        "基础.定时任务轮询秒", "基础.维护检查分钟", "基础.会话缓存条数",
+        "基础.最近媒体有效期秒", "基础.最近文件有效期秒", "基础.事件日志MB",
+        "基础.好友申请轮询秒", "owners", "private_whitelist", "private_blacklist",
+    ),
+    "网络配置.yaml": NETWORK_REQUIRED,
+    "密钥配置.yaml": (
+        "deepseek.api_key",
+    ),
+}
+
+
+def _read_yaml(path):
+    """读 YAML；文件不存在或损坏时返回 {}，不抛给调用方。"""
+    if not path or not os.path.exists(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = _YAML.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def read_secrets(path):
+    """读取 密钥配置.yaml。
+
+    每个用途一个字段：
+        brain_key: Bot脑子，对话、判断、读图、日程、记忆提炼
+        image_key: Bot生图，绘图
+        bilibili_sessdata: 老的 B 站网页登录态。**已经不用了**：B 站现在走「连接」的
+                           哔哩哔哩协议端（通道/哔哩哔哩.py），cookie 在账号信息.yaml 里。
+                           留着只为兼容旧配置，别再往这儿填东西
+    """
+    out = {}
+    if not path or not os.path.exists(path):
+        return out
+    for key, value in (_read_yaml(path) or {}).items():
+        value = str(value or "").strip().strip("'\"")
+        if value:
+            out[str(key).strip()] = value
+    return out
+
+
+def merge(layers, secrets, network, legacy=None):
+    """按顺序叠加多份配置，再合入密钥与网络（纯函数，方便单测）。
+
+    layers 的顺序就是优先级：人设.yaml → 模型.yaml → 行为规则.yaml → 参数.yaml，
+    后面的覆盖前面的；网络配置.yaml 永远最后覆盖，且只认 NETWORK_KEYS 里那几个键。
+    """
+    cfg = {}
+
+    for layer in list(layers) + ([legacy] if legacy else []):
+        for key, value in (layer or {}).items():
+            # 模型这个槽以前只叫 deepseek，其实它装的是「任意 OpenAI 兼容接口」：
+            # 换中转、换厂商、换本地 llama.cpp 都是改 base_url + model 两行。
+            # 所以三个名字都认，配置里写 模型: 或 llm: 一样能起来，老配置不用动。
+            if key in ("deepseek", "模型", "llm") and isinstance(value, dict):
+                cfg.setdefault("deepseek", {}).update(value)
+            else:
+                cfg[key] = value
+
+    # 中性名字与老名字指同一份：代码里读 CFG["deepseek"] 的地方不用改，
+    # 新写的模块可以读 CFG["模型"]，两边看到的是同一个 dict。
+    cfg.setdefault("deepseek", {})
+    cfg["模型"] = cfg["deepseek"]
+
+    # 密钥：密钥配置.yaml，brain_key 给对话，image_key 给生图
+    sec = secrets or {}
+    api_key = sec.get("brain_key") or ""
+    if api_key:
+        cfg.setdefault("deepseek", {})["api_key"] = str(api_key)
+
+    img_key = sec.get("image_key") or ""
+    if img_key:
+        cfg.setdefault("image_gen", {})["api_key"] = str(img_key)
+
+    # 官方搜索/抓取 key：对话走中转站时可以先不填；填了搜索就优先走
+    # api.deepseek.com 的 /v1/tools/search，失败再回落自建抓取。
+    search_key = sec.get("search_key") or ""
+    if search_key:
+        cfg["search_key"] = str(search_key).strip()
+
+    # B 站登录态：搜梗时带上，减少风控并读取评论区
+    sess = sec.get("bilibili_sessdata") or ""
+    if sess:
+        cfg["bilibili_sessdata"] = str(sess).strip()
+
+    # 名单：参数页按「路径首段」分组，摊成顶层键只会挤进「其它参数」，
+    # 所以在文件里写成一段 `名单: {owners, private_whitelist, private_blacklist}`，
+    # 合并时摊回顶层 —— 代码里 CFG["owners"] 那几十处一行都不用改。
+    # 它属于「这个人是谁」，不是某件本事的选项（2026-11-27）。
+    名单 = cfg.pop("名单", None)
+    if isinstance(名单, dict):
+        for _k, _v in 名单.items():
+            cfg[str(_k)] = _v
+
+    # 网络：网络配置.yaml 优先级最高，且只覆盖 NETWORK_KEYS 里那几个键
+    for key in NETWORK_KEYS:
+        if isinstance(network, dict) and key in network:
+            cfg[key] = network[key]
+
+    return cfg
+
+
+def 网络缺什么(cfg):
+    """端点那边还缺什么：返回 [(键, 该写在哪个文件)]，空表示够用。
+
+    端点表有两种写法，认一种就行：
+      · 端点: 一段（一个号一段，uin / url / token）—— 现在的写法，多号靠它；
+      · onebot_url（老写法，只有一个号时的样子）—— 读旧文件的时候用。
+    两样都没有 = 她不知道该往哪发话，这跟「漏填一个键」一样是真出错，不是能用默认值糊过去的事。
+    """
+    端点 = (cfg or {}).get("端点")
+    if isinstance(端点, (list, tuple)):
+        for 条 in 端点:
+            if isinstance(条, dict) and str(条.get("url") or "").strip():
+                return []
+    if str((cfg or {}).get("onebot_url") or "").strip():
+        return []
+    return [("端点 或 onebot_url", "网络配置.yaml")]
+
+
+def load(config_paths, secrets_path="", network_path="", legacy_path=""):
+    """读磁盘上的多份配置并合并。config_paths 按优先级从低到高排列。"""
+    layers = [_read_yaml(path) for path in config_paths]
+    return merge(layers,
+                 read_secrets(secrets_path),
+                 _read_yaml(network_path),
+                 _read_yaml(legacy_path))
+
+
+def _has(cfg, path):
+    """按 'a.b' 一层层找下去，键在就算有（值是空串/0/False 也算有）。"""
+    node = cfg
+    for part in str(path).split("."):
+        if not isinstance(node, dict) or part not in node:
+            return False
+        node = node[part]
+    return True
+
+
+def required_missing(cfg):
+    """返回 [(键, 该写在哪个文件)]；空列表表示配置齐全。
+
+    只在启动时跑一次：配置是人写的，手滑删掉一段、改错缩进都会让键消失，
+    与其等到半夜某个功能突然按默认值跑，不如启动就报出来。
+    """
+    return [(path, where)
+            for where, paths in REQUIRED.items()
+            for path in paths
+            if not _has(cfg, path)]
+
+
+class Watcher(object):
+    """记录文件 mtime，用于「改完自动热加载」。"""
+
+    def __init__(self, *paths):
+        self.paths = [p for p in paths if p]
+        self._seen = {}
+
+    def changed(self):
+        """返回发生变化的文件名列表；首次调用只登记，不算变化。"""
+        changed = []
+        for path in self.paths:
+            try:
+                mtime = os.path.getmtime(path)
+            except OSError:
+                continue
+            old = self._seen.get(path)
+            if old is None:
+                self._seen[path] = mtime          # 首次只登记
+                continue
+            if mtime != old:
+                self._seen[path] = mtime
+                changed.append(os.path.basename(path))
+        return changed
+
+
+# ---------------------------------------------------------------- 权限
+# 谁能用、哪个群能进，全部只读配置，不另写规则；brain 和定时任务都从这里取。
+# 这样"谁是管理员"只有一处，不会散落在十几个地方各写一遍。
+
+def _now():
+    """拿当前生效的配置（延迟导入：本模块是被 运行状态 导入的，不能在导入期反过来用 CFG）。"""
+    from 核心.框架.运行状态 import CFG
+    return CFG
+
+
+def is_admin(uid):
+    """是不是管理员（owners 列表里第一个之外也都算）。"""
+    owners = [str(x) for x in _now().get("owners")]
+    return str(uid) in owners
+
+
+def private_allowed(uid):
+    """私聊是否放行：黑名单优先，白名单留空表示所有人。"""
+    uid = str(uid)
+    black = [str(x) for x in _now().get("private_blacklist")]
+    if "*" in black or uid in black:
+        return False
+    white = [str(x) for x in _now().get("private_whitelist")]
+    if not white:
+        return True
+    return "*" in white or uid in white
+
+
+def group_allowed(gid):
+    """群是否放行：名单留空 = 不开放任何群。"""
+    gid = str(gid)
+    black = [str(x) for x in _now().get("group_blacklist")]
+    if gid in black:
+        return False
+    white = [str(x) for x in _now().get("group_whitelist")]
+    return "*" in white or gid in white
+
+
+def member_blocked(uid):
+    """群成员黑名单（在群放行之后单独判断，'*' 放行时仍然生效）。"""
+    uid = str(uid)
+    black = [str(x) for x in _now().get("group_blacklist")]
+    return uid in black

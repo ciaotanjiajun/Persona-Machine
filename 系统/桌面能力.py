@@ -25,7 +25,7 @@ import subprocess
 import sys
 import time
 
-from 核心.运行状态 import APPS, 机器根, cfg_get, log
+from 核心.框架.运行状态 import APPS, 机器根, cfg_get, log
 
 
 #### 一、看屏幕 ####
@@ -58,7 +58,7 @@ def _tessdata_dir():
     素材/文字语料 自带一份 chi_sim，优先用它。
     """
     try:
-        from 核心.运行状态 import 机器根 as _root
+        from 核心.框架.运行状态 import 机器根 as _root
     except Exception:                              # noqa: BLE001
         _root = os.path.dirname(os.path.dirname(os.path.dirname(
             os.path.abspath(__file__))))
@@ -728,7 +728,7 @@ _DANGER_RE = (
 
 def downloads_dir():
     """下载目录：配置留空就用 media/<机器人QQ>/Downloads；相对路径按项目根解析。"""
-    from 核心.运行状态 import media_dir
+    from 核心.框架.运行状态 import media_dir
 
     path = os.path.expanduser(str(cfg_get("paths.downloads")))
     if path and not os.path.isabs(path):

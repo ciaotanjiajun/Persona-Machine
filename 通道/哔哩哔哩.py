@@ -21,7 +21,7 @@ import threading
 import time
 from contextlib import contextmanager
 
-from 核心.运行状态 import (cfg_get, 设当前号, 设平台, 端点表, log,
+from 核心.框架.运行状态 import (cfg_get, 设当前号, 设平台, 端点表, log,
                            yaml_dump, yaml_load, _data_path)
 
 状态路径 = _data_path("B站状态.yaml")
