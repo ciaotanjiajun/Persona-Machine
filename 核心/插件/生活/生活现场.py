@@ -615,3 +615,14 @@ def _注册能力():
 
 
 _注册能力()
+
+
+def _注册服务():
+    try:
+        from 核心.框架.服务 import 注册服务
+        注册服务("生活.goal", goal_loop, 线程名="purpose")
+    except Exception:            # noqa: BLE001
+        pass
+
+
+_注册服务()

@@ -441,3 +441,23 @@ def _注册能力():
 
 
 _注册能力()
+
+
+def _warm_service():
+    """梗词典预热服务：索引有几千个键，提前建好，别让第一条消息等。"""
+    try:
+        if available():
+            _index()
+    except Exception:            # noqa: BLE001
+        pass
+
+
+def _注册服务():
+    try:
+        from 核心.框架.服务 import 注册服务
+        注册服务("梗.warm", _warm_service, 线程名="meme-warm")
+    except Exception:            # noqa: BLE001
+        pass
+
+
+_注册服务()

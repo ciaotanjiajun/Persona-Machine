@@ -401,3 +401,14 @@ def backup_size(path):
         return "?"
 
 
+
+
+def _注册服务():
+    try:
+        from 核心.框架.服务 import 注册服务
+        注册服务("夜间维护.loop", loop, 线程名="night-work")
+    except Exception:            # noqa: BLE001
+        pass
+
+
+_注册服务()

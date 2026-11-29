@@ -1376,3 +1376,14 @@ def _注册能力():
 
 
 _注册能力()
+
+
+def _注册服务():
+    try:
+        from 核心.框架.服务 import 注册服务
+        注册服务("日程.warm_up", warm_up, 线程名="schedule")
+    except Exception:            # noqa: BLE001
+        pass
+
+
+_注册服务()

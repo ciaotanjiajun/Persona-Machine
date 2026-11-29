@@ -1196,3 +1196,16 @@ def memory_maintenance_loop():
     """兼容旧入口：不再常驻，交给夜间维护调度。留个空转会误导人，直接不启动。"""
     log("[记忆] 每日维护已并入睡眠时段（见 核心/夜间维护.py）")
     return
+
+
+def _注册服务():
+    try:
+        from 核心.框架.服务 import 注册服务
+        注册服务("定时任务.auto", auto_loop, 线程名="auto-tasks")
+        注册服务("定时任务.reminder", reminder_loop, 线程名="reminders")
+        注册服务("定时任务.daily_greet", daily_greet_loop, 线程名="daily-greet")
+    except Exception:            # noqa: BLE001
+        pass
+
+
+_注册服务()

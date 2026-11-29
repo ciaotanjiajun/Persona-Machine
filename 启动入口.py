@@ -37,13 +37,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from 核心.框架.运行状态 import CFG, log
 from 通道.消息通道 import (Handler, heart_age_loop, )
-from 核心.插件.定时维护.定时任务 import auto_loop, daily_greet_loop, reminder_loop
-from 核心.插件.定时维护.好友申请 import request_loop
-from 核心.插件.生活.生活现场 import goal_loop as purpose_loop
-from 核心.插件.定时维护.夜间维护 import loop as night_loop
-from 核心.插件.日程.日程管理 import warm_up
-
-from 核心.插件.记忆学习.学习引擎 import learning_loop
+# 插件服务（定时任务/好友/生活/夜间/日程/学习/梗预热）走「服务表」发现并拉起，
+# 不再 from 核心.插件.X import y_loop 硬 import（彻底解耦，插件可拆仓）。
 
 def main():
     # 跨会话上下文：把每人说过的话从聊天档案回填（模块加载完之后再做，避免循环导入）
@@ -144,27 +139,17 @@ def main():
         rebuild_sessions()
     except Exception as e:     # noqa: BLE001
         log("从聊天全档派生失败: %s" % e)
-    threading.Thread(target=auto_loop, daemon=True, name="auto-tasks").start()
-    threading.Thread(target=reminder_loop, daemon=True, name="reminders").start()
-    threading.Thread(target=daily_greet_loop, daemon=True, name="daily-greet").start()
-    threading.Thread(target=learning_loop, daemon=True, name="learning").start()
-    threading.Thread(target=warm_up, daemon=True, name="schedule").start()
+    # 插件服务（定时任务/好友/生活/夜间/日程/学习/梗预热）：从服务表发现并各开守护线程，
+    # 不再逐个硬 import（插件可拆仓）。框架自有服务（协议端看门狗）单独拉。
     threading.Thread(target=heart_age_loop, daemon=True, name="proto-watch").start()
-    threading.Thread(target=request_loop, daemon=True,
-                     name="friend-requests").start()
-    threading.Thread(target=purpose_loop, daemon=True, name="purpose").start()
+    try:
+        from 核心.框架.服务 import 拉起全部 as _拉服务, 服务清单
+        _n = _拉服务()
+        log("插件服务已拉起 %d 个：%s" % (
+            _n, "、".join(s["线程名"] for s in 服务清单() if s["已起"])))
+    except Exception as e:     # noqa: BLE001
+        log("拉起插件服务失败: %s" % e)
 
-    threading.Thread(target=night_loop, daemon=True, name="night-work").start()
-
-    def _warm_meme():
-        try:                       # 梗词典的索引有 6881 个键，提前建好，别让第一条消息等
-            from 核心.插件.网络.网络梗库 import available, _index
-            if available():
-                _index()
-        except Exception as e:     # noqa: BLE001
-            log("梗词典预热失败: %s" % e)
-
-    threading.Thread(target=_warm_meme, daemon=True, name="meme-warm").start()
     log("协议端看门狗已启动：只看心跳（协议端每 30 秒推一次），不再轮询 get_status")
     # 备份和记忆维护都不再单独定时：她睡着以后由「夜间维护」一起做
     # （睡着的时段没人说话、磁盘闲着，正是搬几十上百兆的时候）
