@@ -139,12 +139,26 @@ class 插件加载器:
             return None
         return self._跑(测, ctx)
 
-    def 调事件(self, 事件种, ctx):
+    def 调事件(self, 事件种们, ctx):
+        """调事件钩子。`事件种们` 可以是 str 或 list[str]，按顺序匹配，
+        再兜底 `@on_event("*")`。谁返回 dict 谁短路。
+
+        约定：@on_event("poke") 匹配细种（notice_type），
+        @on_event("notice") 匹配大类（post_type），@on_event("*") 全收。
+        """
+        if isinstance(事件种们, str):
+            事件种们 = [事件种们]
         def 测(钩, 实例):
-            for 函 in 钩["event"].get(事件种, []) + 钩["event"].get("*", []):
-                回 = 函(ctx)
-                if isinstance(回, dict):
-                    return 回
+            桶 = 钩["event"]
+            顺序 = []
+            for 种 in list(事件种们) + ["*"]:
+                if 种 not in 顺序:
+                    顺序.append(种)
+            for 种 in 顺序:
+                for 函 in 桶.get(种, []):
+                    回 = 函(ctx)
+                    if isinstance(回, dict):
+                        return 回
             return None
         return self._跑(测, ctx)
 

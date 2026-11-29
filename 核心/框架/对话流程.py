@@ -33,6 +33,25 @@ def 阶段_事件分流(ctx: 消息上下文) -> bool:
 
     try:
         脑.maybe_reload_config()
+        # ---- 事件钩子：非 message 事件先过 @on_event 插件，谁返回 dict 谁拦 ----
+        # 事件种两层匹配：细种（notice_type/子类）→ 大类（post_type）→ "*" 全收。
+        _post_type = event.get("post_type")
+        if _post_type != "message":
+            try:
+                from 核心.框架.插件加载器 import 取加载器
+                _种们 = [s for s in (
+                    event.get("notice_type"), event.get("request_type"),
+                    event.get("sub_type"), event.get("meta_event_type"),
+                    _post_type,
+                ) if s]
+                _ev = _种们[0] if _种们 else (_post_type or "unknown")
+                ctx.事件种 = _ev
+                _插件回 = 取加载器().调事件(_种们, ctx)
+                if isinstance(_插件回, dict):
+                    return False      # 事件插件已拦截，不再走下面的默认分流
+            except Exception as e:                    # noqa: BLE001
+                log("[插件] 事件钩子调度出错: %s" % e)
+
         if event.get("post_type") == "notice":
             log("[事件] notice %s/%s user=%s target=%s group=%s" % (
                 event.get("notice_type"), event.get("sub_type"),
