@@ -1221,6 +1221,27 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
     return True
 
 
+def 阶段_消息钩子(ctx: 消息上下文) -> bool:
+    """消息钩子调度 —— 让 @on_message 插件拦截/改写普通消息。
+
+    在「阶段_指令处理」判定不是指令（返回 True）之后、「阶段_LLM回复」之前跑。
+    指令消息已被上一阶段短路，走不到这里；到这儿的都是要走 LLM 的普通消息。
+
+    约定（与 @on_command 一致）：插件钩子返回 dict（如 {"已处理": True}）即拦截，
+    由插件自己负责发消息；返回 None 继续下一个插件 / 基础对话（LLM）。
+    """
+    脑 = _脑()
+    log = 脑.log
+    try:
+        from 核心.框架.插件加载器 import 取加载器
+        _插件回 = 取加载器().调消息(ctx)
+        if isinstance(_插件回, dict):
+            return False      # 消息插件已处理（拦截），不再走 LLM
+    except Exception as e:                        # noqa: BLE001
+        log("[插件] 消息钩子调度出错: %s" % e)
+    return True               # 没人接 → 继续走 LLM
+
+
 def 阶段_LLM回复(ctx: 消息上下文) -> bool:
     """LLM 回复：组装 system_prompt + 调 agent_turn + 分片发送。管线终点。"""
     脑 = _脑()
