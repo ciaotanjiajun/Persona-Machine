@@ -1442,13 +1442,13 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                     _hist_chars = sum(len(str(m.get("content") or ""))
                                       for m in get_history(key))
                     _room = max(20000, _cap - _hist_chars - len(system_prompt))
-                    _lines = ctx.splitlines()
+                    _lines = _群近况.splitlines()
                     _ck = (str(event.get("group_id")), len(_lines), _room)
                     _cache = GROUP_CLIP_CACHE.get(str(event.get("group_id")))
                     if _cache and _cache[0] == _ck:
-                        ctx = _cache[1]                  # 同一批行数，直接复用
+                        _群近况 = _cache[1]                  # 同一批行数，直接复用
                     else:
-                        ctx = _clip(_lines, _room)
+                        _群近况 = _clip(_lines, _room)
                         GROUP_CLIP_CACHE[str(event.get("group_id"))] = (_ck, _群近况)
                 except Exception as e:            # noqa: BLE001
                     log("[上下文] 群近况按剩余额度截断失败，直接给全量: %s" % e)

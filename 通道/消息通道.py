@@ -1629,9 +1629,7 @@ def _起处理器(event):
         设当前号(号)
         旧平 = 设平台(平)
         try:
-            from 核心.框架.对话大脑 import handle_message       # 延迟导入，避免循环依赖
-            from 核心.框架.管线入口 import 走管线, 挂处理器       # 管线接管（处理仍委托 handle_message）
-            挂处理器(handle_message)
+            from 核心.框架.管线入口 import 走管线     # 管线接管：5 阶段流程替代 handle_message
             走管线(event, SEM)
         except Exception as e:                             # noqa: BLE001
             log("[入站] 处理事件出错（号 %s）：%s" % (号 or "?", e))
