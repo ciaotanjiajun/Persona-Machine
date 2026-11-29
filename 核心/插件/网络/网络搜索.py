@@ -312,3 +312,15 @@ def search(query, count=5, need_content=False, ori_question="", timeout=12):
         _CACHE[ck] = (time.time(), rows)
         log("[搜索] %s → %d 条（%s）" % (q, len(rows), src))
     return rows
+
+
+def _注册能力():
+    try:
+        from 核心.框架.能力 import 注册能力
+        注册能力("网络.search", search)
+        注册能力("网络.fetch", fetch)
+    except Exception:            # noqa: BLE001
+        pass
+
+
+_注册能力()

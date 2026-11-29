@@ -132,3 +132,16 @@ def report(limit=8):
     return ["%s（成 %s / 败 %s）：%s" % (k, (v or {}).get("成功", 0), (v or {}).get("失败", 0),
                                     " → ".join((v or {}).get("步骤") or [])[:60])
             for k, v in order]
+
+
+def _注册能力():
+    try:
+        from 核心.框架.能力 import 注册能力
+        注册能力("路线.record", record)
+        注册能力("路线.fail", fail)
+        注册能力("路线.route_prompt", route_prompt)
+    except Exception:            # noqa: BLE001
+        pass
+
+
+_注册能力()

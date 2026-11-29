@@ -69,3 +69,14 @@ def allow(action_name, role="anyone", config=None):
     if gate == "member":
         return role in ("member", "owner")
     return role == "owner"
+
+
+def _注册能力():
+    try:
+        from 核心.框架.能力 import 注册能力
+        注册能力("动作.can_run", can_run)
+    except Exception:            # noqa: BLE001
+        pass
+
+
+_注册能力()

@@ -250,3 +250,20 @@ def request_loop():
         except Exception as e:                        # noqa: BLE001
             log("[好友] 轮询出错: %s" % e)
             time.sleep(60)
+
+
+# ================================================================
+# 能力自注册 —— 把好友申请的「对话能力」登记进框架能力表，对话流程按名取，
+# 不再 import 本模块（彻底解耦，可插拔/拆仓）。运行时服务（request_loop）另行。
+# ================================================================
+def _注册能力():
+    try:
+        from 核心.框架.能力 import 注册能力
+        注册能力("好友.handle_request", handle_request)
+        注册能力("好友.is_friend_note", is_friend_note)
+        注册能力("好友.answer_group_request", answer_group_request)
+    except Exception:            # noqa: BLE001
+        pass
+
+
+_注册能力()

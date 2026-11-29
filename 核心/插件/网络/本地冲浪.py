@@ -1202,3 +1202,14 @@ def do_auto_profile_like():
                 return
         time.sleep(random.uniform(2, 6))
 
+
+
+def _注册能力():
+    try:
+        from 核心.框架.能力 import 注册能力
+        注册能力("冲浪.load_explore", load_explore)
+    except Exception:            # noqa: BLE001
+        pass
+
+
+_注册能力()

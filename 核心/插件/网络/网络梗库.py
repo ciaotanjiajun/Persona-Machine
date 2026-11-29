@@ -427,3 +427,17 @@ def own_report():
         flag = "（待复核）" if rec.get("待复核") else ""
         lines.append("- %s = %s%s" % (w, str(rec.get("意思")), flag))
     return "她私藏的梗（%d 条）：\n%s" % (len(rows), "\n".join(lines))
+
+
+def _注册能力():
+    try:
+        from 核心.框架.能力 import 注册能力
+        注册能力("梗.prefetch", prefetch)
+        注册能力("梗.tool_lookup", tool_lookup)
+        注册能力("梗.update_db", update_db)
+        注册能力("梗.own_report", own_report)
+    except Exception:            # noqa: BLE001
+        pass
+
+
+_注册能力()

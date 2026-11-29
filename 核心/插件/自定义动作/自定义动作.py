@@ -137,3 +137,15 @@ def run_action(name, args, is_owner=False):
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
         return False, f"{type(e).__name__}: {e}"
+
+
+def _注册能力():
+    try:
+        from 核心.框架.能力 import 注册能力
+        注册能力("动作.get_tools", get_tools)
+        注册能力("动作.run_action", run_action)
+    except Exception:            # noqa: BLE001
+        pass
+
+
+_注册能力()

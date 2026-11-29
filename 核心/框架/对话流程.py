@@ -64,8 +64,10 @@ def 阶段_事件分流(ctx: 消息上下文) -> bool:
                 return False
         if event.get("post_type") == "request":
             try:
-                from 核心.插件.定时维护.好友申请 import handle_request
-                handle_request(event)
+                from 核心.框架.能力 import 取能力
+                _hr = 取能力("好友.handle_request")
+                if _hr:
+                    _hr(event)
             except Exception as e:                    # noqa: BLE001
                 log("[好友] 处理申请出错: %s" % e)
             return False
@@ -155,8 +157,9 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
     # QQ 自己的好友系统提示（「请求添加你为好友」「我们已成功添加为好友」）不是他在说话：
     # 递给模型它就照陌生人客服的口吻答，甚至自称「AI 助手」。这里当场拦掉。
     try:
-        from 核心.插件.定时维护.好友申请 import is_friend_note
-        if mtype == "private" and is_friend_note(text):
+        from 核心.框架.能力 import 取能力
+        _ifn = 取能力("好友.is_friend_note")
+        if mtype == "private" and _ifn and _ifn(text):
             log("[好友] 这是加好友的系统提示，不当聊天内容：%s" % text)
             if "请求添加你为好友" in text:
                 from 核心.框架.运行状态 import reply_like_human as _rlh0
@@ -844,8 +847,9 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
     if is_owner and mtype == "private":
         # 主人回「同意」「拒绝」：先兑现挂着的那条群请求，别当普通聊天
         try:
-            from 核心.插件.定时维护.好友申请 import answer_group_request as _answer_req
-            if _answer_req(cmd, target_id):
+            from 核心.框架.能力 import 取能力
+            _answer_req = 取能力("好友.answer_group_request")
+            if _answer_req and _answer_req(cmd, target_id):
                 return False
         except Exception as e:                    # noqa: BLE001
             log("[好友] 处理群请求确认失败: %s" % e)
@@ -880,8 +884,13 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
 
         def _upd():
             try:
-                from 核心.插件.网络.网络梗库 import update_db
-                ok, msg = update_db()
+                from 核心.框架.能力 import 取能力
+                _udb = 取能力("梗.update_db")
+                if not _udb:
+                    send_text("private", str((CFG.get("owners") or [""])[0]),
+                              "📚 梗词典插件没装。")
+                    return
+                ok, msg = _udb()
                 send_text("private", str((CFG.get("owners") or [""])[0]),
                           ("📚 " if ok else "📚 没成：") + msg)
             except Exception as e:            # noqa: BLE001
@@ -894,8 +903,9 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
 
     if cmd in ("她的私梗", "私梗"):
         try:
-            from 核心.插件.网络.网络梗库 import own_report
-            send_notice(mtype, target_id, own_report())
+            from 核心.框架.能力 import 取能力
+            _or = 取能力("梗.own_report")
+            send_notice(mtype, target_id, _or() if _or else "私梗插件没装。")
         except Exception as e:                # noqa: BLE001
             log("[梗百科] 私梗清单失败: %s" % e)
             send_notice(mtype, target_id, "📚 私梗读不出来：%s" % e)
@@ -1389,8 +1399,10 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         # 他这句话里带梗就先把词条查好塞进来：让它接得住，而不是硬猜
         if text:
             try:
-                from 核心.插件.网络.网络梗库 import prefetch as _meme_prefetch
-                system_prompt += _meme_prefetch(text)
+                from 核心.框架.能力 import 取能力
+                _meme_prefetch = 取能力("梗.prefetch")
+                if _meme_prefetch:
+                    system_prompt += _meme_prefetch(text)
             except Exception as e:            # noqa: BLE001
                 log("[梗百科] 预查失败: %s" % e)
         system_prompt += (
@@ -1576,8 +1588,9 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                 "你只是群里一个嘴碎的旅人，不是什么都知道。")
         # 走过一次就记住：以前办过类似的事，把旧路摆出来（走不通让它自己重探）
         try:
-            from 核心.插件.自定义动作.操作路线 import route_prompt as _rp
-            _route = _rp(text) if (is_owner and text) else ""
+            from 核心.框架.能力 import 取能力
+            _rp = 取能力("路线.route_prompt")
+            _route = _rp(text) if (_rp and is_owner and text) else ""
             if _route:
                 system_prompt += _route
         except Exception as e:                # noqa: BLE001

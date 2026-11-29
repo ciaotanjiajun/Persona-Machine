@@ -2929,8 +2929,9 @@ def self_action_text(window_min=45):
     lines = []
     now = time.time()
     try:
-        from 核心.插件.网络.本地冲浪 import load_explore      # 冲浪记录归社交模块
-        hist = load_explore()[:]
+        from 核心.框架.能力 import 取能力
+        _le = 取能力("冲浪.load_explore")
+        hist = _le()[:] if _le else []
     except Exception:                             # noqa: BLE001
         hist = []
     for item in hist:

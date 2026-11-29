@@ -168,7 +168,10 @@ def web_search(query, top=3, timeout=12):
     中转站上不了官方接口时自己抓，接口和字段都对齐，换 key 不用改调用方。
     """
     try:
-        from 核心.插件.网络.网络搜索 import search as _search
+        from 核心.框架.能力 import 取能力
+        _search = 取能力("网络.search")
+        if not _search:
+            return []
         rows = _search(query, count=top, timeout=timeout)
     except Exception as e:                            # noqa: BLE001
         log("[搜索] 失败：%s" % e)
@@ -180,8 +183,9 @@ def web_search(query, top=3, timeout=12):
 def web_fetch(url, timeout=30):
     """抓一个网页的正文（Markdown）。配了官方 key 走 /v1/tools/fetch。"""
     try:
-        from 核心.插件.网络.网络搜索 import fetch as _fetch
-        return _fetch(url, timeout=timeout)
+        from 核心.框架.能力 import 取能力
+        _fetch = 取能力("网络.fetch")
+        return _fetch(url, timeout=timeout) if _fetch else ""
     except Exception as e:                            # noqa: BLE001
         log("[抓取] 失败：%s" % e)
         return ""
@@ -764,8 +768,10 @@ def _tools_now():
     except Exception:                      # noqa: BLE001
         pass
     try:                                   # 自定义动作插件：数据/伊蕾娜/自定义动作/*.py
-        from 核心.插件.自定义动作.自定义动作 import get_tools as _plugin_tools
-        料 = 料 + _plugin_tools()
+        from 核心.框架.能力 import 取能力
+        _plugin_tools = 取能力("动作.get_tools")
+        if _plugin_tools:
+            料 = 料 + _plugin_tools()
     except Exception:                      # noqa: BLE001
         pass
     for item in 料:
@@ -1300,8 +1306,9 @@ def light_turn(messages, uid=""):
                 args = {}
             if fn.get("name") == "meme_wiki":
                 try:
-                    from 核心.插件.网络.网络梗库 import tool_lookup as _meme
-                    out = _meme(args.get("query"))
+                    from 核心.框架.能力 import 取能力
+                    _meme = 取能力("梗.tool_lookup")
+                    out = _meme(args.get("query")) if _meme else "梗词典没装（插件停用了）"
                 except Exception as e:            # noqa: BLE001
                     out = "梗词典没读出来：%s" % e
             else:
@@ -1474,11 +1481,14 @@ def _route_result(goal, used, content):
     if not goal or not used:
         return
     try:
-        from 核心.插件.自定义动作.操作路线 import record as _rec, fail as _fail
-        if str(content or "").strip():
-            _rec(goal, used)
-        else:
-            _fail(goal, "这轮没给出结果")
+        from 核心.框架.能力 import 取能力
+        _rec = 取能力("路线.record")
+        _fail = 取能力("路线.fail")
+        if _rec and _fail:
+            if str(content or "").strip():
+                _rec(goal, used)
+            else:
+                _fail(goal, "这轮没给出结果")
     except Exception as e:                        # noqa: BLE001
         log("[路线] 记录失败: %s" % e)
 
@@ -1673,8 +1683,9 @@ def agent_turn(messages, key, mtype, target_id, uid="", goal=""):
 
             if name == "meme_wiki":
                 try:
-                    from 核心.插件.网络.网络梗库 import tool_lookup as _meme
-                    content = _meme(args.get("query"))
+                    from 核心.框架.能力 import 取能力
+                    _meme = 取能力("梗.tool_lookup")
+                    content = _meme(args.get("query")) if _meme else "梗词典没装（插件停用了）"
                 except Exception as e:            # noqa: BLE001
                     content = "梗词典没读出来：%s" % e
                 messages.append({"role": "tool", "tool_call_id": call.get("id"),
@@ -1771,11 +1782,12 @@ def agent_turn(messages, key, mtype, target_id, uid="", goal=""):
             if name != "run_command":
                 # 自定义动作插件：数据/伊蕾娜/自定义动作/*.py 注册的
                 try:
-                    from 核心.插件.自定义动作.自定义动作 import run_action as _plugin_run
+                    from 核心.框架.能力 import 取能力
+                    _plugin_run = 取能力("动作.run_action")
+                    _can_run = 取能力("动作.can_run")
                     from 核心.框架.配置加载 import is_admin as _is_admin
-                    from 核心.插件.自定义动作.动作权限 import can_run as _can_run
                     _is_own = bool(uid) and _is_admin(uid)
-                    if not _can_run(name, is_owner=_is_own, is_member=True):
+                    if not (_plugin_run and _can_run and _can_run(name, is_owner=_is_own, is_member=True)):
                         messages.append({"role": "tool", "tool_call_id": call.get("id"),
                                          "content": "这个动作不够权限"})
                         continue
@@ -1797,9 +1809,10 @@ def agent_turn(messages, key, mtype, target_id, uid="", goal=""):
                 continue
             try:
                 from 核心.框架.配置加载 import is_admin as _is_admin
-                from 核心.插件.自定义动作.动作权限 import can_run as _can_run
+                from 核心.框架.能力 import 取能力
+                _can_run = 取能力("动作.can_run")
                 _is_own2 = bool(uid) and _is_admin(uid)
-                if not _can_run("run_command", is_owner=_is_own2, is_member=True):
+                if not (_can_run and _can_run("run_command", is_owner=_is_own2, is_member=True)):
                     messages.append({"role": "tool", "tool_call_id": call.get("id"),
                                      "content": "不够权限跑命令"})
                     continue
@@ -1894,8 +1907,10 @@ def handle_message(event, sem):
         if event.get("post_type") == "request":
             # 好友申请 / 群邀请：以前这里直接 return，申请就躺在客户端里没人管
             try:
-                from 核心.插件.定时维护.好友申请 import handle_request
-                handle_request(event)
+                from 核心.框架.能力 import 取能力
+                _hr = 取能力("好友.handle_request")
+                if _hr:
+                    _hr(event)
             except Exception as e:                    # noqa: BLE001
                 log("[好友] 处理申请出错: %s" % e)
             return
@@ -1944,8 +1959,9 @@ def handle_message(event, sem):
         # QQ 自己的好友系统提示（「请求添加你为好友」「我们已成功添加为好友」）不是他在说话：
         # 递给模型它就照陌生人客服的口吻答，甚至自称「AI 助手」。这里当场拦掉。
         try:
-            from 核心.插件.定时维护.好友申请 import is_friend_note
-            if mtype == "private" and is_friend_note(text):
+            from 核心.框架.能力 import 取能力
+            _ifn = 取能力("好友.is_friend_note")
+            if mtype == "private" and _ifn and _ifn(text):
                 log("[好友] 这是加好友的系统提示，不当聊天内容：%s" % text)
                 if "请求添加你为好友" in text:
                     from 核心.框架.运行状态 import reply_like_human as _rlh0
@@ -2551,8 +2567,9 @@ def handle_message(event, sem):
         if is_owner and mtype == "private":
             # 主人回「同意」「拒绝」：先兑现挂着的那条群请求，别当普通聊天
             try:
-                from 核心.插件.定时维护.好友申请 import answer_group_request as _answer_req
-                if _answer_req(cmd, target_id):
+                from 核心.框架.能力 import 取能力
+                _answer_req = 取能力("好友.answer_group_request")
+                if _answer_req and _answer_req(cmd, target_id):
                     return
             except Exception as e:                    # noqa: BLE001
                 log("[好友] 处理群请求确认失败: %s" % e)
@@ -2578,8 +2595,13 @@ def handle_message(event, sem):
 
             def _upd():
                 try:
-                    from 核心.插件.网络.网络梗库 import update_db
-                    ok, msg = update_db()
+                    from 核心.框架.能力 import 取能力
+                    _udb = 取能力("梗.update_db")
+                    if not _udb:
+                        send_text("private", str((CFG.get("owners") or [""])[0]),
+                                  "📚 梗词典插件没装。")
+                        return
+                    ok, msg = _udb()
                     send_text("private", str((CFG.get("owners") or [""])[0]),
                               ("📚 " if ok else "📚 没成：") + msg)
                 except Exception as e:            # noqa: BLE001
@@ -2592,8 +2614,9 @@ def handle_message(event, sem):
 
         if cmd in ("她的私梗", "私梗"):
             try:
-                from 核心.插件.网络.网络梗库 import own_report
-                send_notice(mtype, target_id, own_report())
+                from 核心.框架.能力 import 取能力
+                _or = 取能力("梗.own_report")
+                send_notice(mtype, target_id, _or() if _or else "私梗插件没装。")
             except Exception as e:                # noqa: BLE001
                 log("[梗百科] 私梗清单失败: %s" % e)
                 send_notice(mtype, target_id, "📚 私梗读不出来：%s" % e)
@@ -2983,8 +3006,10 @@ def handle_message(event, sem):
             # 他这句话里带梗就先把词条查好塞进来：让它接得住，而不是硬猜
             if text:
                 try:
-                    from 核心.插件.网络.网络梗库 import prefetch as _meme_prefetch
-                    system_prompt += _meme_prefetch(text)
+                    from 核心.框架.能力 import 取能力
+                    _meme_prefetch = 取能力("梗.prefetch")
+                    if _meme_prefetch:
+                        system_prompt += _meme_prefetch(text)
                 except Exception as e:            # noqa: BLE001
                     log("[梗百科] 预查失败: %s" % e)
             system_prompt += (
@@ -3170,8 +3195,9 @@ def handle_message(event, sem):
                     "你只是群里一个嘴碎的旅人，不是什么都知道。")
             # 走过一次就记住：以前办过类似的事，把旧路摆出来（走不通让它自己重探）
             try:
-                from 核心.插件.自定义动作.操作路线 import route_prompt as _rp
-                _route = _rp(text) if (is_owner and text) else ""
+                from 核心.框架.能力 import 取能力
+                _rp = 取能力("路线.route_prompt")
+                _route = _rp(text) if (_rp and is_owner and text) else ""
                 if _route:
                     system_prompt += _route
             except Exception as e:                # noqa: BLE001
