@@ -1197,3 +1197,780 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
     ctx.target_id = target_id
     ctx.text = text
     return True
+
+
+def 阶段_LLM回复(ctx: 消息上下文) -> bool:
+    """LLM 回复：组装 system_prompt + 调 agent_turn + 分片发送。管线终点。"""
+    脑 = _脑()
+    log = 脑.log
+    event = ctx.事件
+    CFG = 脑.CFG
+    cfg_get = 脑.cfg_get
+    mtype = ctx.mtype
+    text = ctx.text
+    self_id = ctx.self_id
+    gid = ctx.gid
+    uid = ctx.uid
+    key = ctx.key or ("%s:%s" % (mtype, gid or uid))
+    target_id = ctx.target_id or (gid or uid)
+    quote_id = ctx.quote_id
+    pre_key = "%s:%s" % (mtype, gid or uid)
+    is_owner = ctx.is_owner
+    at_blank = ctx.at_blank
+    _media_ask = ctx._media_ask
+    _prev_ask = ctx._prev_ask
+    images = ctx.images
+    videos = ctx.videos
+    sticker_urls = ctx.sticker_urls
+    image_text = ctx.image_text
+    video_note = ctx.video_note
+    voice_note = ctx.voice_note
+    saved_images = ctx.saved_images
+    saved_files = ctx.saved_files
+    nickname = ctx.nickname
+    to_me = ctx.to_me
+    my_epoch = ctx.my_epoch
+    at_me = ctx.at_me
+    quote_me = ctx.quote_me
+    interject = ctx.interject
+    saved_stickers = ctx.sticker_urls
+    raw = ctx.raw
+    _gid = ctx.gid
+    _files = ctx.saved_files
+    at_qq = event.get("user_id") if mtype == "group" else None
+    sem = ctx.信号量
+    from collections import deque
+    import time
+    import re
+    import random
+    # 对话大脑 helper（只解包 LLM 段真正用到的）
+    (clock_note, rules_prompt, agent_turn, send_text, get_history, push_turn,
+     private_guard, drain_pending, _key_lock, maybe_write_diary, memory_prompt,
+     learning_prompt, schedule_prompt, her_said_block, _typing,
+     GENERAL_RULE_KEYS, GROUP_RULE_KEYS, _GLOBAL,
+     note_group_message, LAST_GROUP_REPLY, LAST_REPLY_TARGET, DIARY_SEEN,
+     maybe_send_voice, maybe_send_sticker, maybe_random_poke, human_pause,
+     record_sample, send_epoch, apps_prompt, dm_state, downloads_dir,
+     GROUP_CLIP_CACHE, GROUP_RECENT, USER_LINES, radar_text, self_action_text,
+     self_panel_for, auto_lookup, light_turn, recall_files, tidy_text,
+     trim_human, web_fetch, 人味一句, 说话系数, 长度预算, _ctx_text,
+     mentioned_me) = (
+        脑.clock_note, 脑.rules_prompt, 脑.agent_turn, 脑.send_text,
+        脑.get_history, 脑.push_turn, 脑.private_guard, 脑.drain_pending,
+        脑._key_lock, 脑.maybe_write_diary, 脑.memory_prompt,
+        脑.learning_prompt, 脑.schedule_prompt, 脑.her_said_block, 脑._typing,
+        脑.GENERAL_RULE_KEYS, 脑.GROUP_RULE_KEYS, 脑._GLOBAL,
+        脑.note_group_message, 脑.LAST_GROUP_REPLY, 脑.LAST_REPLY_TARGET,
+        脑.DIARY_SEEN, 脑.maybe_send_voice, 脑.maybe_send_sticker,
+        脑.maybe_random_poke, 脑.human_pause, 脑.record_sample, 脑.send_epoch,
+        脑.apps_prompt, 脑.dm_state, 脑.downloads_dir, 脑.GROUP_CLIP_CACHE,
+        脑.GROUP_RECENT, 脑.USER_LINES, 脑.radar_text, 脑.self_action_text,
+        脑.self_panel_for, 脑.auto_lookup, 脑.light_turn, 脑.recall_files,
+        脑.tidy_text, 脑.trim_human, 脑.web_fetch,
+        脑.人味一句, 脑.说话系数, 脑.长度预算, 脑._ctx_text, 脑.mentioned_me)
+    try:
+        from 核心.插件.情绪.情绪引擎 import situation
+    except Exception:            # noqa: BLE001
+        situation = None
+    # ---- 活人感：静默期 / 刷屏收尾 / 忙闲敷衍 / 睡觉装死 ----
+    if mtype == "private":
+        drain_pending()          # 主人来了，优先把攒着的事办了
+        verdict = private_guard(pre_key, text, mtype, target_id, quote_id)
+        if verdict in ("drop", "replied"):
+            return False
+
+    _conv_lock = _key_lock("%s:%s" % (mtype, target_id))
+    if not _conv_lock.acquire(timeout=90):
+        log("[并发] %s 上一条还没处理完，这条先丢（等超时）" % key)
+        return False
+
+    def _conv_done():
+        try:
+            if _conv_lock.locked():
+                _conv_lock.release()
+        except Exception:                     # noqa: BLE001
+            pass
+    sem.acquire()
+    try:
+        _now = time.localtime()
+        # 他发来 B 站链接就自己先看一遍：标题、UP 主、简介，有字幕连字幕一起读。
+        # bili_hint 早就写好了却一直没接进来，所以她收到链接只会说"我看不了视频"；
+        # 接进来之后也不能只塞进用户消息——她会以为那是"待办"，跑去开浏览器截图，
+        # 折腾几轮回一句"没搞定"。所以放进 system 里当"已经看过的事实"。
+        _bili_note, _bili_link = "", False
+        if text:
+            try:
+                from 核心.框架.媒体处理 import BILI_RE as _bre, bili_hint as _bh
+                if _bre.search(text):
+                    _bili_link = True
+                    _bili_note = _bh(text, timeout=6)
+                    if _bili_note:
+                        log("[B站] 先看了一遍：%s" % _bili_note.split("。")[0][:80])
+                    else:
+                        log("[B站] 链接没抓到内容（风控/网络/没登录态）")
+            except Exception as e:            # noqa: BLE001
+                log("[B站] 解析链接失败: %s" % e)
+        system_prompt = CFG.get("persona") + (
+            "\n\n现在是%s，星期%s（%s）。"
+            "涉及时间的问题就按这行说，别自己推算或编造；"
+            "也别把钟点说错档：0 点以前的深夜不算凌晨。"
+            "**没事别主动报几点几分**——真人不会每句话都带时间，他问钟点才说。"
+            % (clock_note(_now), "一二三四五六日"[_now.tm_wday],
+               time.strftime("%Y-%m-%d", _now)))
+        # 通用禁令放一处：不分场合都成立的那些，永远都注入。
+        # 场合性的分寸不写死在这——那是经验层的事（数据/学习经验.yaml 的 lessons），
+        # 只在某种场面成立的判断，让她自己从样本里攒、自己改。
+        _rule_keys = list(GENERAL_RULE_KEYS)
+        if mtype == "group":
+            _rule_keys += list(GROUP_RULE_KEYS)
+        system_prompt += rules_prompt(*_rule_keys)
+        # 他这句话里带梗就先把词条查好塞进来：让它接得住，而不是硬猜
+        if text:
+            try:
+                from 核心.插件.网络.网络梗库 import prefetch as _meme_prefetch
+                system_prompt += _meme_prefetch(text)
+            except Exception as e:            # noqa: BLE001
+                log("[梗百科] 预查失败: %s" % e)
+        system_prompt += (
+            "\n\n【接着聊，别当新对话】下面是你和他的聊天记录（有私聊也有群里的话）。"
+            "这是同一个人的同一段关系：他前面提过的事、你们之间的梗和旧账，该接就接，"
+            "别假装第一次见、也别要求他把话说第二遍。真记不清细节就用记忆和日记去对，别硬编。")
+        system_prompt += "\n\n【怎么发消息】你是在 QQ 上打字。"
+        # 长度与表达方式的硬性约束：出口另有 trim_human 兜底
+        system_prompt += (
+            "\n按打字算，不按写信算：他说一句你就还一句，他讲一大段你才多说几句；"
+            "该短就短——「嗯」「不」「干嘛」也是一句回答，别每次都铺两三句一样长"
+            "（这条最多 %d 字）。\n"
+            "只答他这一句问的事：不补充、不延伸、不举例、不列步骤、不给方案、"
+            "不替他总结。\n"
+            "别用「顺便说一句」「另外」「其实」「总的来说」这种转场，"
+            "也别用括号补注、别解释你为什么这么说。\n"
+            "先给你这个人的反应（嫌、笑、损、好奇、懒得理），再顺手带一句事；"
+            "别一开口就讲道理——你是跟他搭话的，不是来解决问题的。\n"
+            "他让你给东西（提示词、方案、步骤、名单、模板、教程）也一样用人话："
+            "不编号、不列表、不给模板、不分类，别写「下面这段是你的原文」这种空位；"
+            "挑最要紧的一两句说，剩下的他要就再问。\n"
+            "QQ 没有加粗和标题：别打 **、##、- 这些符号——屏幕上只会出现一堆星号。\n"
+            "别先复述他问什么（「你要提示词是吧」「关于这个问题」），开口就说事。"
+            % int(cfg_get("reply_hard_chars") or 120))
+        _sit = situation()
+        # 日程优先：先说她在干什么、忙不忙，情绪是叠加在这之上的
+        if _sit["phase"] == "busy":
+            system_prompt += ("\n\n【你此刻的状态】手头正忙（%s）。"
+                              % (_sit["activity"] or "有事"))
+        elif _sit["phase"] == "sleep":
+            system_prompt += ("\n\n【你此刻的状态】你正睡着（%s 是睡觉的时间），"
+                              "被吵到只会不耐烦，一句话打发，别接话茬。"
+                              "现在是%s。"
+                              % (_sit["activity"] or "睡着", clock_note(_now)))
+            try:                               # 统一状态说明（此刻.py 一处维护）
+                from 核心.插件.生活.生活现场 import sleep_note as _sleep_note
+                system_prompt += _sleep_note()
+            except Exception:                  # noqa: BLE001
+                pass
+        elif _sit.get("wind_down"):
+            system_prompt += ("\n\n【你此刻的状态】你正准备睡（%s），过一会儿就躺下了。"
+                              "困了、想睡了，话自然短；他要没什么要紧事就说句「困了」「先睡了」"
+                              "这类收尾的话，别硬撑着聊。"
+                              % (_sit.get("activity") or "睡前收尾"))
+        # 多维情绪摆给她自己看：不是面板数字，是"今天这股劲"
+        try:
+            from 核心.插件.情绪.情绪引擎 import feels as _feels_now
+            _f_now = _feels_now()
+            _hot = [(k, int(v)) for k, v in _f_now.items()
+                    if k not in ("闷", "累") and v >= 25]
+            if _hot:
+                system_prompt += (
+                    "\n\n【你此刻的情绪】%s。让它影响你说话的样子——劲大的那根决定语气和长短；"
+                    "但别报数字，也别说「我现在很累」「我有点闷」这种说明书话，直接那样说话就行。"
+                    % "、".join("%s %d" % (k, v) for k, v in _hot))
+            try:                       # 组合情绪只给走向，不许点名字（开源那套的红线）
+                from 核心.插件.情绪.情绪引擎 import combo_tone as _ct
+                _tone = _ct()
+                if _tone:
+                    system_prompt += (
+                        "\n（这会儿说话往这个方向走：%s。"
+                        "但「嫉妒」「委屈」「撒娇」这类词一个都不许说出口——"
+                        "说出来就成了台词，人不会这么讲话。）" % _tone)
+            except Exception:          # noqa: BLE001
+                pass
+        except Exception:                      # noqa: BLE001
+            pass
+        if _sit["mood"] == "angry":
+            system_prompt += ("\n\n【你此刻的心情】还在生气。语气带刺、话短，"
+                              "别一下软下来，也别装作没事；他哄你了才慢慢缓和。")
+        elif _sit["mood"] == "ignored":
+            system_prompt += ("\n\n【你此刻的心情】被晾着了，有点闷，回得敷衍点，"
+                              "别主动热络。也别当面跟他算账、别提你等了多久——"
+                              "心里不痛快，话自然淡一点就够了。")
+        if mtype != "group" and text:
+            # 私聊说的也记进 USER_LINES：群聊那边才看得见他刚在私聊里说过什么
+            # 〔私聊〕这个标是给群聊那边看的：认人用，内容不许搬进群
+            _ul = USER_LINES.setdefault(
+                str(event.get("user_id")), deque(maxlen=(int(cfg_get("上限.跨会话发言条数")) or None)))
+            _line = "〔私聊〕" + str(text)
+            if not _ul or list(_ul)[-1] != _line:
+                _ul.append(_line)
+        mem = memory_prompt(event.get("user_id"), text)
+        if mem:
+            system_prompt += mem
+        if mtype == "group":
+            prev = list(USER_LINES.get(str(event.get("user_id")), []))
+            prev = [x for x in prev if str(x).strip()]
+            # 私聊里说的话不打进群聊上下文：他私聊里让你读文件、跟你算账、
+            # 说家里的事，群里一个字都不该出现（2026-11-15 就这么把私聊
+            # 测试读文件的事聊到群里去了）。人还是认得出来的——群近况里
+            # 有他刚说的话，记忆里也有人。
+            _priv = [x for x in prev if str(x).startswith("〔私聊〕")]
+            prev = [x for x in prev if not str(x).startswith("〔私聊〕")]
+            if len(prev) > 1:
+                system_prompt += ("\n\n【他之前在别的群跟你说过】\n"
+                                  + "\n".join("- " + x for x in prev[:-1]))
+            if _priv:
+                system_prompt += ("\n\n【私事别外传】他在私聊里跟你说的话、"
+                                  "你们私聊里在做什么，都属于你们俩的私事："
+                                  "群里一个字都不许提，也别接着那边的话头往下说——"
+                                  "群里按大家在聊的说。")
+            _群近况 = _ctx_text(event.get("group_id"))
+            if _群近况:
+                # 群近况没有自己的配额：它和历史、和系统提示词**共用** 1M 的 80%。
+                # 把已经占掉的（历史 + 当前提示词）扣掉，剩下多少全给群近况——
+                # 不再有"最多占两成"这种额外上限。
+                try:
+                    from 核心.插件.记忆学习.记忆卡片 import clip_lines as _clip, budget_chars as _bc, warn_ratio as _wr
+                    _cap = int(_bc() * _wr())
+                    _hist_chars = sum(len(str(m.get("content") or ""))
+                                      for m in get_history(key))
+                    _room = max(20000, _cap - _hist_chars - len(system_prompt))
+                    _lines = ctx.splitlines()
+                    _ck = (str(event.get("group_id")), len(_lines), _room)
+                    _cache = GROUP_CLIP_CACHE.get(str(event.get("group_id")))
+                    if _cache and _cache[0] == _ck:
+                        ctx = _cache[1]                  # 同一批行数，直接复用
+                    else:
+                        ctx = _clip(_lines, _room)
+                        GROUP_CLIP_CACHE[str(event.get("group_id"))] = (_ck, _群近况)
+                except Exception as e:            # noqa: BLE001
+                    log("[上下文] 群近况按剩余额度截断失败，直接给全量: %s" % e)
+                system_prompt += ("\n\n【群里最近在聊】先看懂这些再说话，别答非所问，也别重复别人说过的：\n"
+                                  + _群近况)
+        else:
+            # 私聊也带着他在群里说过的话：同一个人，不该一进私聊就断片
+            _pl = []
+            for _x in list(USER_LINES.get(str(event.get("user_id")), [])):
+                _x = str(_x)
+                if not _x.strip():
+                    continue
+                # 〔私聊〕这个标只给群聊那边看，私聊里不用摆出来
+                _txt = _x.replace("〔私聊〕", "", 1)
+                if _txt == str(text):
+                    continue          # 这条就是他现在说的
+                _pl.append(_txt)
+            if _pl:
+                system_prompt += ("\n\n【他最近在群里／别处说过的话】"
+                                  "同一个人，不一定是跟你说的：\n"
+                                  + "\n".join("- " + x for x in _pl))
+            _mine_in_groups = []
+            for _g, _lines in GROUP_RECENT.items():
+                for _ln in list(_lines):
+                    if str(_ln).startswith("我："):
+                        _mine_in_groups.append(str(_ln))
+            if _mine_in_groups:
+                system_prompt += ("\n\n【你最近在群里说过】\n"
+                                  + "\n".join("- " + x[2:] for x in _mine_in_groups))
+            # 群聊里的分寸不写死：归学习层的 lessons 管（她从那边的样本里学）
+            if at_blank:
+                system_prompt += (
+                    "\n\n【他只@了你，什么都没说】他要找你的话还没打出来。"
+                    "直接问他找你干嘛，就一句短话；"
+                    "别自己猜题目、别编他问了什么、也别阴阳怪气。")
+            elif _media_ask:
+                system_prompt += (
+                    "\n\n【他先发了东西，再把你@过来】他多半是在问刚才那张图/"
+                    "那个表情包是什么意思、或者要你接着看图说话。"
+                    "先看图上的字和画面内容再答；看得见什么就说什么，"
+                    "别只回一句「叫我干嘛」，也别编图里没有的东西。")
+            elif _prev_ask:
+                system_prompt += (
+                    "\n\n【他问的是这句】「%s」——他是发完这句才 @ 你的，"
+                    "所以你要回答这个，别只回一句「叫我干嘛」；"
+                    "不知道就直说不知道。" % _prev_ask)
+            _cur = nickname or "群友"
+            system_prompt += (
+                "\n\n【这两条在说谁】上面那条消息是 %s 说的；你回的话就是回给他。\n"
+                "群里有好几个人。聊天记录前面那个名字就是说话的人。\n"
+                "**任何时候都别把 QQ 号念出来**——连你自己的号也别念，也别写成「QQ1xxxx」这种；"
+                "要说谁就说名字或「你」。\n" % _cur)
+            from 核心.框架.运行状态 import group_roster as _roster
+            _rl = _roster(event.get("group_id"))
+            if _rl:
+                system_prompt += "\n\n【群里的人】%s" % _rl
+            system_prompt += (
+                "\n\n【场合】这是群聊，不是私聊，好几个人同时在说话。\n"
+                "群友之间开玩笑、黑话、互骂是常态，别照字面当真"
+                "（「他死了」多半是说游戏掉线，「傻逼」可能是互相闹着玩）；\n"
+                "没看懂就先问一句「啥意思」，或者干脆不接，别硬接、别自己圆；\n"
+                "别编他们没说过的话，也别猜谁是谁；拿不准的事就说不知道，"
+                "你只是群里一个嘴碎的旅人，不是什么都知道。")
+        # 走过一次就记住：以前办过类似的事，把旧路摆出来（走不通让它自己重探）
+        try:
+            from 核心.插件.自定义动作.操作路线 import route_prompt as _rp
+            _route = _rp(text) if (is_owner and text) else ""
+            if _route:
+                system_prompt += _route
+        except Exception as e:                # noqa: BLE001
+            log("[路线] 注入失败: %s" % e)
+        # 她库里有哪些梗图（只列题材，不列编号）：接梗时心里有数
+        try:
+            from 核心.框架.表情包库 import sticker_prompt as _stk
+            system_prompt += _stk()
+        except Exception as e:                # noqa: BLE001
+            log("[表情] 清单注入失败: %s" % e)
+        system_prompt += learning_prompt(mtype)
+        system_prompt += apps_prompt()
+        if _bili_note:
+            system_prompt += (
+                "\n\n【他刚发来的视频，你已经看过了】\n%s\n"
+                "这就是你看到的全部。**别去开浏览器、别截图、别跑命令「打开」它**——"
+                "内容已经在你手里了，直接跟他聊；他问细节，你能答多少答多少，"
+                "没看到的地方就说没注意，不许说「我打不开」「我试了几轮没搞定」。"
+                "（「字幕原文」是视频里一句句说的话，你照着这个理解内容；"
+                "简介和热评是别人写的、热评是别人看完说的——顺着聊就行，"
+                "别当成你自己写的，也别大段念出来）"
+                % _bili_note)
+        elif _bili_link:
+            system_prompt += (
+                "\n\n【他刚发来的视频链接】你这会儿没打开（抓不到内容）。"
+                "就直说打不开、让他把标题或内容说一句，别编、也别提什么工具。")
+        system_prompt += ("\n\n【屏幕】你能看到当前屏幕（截图），也能动鼠标键盘。"
+                          "screen_look 会附上屏幕上认出的文字（OCR），那就是你能看见的全部内容；"
+                          "就描述这些文字和窗口标题里有的东西，没认出来的细节别编。"
+                          "你拥有鼠标和键盘的完全控制权：浏览网页或软件时不要只看第一屏，"
+                          "像人一样用 scroll_page 向下滚动、翻页或按方向键，去看看下面藏着什么；"
+                          "看到有趣的视频或帖子，就用鼠标点开它。"
+                          "如果画面里已经打开了目标页面/软件，别重新搜索或重复打开，直接用鼠标操作它。"
+                          "一旦截图里出现登录、验证码、扫码、授权之类的窗口，"
+                          "立刻停手，截图发给我并傲娇求助（就一句，你自己组织，别客气）。")
+        # 说话的地方：QQ 之外还有哔哩哔哩私信（协议端投递时打了「平台」标）。
+        # 同一个人格的记忆只有一份，换平台不是换人 —— 别问「你是谁」，也别拒。
+        _平台 = str(event.get("平台") or "QQ").strip()
+        if _平台 and _平台 != "QQ":
+            能收 = ("这边只能收文字" if _平台 == "抖音" else "这边只能收文字和图")
+            不可提 = ("别许诺发语音、发图、发文件，"
+                      if _平台 == "抖音" else "别许诺发语音、发文件，")
+            system_prompt += (
+                "\n\n【在哪儿说话】这条是从%s私信发来的，不是 QQ。\n"
+                "你记着的人和事照旧算数：要是同一个人换了地方来找你，"
+                "认得出就认，别装不认识、别问「你是谁」、也别说「我加不了你」。\n"
+                "%s，所以%s"
+                "也别提 QQ 上的功能（空间、说说、戳一戳）——"
+                "那些在这儿没有。" % (_平台, 能收, 不可提))
+        sp = schedule_prompt()
+        if sp:
+            system_prompt += sp
+        if interject:
+            system_prompt += ("\n\n【插话】没人叫你，是你自己听见了凑上去搭一句。"
+                              "只回一句，短，别总结别追问太多，也别长篇大论。")
+        elif quote_me:
+            system_prompt += ("\n\n【对话背景】对方引用了你刚说的一句话，顺着那句话接下去，别当没看见。")
+        elif is_owner:
+            system_prompt += ("\n\n【看图规矩】只谈这条消息里带的图，"
+                              "别拿以前发过的图顶替（他发了新图，就别再说上一张）。"
+                              "图上的字认得清就照字说，认不清就说认不准，别编。")
+            system_prompt += ("\n\n【图片】对方发来的图会自动存到本机，消息里会告诉你路径。"
+                              "视频也一样：会自动存进 Videos 并附上时长、分辨率有没有声音；"
+                              "别人发 B 站链接过来，你会自己点开看标题、UP 主、简介和字幕，"
+                              "消息里会把看到的东西给你。"
+                              "看不到画面内容就别硬编，就按收到的这个视频说人话；"
+                              "**永远不许说「我没有看视频的功能」「我只能一屏一屏看截图」"
+                              "「你看不了视频」这类话——那是拆自己的台**，看得见多少说多少就行。"
+                              "要另存/移动就用 save_image 工具，"
+                              "别去 .cache/thumbnails 或系统里用 ls/find 猜哪张是对方的图。")
+            system_prompt += ("\n\n【对话对象】对方是你的老主顾、也是熟人，能给你结账的那种。"
+                              "对他可以给折扣、可以损得更狠，也可以讨赏；他让你白干你就抱怨两句再照做。")
+            if cfg_get("agent.enable"):
+                system_prompt += ("\n\n【能操作这台电脑】你能直接在这台 Linux 机器上跑命令。"
+                                  "对方让你开程序、搜东西、查状态、改设置、看文件时，"
+                                  "先调 run_command 真的去做，拿到结果再说一句人话。"
+                                  "别只说“好的我去看看”这种空话，也别凭猜测回答电脑上的事。"
+                                  "做不到就说做不到，不要编。"
+                                  "开网页/搜索统一用 xdg-open，例如 xdg-open \"https://www.bilibili.com\"、"
+                                  "xdg-open \"https://www.bing.com/search?q=关键词\"（关键词 URL 编码）。"
+                                  "打开本机客户端直接跑它的可执行文件，例如哔哩哔哩："
+                                  "/opt/apps/io.github.msojocs.bilibili/files/bin/bin/bilibili、"
+                                  "钉钉：/opt/apps/com.alibabainc.dingtalk/files/Elevator.sh（末尾加 & 后台运行）。"
+                                  "**不要用 bilibili:// 这类自定义协议**，本机没注册，必然失败。"
+                                  "命令失败就换一种方式再试，最多试两种，别反复瞎试。\n"
+                  "**上 B 站一律用 bili_ 开头的工具**（bili_browse 刷、bili_watch 看、"
+                  "bili_act 点赞投币收藏/弹幕/评论、bili_post 发动态、bili_dm 私信）："
+                  "走的是她自己那个 B 站号，看到的就是她看到的。"
+                  "**想给别人看一条视频，就用 bili_dm 带上 video** —— 那是视频卡，"
+                  "别只甩一条链接；B 站上就干这个（分享视频），闲聊留给 QQ。"
+                  "**别开哔哩哔哩客户端、也别用 xdg-open 打开 B 站网页**再截图认字 —— "
+                  "那条路又慢又认不准，她自己的号也登录不上。\n"
+                                  "开完程序后顺手截图发给对方确认（用 screenshot 工具），别只说“打开了”。"
+                                  "对方追问「开了吗 / 成功了吗 / 刚才那个怎么样了」时，"
+                                  "**不要搜索**：先用 run_command 查进程（pgrep）或截图确认，再回答。"
+                                  "对方的文件一般放在 %s ，找文件先看这里，存文件也存这里。" % downloads_dir())
+                # 抖音那边是另一家：B 站能搜，抖音只有推荐流；「看懂」靠抽帧
+                try:
+                    from 通道 import 抖音 as _dy2
+                    _有抖音 = _dy2.可用() and _dy2._开()
+                except Exception:                 # noqa: BLE001
+                    _有抖音 = False
+                if _有抖音:
+                    system_prompt += (
+                        "\n\n【抖音】她还有个抖音号，那边用 douyin_ 开头的工具："
+                        "douyin_browse 刷推荐流（只能一条条往下翻，没有搜索也没有热榜）、"
+                        "douyin_watch 看懂一条作品（抽几帧真画面认出来，抖音没字幕可读）、"
+                        "douyin_share 把作品当卡片分享到私信、douyin_act 点赞收藏关注/评论。"
+                        "**有人发抖音分享链接或作品号过来，就直接 douyin_watch 看**，"
+                        "别用浏览器去开抖音网页（登录不上，也看不见画面）。"
+                        "想给他看一条好视频，用 douyin_share 发卡片，别甩链接。")
+        elif CFG.get("owners"):
+            system_prompt += ("\n\n【对话对象】对方是普通客人，报酬要算清楚，别轻易让价。")
+        if mtype == "private":
+            _rhythm = dm_state(key).pop("rhythm_hint", None)
+            if _rhythm:
+                system_prompt += ("\n\n【此刻的情况】%s。"
+                                  "要不要照平时那样接话、还是敷衍一句、干脆不回，你自己拿捏；"
+                                  "真要收场就好好收，别装作没事。" % _rhythm)
+        if mtype == "private" and dm_state(key).pop("busy_hint", None):
+            from 核心.插件.日程.日程管理 import current_activity as _ca
+            _act = _ca()
+            system_prompt += ("\n\n【隐藏提示】你此刻正在「%s」，很忙。"
+                              "想让他等就直说。"
+                              % ((_act or {}).get("title") or "忙"))
+
+        # 「他只回几个字=敷衍」这种按字数判的规矩已经删了：
+        # 「接」这种一两个字的回复往往正是在回答她上一句问的问题，
+        # 硬塞「他太敷衍」会让她反过来追问「接什么」，等于自己打自己脸。
+        # 短回复怎么理解，交给模型看上下文，规矩进经验。
+        # 自我层面板（文档 A 的 P2）：只读、默认关、一个会话只注一次
+        try:
+            system_prompt += self_panel_for(key)
+        except Exception:                  # noqa: BLE001
+            pass
+        # 生活化的上下文（今天的事 + 心里的目的 + 屏幕所见）只从这一处拿：
+        # 睡眠时整包为空，不再靠每个模块自己判断"该不该注入"
+        try:
+            from 核心.插件.生活.生活现场 import life_bundle as _life_bundle
+            system_prompt += _life_bundle()
+        except Exception as e:                # noqa: BLE001
+            log("[此刻] 注入失败: %s" % e)
+        # 承诺账本 + 信任：两本账都摆出来，她说话才接得住
+        try:
+            from 核心.插件.生活.生活现场 import pledge_block as _pb
+            _hb = _pb("his")
+            if _hb:
+                system_prompt += ("\n\n" + _hb +
+                                  "\n（他回来的时候可以把这笔账念一句，别一次全倒出来；"
+                                  "他真做完了就算了。别报「欠 2 分」这种数字，那是你心里的事）")
+            _mb = _pb("mine")
+            if _mb:
+                system_prompt += ("\n\n" + _mb +
+                                  "\n（这是你自己欠他的：心里有点压力，可以主动提一句，"
+                                  "别说成正式道歉，也别一次全还）")
+        except Exception as e:                # noqa: BLE001
+            log("[承诺] 注入失败: %s" % e)
+        try:
+            from 核心.插件.情绪.情绪引擎 import trust_level as _tl
+            _lv = _tl()
+            if _lv not in ("信任", "基本信"):
+                system_prompt += ("\n\n【你对他】%s。不用说分数：疑心就说疑心的口气——"
+                                  "他说什么你先掂量一下真假，可以追问「真的？」「你少来」，"
+                                  "但别像审讯，也别把「信任」「怀疑」这些词说出口。"
+                                  % _lv)
+        except Exception as e:                # noqa: BLE001
+            log("[信任] 注入失败: %s" % e)
+        system_prompt += radar_text()
+        # 她自己刚动过电脑的记录（冲浪日志 + 求助现场）：不给她这段，
+        # 被问「你用迅雷干嘛」时她只能嘴硬否认
+        system_prompt += self_action_text()
+
+        # 记忆自己管容量：没到上限就用全量，到 1M 的 80% 会强制压一遍
+        # （记忆卡片.enforce_cap：最老的对话转记忆 + 记忆卡强制降一档）
+        _hist = get_history(key)
+        try:
+            from 核心.插件.记忆学习.记忆卡片 import enforce_cap as _enforce
+            _hist, _cap_note = _enforce(_hist, event.get("user_id"))
+            if _cap_note:
+                system_prompt += _cap_note
+        except Exception as e:                # noqa: BLE001
+            log("[记忆] 容量兜底失败，这次发全量: %s" % e)
+            _hist = get_history(key)
+        try:                       # 她自己在别处（别的群/私聊）刚说过什么
+            system_prompt += her_said_block(event.get("user_id"), mtype, target_id)
+        except Exception as e:                # noqa: BLE001
+            log("[跨频道] 注入失败: %s" % e)
+        messages = [{"role": "system", "content": system_prompt}]
+        messages += _hist
+        user_content = text
+        if mtype == "group" and nickname:
+            # 身份只认 QQ 号：昵称会重名、会改、也可能取不到，号码是唯一的
+            _who = nickname or "群友"
+            try:
+                _qq = str(event.get("user_id") or "")
+                if _qq:
+                    _who = "QQ%s" % _qq
+            except Exception:                 # noqa: BLE001
+                pass
+            user_content = ("%s说：%s" % (_who, text) if text
+                            else "%s发了个视频" % _who if videos
+                            else "%s发了张图" % _who)
+        elif not text:
+            if videos:
+                user_content = "发了个视频 没说话"
+            elif images:
+                user_content = "发了张图 没说话"
+            elif sticker_urls:
+                user_content = "只发了个表情包 没说话"
+            else:
+                user_content = "发了条空消息"
+        # 图不再整张塞进上下文（base64 一张两万多字）：先让看图模型说一句人话，
+        # 只把这句话带进来，省几十倍上下文，也不用压缩原图
+        descs = []
+        if images:
+            try:
+                from 核心.框架.媒体处理 import describe_images
+                descs = describe_images(images)
+            except Exception as e:                # noqa: BLE001
+                log("[看图] 描述失败: %s" % e)
+        if descs:
+            user_content += "（发来的图：%s）" % "；".join(descs)
+        if saved_stickers:
+            user_content += ("（发来 %d 个表情包；表情包不是照片，"
+                             "按它的情绪或梗回应就行，别当成图片去描述内容）"
+                             % len(saved_stickers))
+        if saved_files:
+            # 路径和工具名只给她自己看：她上一版把这句里的"路径"照搬进台词，
+            # 开口就是"这条路径里的内容跟刚才那份是同一本"，一股机房味。
+            user_content += ("（他发来文件，就存在 %s。想看内容你就用 read_document 打开它。"
+                             "「路径」「工具」「字数」这些词一个字都不许说出口，"
+                             "只说内容本身，用聊天的口气）"
+                             % "、".join(saved_files))
+        elif _files:
+            user_content += ("（他发来 %d 个文件，但我这边没下下来，让他重发一次）"
+                             % len(_files))
+        else:
+            # 他 @ 你、或者私聊直接跟你说话 = 在指使你做事，那就别管他说的是
+            # 哪个词：刚发来的文件直接把路径给上（2026-11-15 群里 @ 一句
+            # "读一下这个文件"，她手里没路径，只能回"没收到文件"）。
+            # 只有没 @ 的闲聊才按"这句是不是在说文件"筛一下。
+            _at_her = (mtype != "group") or bool(mentioned_me(raw, self_id))
+            _lf = recall_files(pre_key, event.get("user_id"),
+                               "" if _at_her else text)
+            if _lf:
+                # 他说的是刚才那个文件，不是新话题：路径直接给他，别再去翻目录
+                if _at_her:
+                    user_content += ("（他让你弄的就是刚才发来的那个文件，就在本机 %s；"
+                                     "直接 read_document 打开，别回“没收到文件”。"
+                                     "「路径」「工具」这些词不能出现在你的话里）"
+                                     % "、".join(_lf))
+                else:
+                    user_content += ("（他刚才发来文件 %s，还在本机；"
+                                     "要看内容就 read_document 打开。"
+                                     "别把「路径」「工具」这类词说出来）"
+                                     % "、".join(_lf))
+                log("[文件] 这句问的是刚才那个文件，把路径一起带上")
+        if saved_images:
+            user_content += "（看到了这张图）"
+        if image_text:
+            user_content += "（图上的字：%s）" % image_text
+        if video_note:
+            user_content += "（%s）" % video_note
+        if voice_note:
+            user_content += "（%s）" % voice_note
+        if _bili_note:
+            user_content += "（他发来的是 B 站视频链接，内容你已经看过了，见上面那一段）"
+        elif _bili_link:
+            user_content += "（他发来的是一个 B 站视频链接，你这会儿没点开）"
+        # 普通网页链接：照官方 deepseek_read_url 的做法，先把正文抓下来再让她说话
+        if text and not _bili_link:
+            _u = re.search(r"https?://\S+", text)
+            if _u:
+                try:
+                    _page = web_fetch(_u.group(0), timeout=15)[:1200]
+                except Exception:             # noqa: BLE001
+                    _page = ""
+                if _page:
+                    user_content += ("（他发来的链接，你点开看过了，正文摘要：%s）"
+                                     % _page.replace("\n", " "))
+                    log("[抓取] 链接正文 %d 字已读入" % len(_page))
+        # 问的是陌生的人名/作品/事件：先查好再让她开口，别张口就说没听过
+        _look = ""
+        if text and not images and (mtype == "private" or at_me):
+            try:
+                _look = auto_lookup(text)
+            except Exception as e:            # noqa: BLE001
+                log("[查询] 失败: %s" % e)
+        if _look:
+            user_content += ("（你刚查了一下：%s。就用这些说，别说「我没听过」；"
+                             "查到的跟问的对不上就当没用）" % _look)
+        if images and not descs and not image_text:
+            if saved_images:              # 图下载成功了，只是没认出内容
+                user_content += "（图看到了但说不上来是什么，别硬编）"
+            else:
+                user_content += "（图没加载出来 让对方重发一张）"
+        messages.append({"role": "user", "content": user_content})
+        log("收到 %s %s: %s%s" % (key, nickname, text,
+                                 (" [看完 %d 张图]" % len(descs)) if descs else ""))
+        # 只有明确要办事/带图时才走工具轮；纯闲聊走轻量轮
+        # 不再靠关键词表决定"要不要给它工具"：工具一直给，调不调它自己判断
+        try:
+            from 核心.插件.记忆学习.记忆卡片 import record_prompt
+            record_prompt(key, system_prompt, messages)
+        except Exception:                     # noqa: BLE001
+            pass
+        # 日程说她在忙：群里也一句打发，跟私聊同一处口径
+        # （以前忙只作用在"要不要接"这一步，一旦被点名就整段发挥，跟闲时一样）
+        if (mtype == "group" and not interject
+                and (_sit or {}).get("phase") == "busy"):
+            from 核心.框架.运行状态 import busy_line as _busy
+            from 核心.框架.运行状态 import busy_should_reply as _busy_ask
+            if not _busy_ask("group", _sit, text):
+                _conv_done()
+                return                   # 忙着，这条先不理
+            line = _busy(_sit, text, key)
+            if line:
+                push_turn(key, user_content, line)
+                # 跟正常回复一样：只有冲她来的才 @ 人，顺手插一句不 @
+                _at = event.get("user_id") if to_me else None
+                from 核心.框架.运行状态 import reply_like_human as _rlh
+                if _rlh(mtype, target_id, line, text, reply_to=quote_id, at_qq=_at):
+                    note_group_message(event.get("group_id"), "我", line)
+                    LAST_GROUP_REPLY[_gid] = time.time()
+                    LAST_REPLY_TARGET[_gid] = str(event.get("user_id"))
+                    log("[节奏] 日程说她正忙，群里一句打发：%s" % line)
+                _conv_done()
+                return False
+        # 先亮「正在输入…」再生：真人是打着字出来的，凭空弹一整段太像机器。
+        # 私聊才有这个状态；群聊接口不收群号。
+        _typing(mtype, target_id, True)
+        use_agent = is_owner and cfg_get("agent.enable")
+        # 这轮要是只甩了个链接过来，内容已经在手里了：不给她工具，
+        # 免得她再去 which/xdg-open/截图，折腾半天回一句「没搞定」。
+        if _bili_note and not re.sub(r"https?://\S+", "",
+                                      str(text or "")).strip(" ，。！？、~～.\n"):
+            use_agent = False
+        reply, need_confirm = (agent_turn(messages, key, mtype, target_id,
+                                          event.get("user_id"), goal=text) if use_agent
+                               else (light_turn(messages, event.get("user_id")), False))
+        if not str(reply or "").strip():
+            # 空回复先别放弃：要一次极短的（思考模型偶尔把 token 全花在推理上）
+            log("[生成] 模型没给出内容，再要一次短的")
+            try:
+                from 核心.插件.情绪.情绪引擎 import compose as _compose
+                reply = _compose("刚才那句说空了。用一句话回他，short，"
+                                 "别提任何过程，直接说。", max_tokens=60,
+                                 context=messages[1:])
+            except Exception as e:               # noqa: BLE001
+                log("[生成] 补一句失败: %s" % e)
+                reply = ""
+        if not str(reply or "").strip():
+            log("[生成] 还是空的，这条不发")
+            _typing(mtype, target_id, False)
+            _conv_done()
+            return False
+        if not need_confirm:
+            try:                 # 她有时候把「[图片]」当话写：那不是话，也发不出图
+                from 通道.消息通道 import strip_placeholders as _sp
+                _clean, _ph = _sp(reply)
+                if _ph and not _clean.strip():
+                    log("[生成] 她只写了占位符（%s），重生成一次" % "、".join(_ph))
+                    messages.append({"role": "system", "content":
+                                     "（你刚才那条只写了「%s」这种占位符——那不是话，也发不出图。"
+                                     "要发图只能调 draw_image；不发图就用嘴说一句话。）"
+                                     % "、".join(_ph)})
+                    _re, _ = (agent_turn(messages, key, mtype, target_id,
+                                         event.get("user_id")) if use_agent
+                              else (light_turn(messages, event.get("user_id")), False))
+                    if str(_re or "").strip() and _sp(_re)[0].strip():
+                        reply = _re
+            except Exception as e:            # noqa: BLE001
+                log("[生成] 占位符检查跳过: %s" % e)
+            reply = tidy_text(reply)
+            # 长度收口：句数与总字数上限见 通道.消息通道.trim_human。
+            # 提示词约束不稳定，出口另行保证。
+            # 长度按他这条说了多少来定档（不是死数），再乘上此刻的情绪：
+            # 累、闷的时候话自然短，开心、好奇的时候愿意多说两句
+            # 结束前自检：跟最近三句自己说过的撞车就重要一次（别当复读机）
+            try:
+                _mine = [str(x) for x in (_GLOBAL.get("said_recent") or [])][-3:]
+                if _mine and reply:
+                    import difflib as _dl
+                    _worst = max(_dl.SequenceMatcher(None, reply, m).ratio() for m in _mine)
+                    if _worst >= 0.75:
+                        log("[自检] 跟上一次说的太像（%.2f），重要一句" % _worst)
+                        _again, _ = (agent_turn(messages, key, mtype, target_id,
+                                                event.get("user_id")) if use_agent
+                                     else (light_turn(messages, event.get("user_id")), False))
+                        if str(_again or "").strip():
+                            reply = _again
+            except Exception as e:            # noqa: BLE001
+                log("[自检] 跳过: %s" % e)
+            reply = trim_human(reply, budget=长度预算(text, k=说话系数()))
+            # 补一点人的毛刺（只加字不删字、一条最多一处，见 通道.消息通道.人味一句）
+            reply = 人味一句(reply)
+            try:
+                from 核心.框架.运行状态 import scrub_qq as _scrub
+                reply = _scrub(reply)          # 发出去的话里不留 QQ 号
+            except Exception:                 # noqa: BLE001
+                pass
+            push_turn(key, user_content, reply)
+            try:              # 「花一句答应，说了没做都算数」：她自己松口的话也记账
+                from 核心.插件.生活.生活现场 import pledge_scan as _pscan2
+                _pscan2(reply, "mine")
+            except Exception:                 # noqa: BLE001
+                pass
+            # 上下文不再"把丢掉的对话转成记忆"：记忆本来就由记忆卡在管
+            # （日常 add_memory + 记忆卡片按期老化），上下文只是这一次能发多少。
+            hist_now = get_history(key)
+            # 历史不再有轮数上限，所以按「又攒了多少条」来触发写日记
+            every = max(10, int(cfg_get("diary.every_messages")))
+            seen = DIARY_SEEN.get(key, 0)
+            if len(hist_now) - seen >= every:
+                DIARY_SEEN[key] = len(hist_now)
+                maybe_write_diary(key, event.get("user_id"), hist_now, "full")
+    finally:
+        sem.release()
+
+    # 对方在等回复时又发了新消息 → 这条旧回复直接丢掉
+    if send_epoch(str(event.get("group_id") if mtype == "group"
+                      else event.get("user_id"))) != my_epoch:
+        log("[打断] %s 又说话了，丢掉这条旧回复：%s" % (key, reply.replace("\n", " ")))
+        _typing(mtype, target_id, False)
+        _conv_done()
+        return False
+
+    # 别秒回：先“打字”一会儿再发；放在释放并发槽之后，免得占着名额
+    human_pause(reply, text)
+    # 语音、表情都由模型判断；没换成语音就发文字
+    sent_voice = False
+    if not need_confirm:
+        sent_voice = maybe_send_voice(mtype, target_id, reply)
+    if not sent_voice:
+        at_qq = None
+        # 只有「这条确实是冲她来的」（@ 她 / 引用她 / 接她的话）才 @ 回对方。
+        # 顺着群里的话题插一句的时候不 @：18:20 那次就是这样——她接的是两分钟前
+        # 另一个人的话，却 @ 了刚 @ 别人的那位，群里看着就是「认错人」。
+        if mtype == "group" and to_me:
+            at_qq = event.get("user_id")
+        if send_text(mtype, target_id, reply, reply_to=quote_id, at_qq=at_qq) and mtype == "group":
+            gid_done = str(event.get("group_id"))
+            note_group_message(event.get("group_id"), "我", reply)
+            LAST_GROUP_REPLY[gid_done] = time.time()
+            LAST_REPLY_TARGET[gid_done] = str(event.get("user_id"))
+        if not need_confirm:
+            time.sleep(random.uniform(0.4, 1.0))
+            maybe_send_sticker(mtype, target_id, reply)
+    if cfg_get("learning.record_own") and not need_confirm:
+        record_sample("own", reply)          # 默认关：自己学自己容易越走越偏
+    if mtype == "group":
+        LAST_GROUP_REPLY[str(event.get("group_id"))] = time.time()
+        if not need_confirm:
+            maybe_random_poke(event.get("group_id"), event.get("user_id"))
+    _typing(mtype, target_id, False)      # 说完了，别再亮着"正在输入"
+    _conv_done()                          # 这一条彻底说完，才放开这个会话
+    log("回复 %s: %s" % (key, reply.replace("\n", " ")))
+    return False
