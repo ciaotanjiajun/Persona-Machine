@@ -1698,8 +1698,9 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                                   "要不要照平时那样接话、还是敷衍一句、干脆不回，你自己拿捏；"
                                   "真要收场就好好收，别装作没事。" % _rhythm)
         if mtype == "private" and dm_state(key).pop("busy_hint", None):
-            from 核心.插件.日程.日程管理 import current_activity as _ca
-            _act = _ca()
+            from 核心.框架.能力 import 取能力 as _取能力
+            _ca = _取能力("日程.current_activity")
+            _act = _ca() if _ca else {}
             system_prompt += ("\n\n【隐藏提示】你此刻正在「%s」，很忙。"
                               "想让他等就直说。"
                               % ((_act or {}).get("title") or "忙"))

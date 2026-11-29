@@ -1352,3 +1352,24 @@ def parse_when(arg):
         return ts, rest
     return 0, arg
 
+
+
+# ================================================================
+# 能力自注册 —— 把日程能力登记进框架的「能力表」，对话大脑按名取，
+# 不再 import 本模块（彻底解耦，日程可插拔/拆仓）。取不到时对话大脑降级。
+# ================================================================
+def _注册能力():
+    try:
+        from 核心.框架.能力 import 注册能力
+        注册能力("日程.life_block", life_block)
+        注册能力("日程.warm_up", warm_up)
+        注册能力("日程.current_activity", current_activity)
+        注册能力("日程.schedule_text", schedule_text)
+        注册能力("日程.schedule_prompt", schedule_prompt)
+        注册能力("日程.add_reminder", add_reminder)
+        注册能力("日程.parse_when", parse_when)
+    except Exception:            # noqa: BLE001 —— 框架能力表没就绪时不挡模块加载
+        pass
+
+
+_注册能力()

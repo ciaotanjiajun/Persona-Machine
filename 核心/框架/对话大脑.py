@@ -42,8 +42,29 @@ from 核心.框架.运行状态 import (_data_path, APPS, AUTO_MEM_COUNT, bump_e
     yaml_write_raw, )
 from 核心.插件.记忆学习.记忆卡片 import MEMORY, add_memory, forget_memory, memory_prompt
 from 核心.插件.记忆学习.记忆卡片 import DIARY, DIARY_LAST, DIARY_LOCK, _diary_sig, save_diary
-from 核心.插件.日程.日程管理 import (add_reminder, parse_when, schedule_prompt,
-                              schedule_text, )
+# 日程能力走「能力表」（彻底解耦：不再 import 核心.插件.日程，日程可插拔/拆仓）。
+# 取不到（日程插件停用/拆仓没装）就优雅降级，不影响对话主流程。
+from 核心.框架.能力 import 取能力 as _取能力
+
+
+def schedule_text(force_new=False):
+    f = _取能力("日程.schedule_text")
+    return f(force_new=force_new) if f else ""
+
+
+def schedule_prompt():
+    f = _取能力("日程.schedule_prompt")
+    return f() if f else ""
+
+
+def parse_when(arg):
+    f = _取能力("日程.parse_when")
+    return f(arg) if f else (0, arg)
+
+
+def add_reminder(uid, when_ts, text):
+    f = _取能力("日程.add_reminder")
+    return f(uid, when_ts, text) if f else None
 from 核心.框架.指令解析 import (gui_action, handle_shell, run_shell, shell_needs_confirm,
                           take_screenshot, )
 # 规矩分两层：通用禁令（在哪都成立，放"外面"一份，永远注入）
@@ -544,8 +565,8 @@ def _write_diary(uid, hist, reason):
     old = "\n".join(it["text"] for it in (DIARY.get(str(uid)) or [])[-1:])
     stamp = time.strftime("%Y-%m-%d %H:%M")
     try:
-        from 核心.插件.日程.日程管理 import life_block as _life
-        mine = (_life() or "").strip()
+        _life = _取能力("日程.life_block")
+        mine = (_life() or "").strip() if _life else ""
     except Exception:                          # noqa: BLE001
         mine = ""
     prompt = (
@@ -3271,8 +3292,8 @@ def handle_message(event, sem):
                                       "要不要照平时那样接话、还是敷衍一句、干脆不回，你自己拿捏；"
                                       "真要收场就好好收，别装作没事。" % _rhythm)
             if mtype == "private" and dm_state(key).pop("busy_hint", None):
-                from 核心.插件.日程.日程管理 import current_activity as _ca
-                _act = _ca()
+                _ca = _取能力("日程.current_activity")
+                _act = _ca() if _ca else ""
                 system_prompt += ("\n\n【隐藏提示】你此刻正在「%s」，很忙。"
                                   "想让他等就直说。"
                                   % ((_act or {}).get("title") or "忙"))
