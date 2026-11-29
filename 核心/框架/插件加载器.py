@@ -182,6 +182,62 @@ class 插件加载器:
                 return True
         return False
 
+    # ------------------------------------------------------------ 热重载
+    def _卸载模块(self, 模块路径):
+        """卸载某模块的插件：调当卸载、从 实例们/注册表 摘掉。返回卸掉的元数据列表。"""
+        摘 = []
+        for x in list(self.实例们):
+            if x["元"].模块路径 != 模块路径:
+                continue
+            try:
+                x["实例"].当卸载()
+            except Exception as e:                  # noqa: BLE001
+                self._日志("%s.当卸载() 出错：%s" % (x["元"].名, e), "错误")
+            self.实例们.remove(x)
+            摘.append(x["元"])
+        from .插件注册 import 按模块清理
+        按模块清理(模块路径)
+        if 模块路径 in self.已载:
+            self.已载.remove(模块路径)
+        return 摘
+
+    def 重载(self, 名) -> bool:
+        """热重载一个插件（按插件名或模块路径）。卸旧 → reload 模块 → 重新实例化。"""
+        # 先定位模块路径
+        模块路径 = None
+        for x in self.实例们:
+            if x["元"].名 == 名 or x["元"].模块路径 == 名:
+                模块路径 = x["元"].模块路径
+                break
+        if not 模块路径:
+            模块路径 = 名 if 名.startswith("核心.插件.") else None
+        if not 模块路径:
+            return False
+        self._卸载模块(模块路径)
+        try:
+            模 = sys.modules.get(模块路径)
+            if 模 is not None:
+                模 = importlib.reload(模)          # 重跑 @注册插件，重新登记
+            else:
+                模 = importlib.import_module(模块路径)
+            self._实例化(模, 模块路径)
+            if 模块路径 not in self.已载:
+                self.已载.append(模块路径)
+            self._排序()
+            return True
+        except Exception as e:                      # noqa: BLE001 —— 重载坏了不拖垮整体
+            self._日志("%s 热重载失败：%s: %s" % (模块路径, type(e).__name__, e), "错误")
+            return False
+
+    def 重载全部(self) -> int:
+        """热重载所有已载插件。返回成功个数。"""
+        模块们 = list(self.已载)
+        成功 = 0
+        for 模块路径 in 模块们:
+            if self.重载(模块路径):
+                成功 += 1
+        return 成功
+
 
 # ---------------------------------------------------------------- 全局单例
 _全局加载器 = None
