@@ -346,7 +346,7 @@ _LAST_PHASE = {}          # 上一次算出来的阶段：用来抓"刚闲下来
 
 def situation():
     """一次算出她此刻的完整状态：做事阶段、心情、冷却、牵挂。"""
-    from 核心.插件.日程.日程管理 import current_activity, wind_down_now   # 延迟导入，避免循环依赖
+    from 核心.插件.生活.生活现场 import current_activity, wind_down_now   # 延迟导入，避免循环依赖
 
     act = current_activity() or {}
     title = str(act.get("title") or "")

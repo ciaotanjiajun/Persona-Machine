@@ -60,7 +60,7 @@ def _night_key():
     向量全来两次）。现在认睡段：当前睡段是从 00:00 开始的，就认作接了昨晚上那一段。
     """
     try:
-        from 核心.插件.日程.日程管理 import current_activity
+        from 核心.插件.生活.生活现场 import current_activity
         act = current_activity() or {}
         if act.get("sleep"):
             start = str(act.get("start") or "")
@@ -112,7 +112,7 @@ def run_once(force=False):
         done.append("梗库：出错（%s）" % e)
     # 2) 今天的事先排好（醒来就有日子过）
     try:
-        from 核心.插件.日程.日程管理 import life_seed as _seed, today_events
+        from 核心.插件.生活.生活现场 import life_seed as _seed, today_events
         if not today_events():
             evs = _seed()
             done.append("生活：排了 %d 件" % len(evs or []))

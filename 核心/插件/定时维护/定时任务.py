@@ -17,7 +17,7 @@ from 核心.框架.运行状态 import (GLOBAL, LOG_DIR, AUTO_KINDS, check_can_t
 from 核心.插件.网络.空间说说 import do_auto_qzone, gen_auto_text
 from 核心.插件.网络.本地冲浪 import (do_auto_bili, do_auto_play, do_auto_profile_like,
                           do_auto_qzone_browse, do_auto_qzone_comment)
-from 核心.插件.日程.日程管理 import (REMINDERS, REM_LOCK, current_activity,
+from 核心.插件.生活.生活现场 import (REMINDERS, REM_LOCK, current_activity,
                               save_reminders, )
 from 核心.框架.运行状态 import (maybe_reload_config, ago_text, _data_path,
                            _find_card, yaml_dump, yaml_load)
@@ -284,7 +284,7 @@ def do_auto_signature():
         log("[自动] 签名取素材失败: %s" % e)
     if not material:
         try:
-            from 核心.插件.日程.日程管理 import life_block as _life
+            from 核心.插件.生活.生活现场 import life_block as _life
             material = (_life() or "").strip()
         except Exception:                            # noqa: BLE001
             material = ""
@@ -464,7 +464,7 @@ def _greet_scene(uid, st, kind=None, pick=0):
     # 她自己的日子（今天发生了什么、屏幕上看到什么）两路都给；
     # "心里挂着的事"只给"找他"这一路——以前整包一起塞，一条消息里就一半报备一半提问。
     try:
-        from 核心.插件.日程.日程管理 import life_block as _life, life_event_line as _evt
+        from 核心.插件.生活.生活现场 import life_block as _life, life_event_line as _evt
         from 核心.插件.网络.本地冲浪 import seen_block as _seen
         from 核心.插件.生活.生活现场 import goal_block as _goal, goal_pick as _pick
         if kind == "report":
@@ -533,7 +533,7 @@ def _open_mouth(uid, st):
         pick = 0
     if kind == "report":
         # 报备必须落在一件具体的事上：挑不出事就别报，别硬凑
-        from 核心.插件.日程.日程管理 import life_event_line as _evl
+        from 核心.插件.生活.生活现场 import life_event_line as _evl
         if not _evl(pick):
             return "", "今天没有能报的具体事", ""
     only = _greet_scene(uid, st, kind, pick)
@@ -650,7 +650,7 @@ def check_daily_greet():
         elif _f["开心"] <= 20 and _f["闷"] >= 45:
             _why = "提不起劲、心里堵"
         if _why:
-            from 核心.插件.日程.日程管理 import live_event as _live
+            from 核心.插件.生活.生活现场 import live_event as _live
             _live(_why)
     except Exception as e:                    # noqa: BLE001
         log("[生活] 加临时事件失败: %s" % e)

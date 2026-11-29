@@ -21,7 +21,7 @@ from 通道.消息通道 import (friend_uins, get_self_qq, onebot_api, send_imag
                         send_text, tidy_text)
 from 核心.框架.对话大脑 import deepseek_quick
 from 核心.插件.记忆学习.记忆卡片 import _tokenize
-from 核心.插件.日程.日程管理 import current_activity
+from 核心.插件.生活.生活现场 import current_activity
 from 核心.框架.运行状态 import (APPS, AUTO_LIKE_HIST, CFG, GLOBAL, GROUP_RECENT, HELP_STATE,
                            SESSIONS, SESS_LOCK, _data_path, _find_card, cfg_get,
                            check_can_trigger,

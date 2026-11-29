@@ -27,7 +27,7 @@ from 核心.框架.运行状态 import (cfg_get, check_can_trigger, media_dir, s
                            记心跳, 心跳们, 主号, 端点, 端点表, 端点当前, 设当前号, 当前号, 我的号,
                            设平台, 平台,
 )
-from 核心.插件.日程.日程管理 import current_activity
+from 核心.插件.生活.生活现场 import current_activity
 
 _T_API = float(cfg_get("超时.接口请求"))
 

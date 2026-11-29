@@ -2360,9 +2360,9 @@ def outfit_now():
         return {}
     try:
         from 核心.框架.能力 import 取能力
-        _cur = 取能力("日程.current_activity")
-        _load = 取能力("日程.load_schedule_state")
-        _save = 取能力("日程.save_schedule_state")
+        _cur = 取能力("生活.current_activity")
+        _load = 取能力("生活.load_schedule_state")
+        _save = 取能力("生活.save_schedule_state")
         act = _cur() if _cur else {}
     except Exception:                             # noqa: BLE001
         return items[0]
@@ -2411,7 +2411,7 @@ def scene_now():
     bits = []
     try:
         from 核心.框架.能力 import 取能力
-        current_activity = 取能力("日程.current_activity", lambda: {})
+        current_activity = 取能力("生活.current_activity", lambda: {})
         act = current_activity() or {}
         title = str(act.get("title") or "").strip()
         place = str(act.get("place") or "").strip()
@@ -2423,7 +2423,7 @@ def scene_now():
         pass
     try:
         from 核心.框架.能力 import 取能力
-        today_events = 取能力("日程.today_events", lambda: [])
+        today_events = 取能力("生活.today_events", lambda: [])
         evs = [e for e in (today_events() or [])
                if isinstance(e, dict) and str(e.get("at") or "") <= time.strftime("%H:%M")]
         if evs:
@@ -2825,7 +2825,7 @@ def self_panel_text():
     """
     from 核心.框架.能力 import 取能力
     mood_now = 取能力("情绪.mood_now", lambda: 'normal')
-    current_activity = 取能力("日程.current_activity", lambda: {})
+    current_activity = 取能力("生活.current_activity", lambda: {})
     _ls = 取能力("记忆.latest_self_line")
     latest_self_line = _ls if _ls else (lambda: "")
     _op = 取能力("学习.open_project")

@@ -144,22 +144,22 @@ def save_diary():
 
 
 def schedule_text(force_new=False):
-    f = _取能力("日程.schedule_text")
+    f = _取能力("生活.schedule_text")
     return f(force_new=force_new) if f else ""
 
 
 def schedule_prompt():
-    f = _取能力("日程.schedule_prompt")
+    f = _取能力("生活.schedule_prompt")
     return f() if f else ""
 
 
 def parse_when(arg):
-    f = _取能力("日程.parse_when")
+    f = _取能力("生活.parse_when")
     return f(arg) if f else (0, arg)
 
 
 def add_reminder(uid, when_ts, text):
-    f = _取能力("日程.add_reminder")
+    f = _取能力("生活.add_reminder")
     return f(uid, when_ts, text) if f else None
 from 核心.框架.指令解析 import (gui_action, handle_shell, run_shell, shell_needs_confirm,
                           take_screenshot, )
@@ -667,7 +667,7 @@ def _write_diary(uid, hist, reason):
     old = "\n".join(it["text"] for it in (_lc("记忆.DIARY", {}).get(str(uid)) or [])[-1:])
     stamp = time.strftime("%Y-%m-%d %H:%M")
     try:
-        _life = _取能力("日程.life_block")
+        _life = _取能力("生活.life_block")
         mine = (_life() or "").strip() if _life else ""
     except Exception:                          # noqa: BLE001
         mine = ""
@@ -3438,7 +3438,7 @@ def handle_message(event, sem):
                                       "要不要照平时那样接话、还是敷衍一句、干脆不回，你自己拿捏；"
                                       "真要收场就好好收，别装作没事。" % _rhythm)
             if mtype == "private" and dm_state(key).pop("busy_hint", None):
-                _ca = _取能力("日程.current_activity")
+                _ca = _取能力("生活.current_activity")
                 _act = _ca() if _ca else ""
                 system_prompt += ("\n\n【隐藏提示】你此刻正在「%s」，很忙。"
                                   "想让他等就直说。"

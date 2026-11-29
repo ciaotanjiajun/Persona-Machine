@@ -10,7 +10,7 @@ import time
 from 通道.消息通道 import post_qzone, tidy_text
 from 核心.框架.对话大脑 import deepseek_chat, deepseek_quick
 from 核心.插件.记忆学习.记忆卡片 import MEMORY
-from 核心.插件.日程.日程管理 import current_activity
+from 核心.插件.生活.生活现场 import current_activity
 from 核心.插件.记忆学习.记忆卡片 import DIARY
 from 核心.框架.运行状态 import (CFG, SESSIONS, cfg_get, check_can_trigger, log,
                            set_active_lock)
@@ -126,7 +126,7 @@ def do_auto_qzone():
     material = today_material(owner)
     if not material:                     # 今天没日记没记忆没聊过：那就照她此刻的日子写
         try:
-            from 核心.插件.日程.日程管理 import life_block as _life
+            from 核心.插件.生活.生活现场 import life_block as _life
             material = (_life() or "").strip()
         except Exception:                # noqa: BLE001
             material = ""
