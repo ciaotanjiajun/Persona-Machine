@@ -1368,6 +1368,9 @@ def _注册能力():
         注册能力("日程.schedule_prompt", schedule_prompt)
         注册能力("日程.add_reminder", add_reminder)
         注册能力("日程.parse_when", parse_when)
+        注册能力("日程.load_schedule_state", load_schedule_state)
+        注册能力("日程.save_schedule_state", save_schedule_state)
+        注册能力("日程.today_events", today_events)
     except Exception:            # noqa: BLE001 —— 框架能力表没就绪时不挡模块加载
         pass
 

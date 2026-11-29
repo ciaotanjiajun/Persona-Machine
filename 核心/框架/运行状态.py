@@ -2158,7 +2158,9 @@ def private_guard(key, text, mtype, target_id, quote_id):
     mood = sit["phase"]
     if mood == "sleep":
         # 睡着时被私聊砸：私聊分量最重，攒够了就醒，醒不来这条不回
-        from 核心.插件.生活.生活现场 import WEIGHT_PRIVATE, pressure_check
+        from 核心.框架.能力 import 取能力
+        WEIGHT_PRIVATE = 取能力("生活.WEIGHT_PRIVATE", 3.0)
+        pressure_check = 取能力("生活.pressure_check", lambda *a, **k: True)
         if not pressure_check(WEIGHT_PRIVATE):
             log("[节奏] 她在睡觉，这条还没被吵醒，不回")
             return "drop"
@@ -2197,7 +2199,10 @@ def private_guard(key, text, mtype, target_id, quote_id):
         # 于是她一天 8 小时的"忙"时段照样每条都答一句，忙成了摆设。
         # 现在：先攒紧张度（压力条见 核心/生活现场.py 的 pressure_check），
         # 没攒够就**先记进待回复**，等她闲下来自己补一句、顺带交代那会儿在干什么。
-        from 核心.插件.生活.生活现场 import WEIGHT_BUSY, pressure_check, pending_add
+        from 核心.框架.能力 import 取能力
+        WEIGHT_BUSY = 取能力("生活.WEIGHT_BUSY", 2.0)
+        pressure_check = 取能力("生活.pressure_check", lambda *a, **k: True)
+        pending_add = 取能力("生活.pending_add", lambda *a, **k: None)
         if not pressure_check(WEIGHT_BUSY, 保持清醒秒=0,
                               基准=0.05, 斜率=0.06, 封顶=0.60):
             try:
@@ -2354,8 +2359,11 @@ def outfit_now():
     if not items:
         return {}
     try:
-        from 核心.插件.日程.日程管理 import current_activity as _cur, load_schedule_state as _load, save_schedule_state as _save
-        act = _cur() or {}
+        from 核心.框架.能力 import 取能力
+        _cur = 取能力("日程.current_activity")
+        _load = 取能力("日程.load_schedule_state")
+        _save = 取能力("日程.save_schedule_state")
+        act = _cur() if _cur else {}
     except Exception:                             # noqa: BLE001
         return items[0]
 
@@ -2402,7 +2410,8 @@ def scene_now():
     """
     bits = []
     try:
-        from 核心.插件.日程.日程管理 import current_activity
+        from 核心.框架.能力 import 取能力
+        current_activity = 取能力("日程.current_activity", lambda: {})
         act = current_activity() or {}
         title = str(act.get("title") or "").strip()
         place = str(act.get("place") or "").strip()
@@ -2413,7 +2422,8 @@ def scene_now():
     except Exception:                             # noqa: BLE001
         pass
     try:
-        from 核心.插件.日程.日程管理 import today_events
+        from 核心.框架.能力 import 取能力
+        today_events = 取能力("日程.today_events", lambda: [])
         evs = [e for e in (today_events() or [])
                if isinstance(e, dict) and str(e.get("at") or "") <= time.strftime("%H:%M")]
         if evs:
@@ -2815,8 +2825,7 @@ def self_panel_text():
     """
     from 核心.框架.能力 import 取能力
     mood_now = 取能力("情绪.mood_now", lambda: 'normal')
-    from 核心.插件.日程.日程管理 import current_activity
-    from 核心.框架.能力 import 取能力
+    current_activity = 取能力("日程.current_activity", lambda: {})
     _ls = 取能力("记忆.latest_self_line")
     latest_self_line = _ls if _ls else (lambda: "")
     _op = 取能力("学习.open_project")

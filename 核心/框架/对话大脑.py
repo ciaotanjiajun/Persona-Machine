@@ -2396,7 +2396,8 @@ def handle_message(event, sem):
                 # 睡着就是睡着——记一笔等她醒，别在半夜冒话。
                 if _ph == "sleep" and not _is_cmd:
                     try:
-                        from 核心.插件.生活.生活现场 import pending_add as _pend_at
+                        from 核心.框架.能力 import 取能力
+                        _pend_at = 取能力("生活.pending_add", lambda *a, **k: None)
                         _pend_at(gid, nickname, text, event.get("message_id"),
                                  event.get("user_id"), why="睡觉")
                         log("[待回复] 睡着时被点名，记一笔，醒了再回：%s"
@@ -2554,9 +2555,11 @@ def handle_message(event, sem):
                 if _busy_now:
                     # 只有点名才涨紧急度：闲聊再热闹也不是冲她来的，
                     # 被 @、被引用才叫"被吵醒"，攒得越多越值得当场看
-                    from 核心.插件.生活.生活现场 import (WEIGHT_AT, WEIGHT_QUOTE,
-                                              pending_add as _pend_add,
-                                              pressure_check as _pressure)
+                    from 核心.框架.能力 import 取能力
+                    WEIGHT_AT = 取能力("生活.WEIGHT_AT", 3.0)
+                    WEIGHT_QUOTE = 取能力("生活.WEIGHT_QUOTE", 2.0)
+                    _pend_add = 取能力("生活.pending_add", lambda *a, **k: None)
+                    _pressure = 取能力("生活.pressure_check", lambda *a, **k: True)
                     _urgent = WEIGHT_AT if at_me else (WEIGHT_QUOTE if quote_me else 0)
                     _why = ("睡觉" if _ph == "sleep"
                             else ("忙着" if _ph == "busy" else "洗漱准备睡"))
@@ -2608,7 +2611,8 @@ def handle_message(event, sem):
             _is_cmd_priv = _is_owner_command(str(text or ""), is_admin(uid))
             if _ph_priv == "sleep" and not _is_cmd_priv:
                 try:
-                    from 核心.插件.生活.生活现场 import pending_add as _pend_pv
+                    from 核心.框架.能力 import 取能力
+                    _pend_pv = 取能力("生活.pending_add", lambda *a, **k: None)
                     _pend_pv(str(uid), nickname or str(uid), text,
                              event.get("message_id"), str(uid or ""),
                              why="睡觉", kind="private")
@@ -2656,11 +2660,14 @@ def handle_message(event, sem):
         # 承诺账本：到点没做的先结账（欠分翻倍，攒够了才影响情绪），
         # 再看他这句里有没有答应什么——「说了没做都算数」。
         try:
-            from 核心.插件.生活.生活现场 import pledge_check as _pchk, pledge_scan as _pscan
+            from 核心.框架.能力 import 取能力
+            _pchk = 取能力("生活.pledge_check", lambda: None)
+            _pscan = 取能力("生活.pledge_scan", lambda *a, **k: None)
             _pchk()
             if text:
                 _pscan(text, "his")
-                from 核心.插件.生活.生活现场 import pledge_done as _pdone
+                from 核心.框架.能力 import 取能力
+                _pdone = 取能力("生活.pledge_done", lambda *a, **k: None)
                 if any(w in text for w in ("好了", "弄完了", "做好了", "给你了",
                                            "办了", "发了", "搞定了")):
                     if _pdone("his", text):     # 他答应的事真做了：信任回一点
@@ -3151,7 +3158,8 @@ def handle_message(event, sem):
                                   "现在是%s。"
                                   % (_sit["activity"] or "睡着", clock_note(_now)))
                 try:                               # 统一状态说明（此刻.py 一处维护）
-                    from 核心.插件.生活.生活现场 import sleep_note as _sleep_note
+                    from 核心.框架.能力 import 取能力
+                    _sleep_note = 取能力("生活.sleep_note", lambda *a, **k: '')
                     system_prompt += _sleep_note()
                 except Exception:                  # noqa: BLE001
                     pass
@@ -3448,13 +3456,15 @@ def handle_message(event, sem):
             # 生活化的上下文（今天的事 + 心里的目的 + 屏幕所见）只从这一处拿：
             # 睡眠时整包为空，不再靠每个模块自己判断"该不该注入"
             try:
-                from 核心.插件.生活.生活现场 import life_bundle as _life_bundle
+                from 核心.框架.能力 import 取能力
+                _life_bundle = 取能力("生活.life_bundle", lambda: '')
                 system_prompt += _life_bundle()
             except Exception as e:                # noqa: BLE001
                 log("[此刻] 注入失败: %s" % e)
             # 承诺账本 + 信任：两本账都摆出来，她说话才接得住
             try:
-                from 核心.插件.生活.生活现场 import pledge_block as _pb
+                from 核心.框架.能力 import 取能力
+                _pb = 取能力("生活.pledge_block", lambda *a, **k: '')
                 _hb = _pb("his")
                 if _hb:
                     system_prompt += ("\n\n" + _hb +
@@ -3717,7 +3727,8 @@ def handle_message(event, sem):
                     pass
                 push_turn(key, user_content, reply)
                 try:              # 「花一句答应，说了没做都算数」：她自己松口的话也记账
-                    from 核心.插件.生活.生活现场 import pledge_scan as _pscan2
+                    from 核心.框架.能力 import 取能力
+                    _pscan2 = 取能力("生活.pledge_scan", lambda *a, **k: None)
                     _pscan2(reply, "mine")
                 except Exception:                 # noqa: BLE001
                     pass

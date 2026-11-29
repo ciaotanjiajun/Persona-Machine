@@ -592,3 +592,26 @@ def sleep_note():
     return ("\n\n【你此刻的状态】你正睡着。今天白天的安排一件都还没发生——"
             "他要是问「你在干嘛」，就照实说在睡/刚被吵醒；"
             "**别把白天的行程、明天要办的事说成正在做或刚做完**。")
+
+
+def _注册能力():
+    try:
+        from 核心.框架.能力 import 注册能力
+        注册能力("生活.pending_add", pending_add)
+        注册能力("生活.pledge_check", pledge_check)
+        注册能力("生活.pledge_scan", pledge_scan)
+        注册能力("生活.pledge_done", pledge_done)
+        注册能力("生活.pledge_block", pledge_block)
+        注册能力("生活.sleep_note", sleep_note)
+        注册能力("生活.life_bundle", life_bundle)
+        注册能力("生活.pressure_check", pressure_check)
+        # 权重常量（压力计算用）
+        注册能力("生活.WEIGHT_AT", WEIGHT_AT)
+        注册能力("生活.WEIGHT_QUOTE", WEIGHT_QUOTE)
+        注册能力("生活.WEIGHT_PRIVATE", WEIGHT_PRIVATE)
+        注册能力("生活.WEIGHT_BUSY", WEIGHT_BUSY)
+    except Exception:            # noqa: BLE001
+        pass
+
+
+_注册能力()
