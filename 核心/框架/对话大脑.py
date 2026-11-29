@@ -19,9 +19,44 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from 系统 import 桌面能力 as gui
 
 from 核心.插件.情绪.情绪引擎 import human_pause, situation, 说话系数
-from 核心.插件.记忆学习.学习引擎 import (add_lesson, drop_lesson, learning_prompt,
-                             load_lessons, record_expectation,
-                             record as record_sample)
+# 记忆/学习能力走「能力表」（彻底解耦：不再 import 核心.插件.记忆学习，可插拔/拆仓）。
+# 函数走代理，取不到就优雅降级；数据结构（MEMORY/DIARY 等可变容器）从能力表取引用，
+# add_memory 等就地改的还是同一对象，保持同步。
+from 核心.框架.能力 import 取能力 as _取能力
+
+
+def _lc(名, 默认=None):
+    return _取能力(名, 默认)
+
+
+def add_lesson(text, limit=0, kind="lesson"):
+    f = _lc("学习.add_lesson")
+    return f(text, limit=limit, kind=kind) if f else None
+
+
+def drop_lesson(idx, kind="lesson"):
+    f = _lc("学习.drop_lesson")
+    return f(idx, kind=kind) if f else None
+
+
+def learning_prompt(scope=""):
+    f = _lc("学习.learning_prompt")
+    return f(scope=scope) if f else ""
+
+
+def load_lessons(kind="lesson"):
+    f = _lc("学习.load_lessons")
+    return f(kind=kind) if f else []
+
+
+def record_expectation(text, extra=None):
+    f = _lc("学习.record_expectation")
+    return f(text, extra=extra) if f else None
+
+
+def record_sample(kind, text, extra=None):
+    f = _lc("学习.record")
+    return f(kind, text, extra=extra) if f else None
 from 核心.框架.配置加载 import (group_allowed, is_admin, member_blocked,
                            private_allowed)
 
@@ -40,11 +75,56 @@ from 核心.框架.运行状态 import (_data_path, APPS, AUTO_MEM_COUNT, bump_e
     cfg_get, log, maybe_reload_config, note_group_message, push_turn, reset_history,
     should_interject, TS_FMT,
     yaml_write_raw, )
-from 核心.插件.记忆学习.记忆卡片 import MEMORY, add_memory, forget_memory, memory_prompt
-from 核心.插件.记忆学习.记忆卡片 import DIARY, DIARY_LAST, DIARY_LOCK, _diary_sig, save_diary
+# 记忆卡片：函数走代理，数据结构（可变容器）走模块 __getattr__ 实时取能力表，
+# 不在 import 时快照（那时插件可能还没注册）。add_memory 等就地改的是同一对象，保持同步。
+class _NoLock:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+# 记忆卡片的数据结构（可变容器）实时从能力表取：import 时插件可能还没注册，
+# 快照会拿到空。用模块 __getattr__（PEP 562）按需取，MEMORY/DIARY 这些名字
+# 访问时才查能力表，add_memory 就地改的是同一对象。
+记忆数据结构默认 = {
+    "MEMORY": {}, "DIARY": {}, "DIARY_LAST": {},
+    "DIARY_LOCK": _NoLock(),
+}
+
+
+def __getattr__(名):
+    if 名 in 记忆数据结构默认:
+        return _lc("记忆." + 名, 记忆数据结构默认[名])
+    raise AttributeError("module %r has no attribute %r" % (__name__, 名))
+
+
+def add_memory(qq, text, cap=None, tags=None, hits=None):
+    f = _lc("记忆.add_memory")
+    return f(qq, text, cap=cap, tags=tags, hits=hits) if f else None
+
+
+def forget_memory(qq, index):
+    f = _lc("记忆.forget_memory")
+    return f(qq, index) if f else None
+
+
+def memory_prompt(qq, query=""):
+    f = _lc("记忆.memory_prompt")
+    return f(qq, query=query) if f else ""
+
+
+def _diary_sig(ts, text):
+    f = _lc("记忆._diary_sig")
+    return f(ts, text) if f else ""
+
+
+def save_diary():
+    f = _lc("记忆.save_diary")
+    return f() if f else None
 # 日程能力走「能力表」（彻底解耦：不再 import 核心.插件.日程，日程可插拔/拆仓）。
 # 取不到（日程插件停用/拆仓没装）就优雅降级，不影响对话主流程。
-from 核心.框架.能力 import 取能力 as _取能力
 
 
 def schedule_text(force_new=False):
@@ -305,8 +385,9 @@ def deepseek_quick(prompt, max_tokens=8, temperature=0.2):
         return ""
     url = CFG["deepseek"]["base_url"].rstrip("/") + "/chat/completions"
     try:                                          # 单条提示词也可能是整张日程/一堆摘录
-        from 核心.插件.记忆学习.记忆卡片 import clip as _clip
-        prompt = _clip(prompt)
+        _clip = _lc("记忆.clip")
+        if _clip:
+            prompt = _clip(prompt)
     except Exception:                             # noqa: BLE001
         pass
     payload = {
@@ -347,7 +428,7 @@ def maybe_auto_memory(key, uid, hist):
     threading.Thread(target=_summarize_memory, args=(uid, list(hist)), daemon=True).start()
 
 def _summarize_memory(uid, hist):
-    existing = [it["text"] for it in (MEMORY.get(str(uid)) or [])]
+    existing = [it["text"] for it in (_lc("记忆.MEMORY", {}).get(str(uid)) or [])]
     owners = [str(x) for x in CFG.get("owners")]
     who = "老主顾" if str(uid) in owners else "群友 %s" % uid
     convo = "\n".join("%s: %s" % (m.get("role"), str(m.get("content"))) for m in hist)
@@ -554,9 +635,9 @@ def maybe_write_diary(key, uid, hist, reason="full", force=False):
     if not hist:
         return
     gap = float(cfg["min_interval_minutes"] or 0) * 60
-    if not force and time.time() - DIARY_LAST.get(str(uid), 0) < gap:
+    if not force and time.time() - _lc("记忆.DIARY_LAST", {}).get(str(uid), 0) < gap:
         return
-    DIARY_LAST[str(uid)] = time.time()
+    _lc("记忆.DIARY_LAST", {})[str(uid)] = time.time()
     threading.Thread(target=_write_diary, args=(uid, list(hist), reason), daemon=True).start()
 
 def _write_diary(uid, hist, reason):
@@ -566,7 +647,7 @@ def _write_diary(uid, hist, reason):
     不是对话摘要——摘出来的东西是给别人看的，日记是写给自己的。
     hist 只是"这段聊完了"的由头，内容一个字都不进日记。
     """
-    old = "\n".join(it["text"] for it in (DIARY.get(str(uid)) or [])[-1:])
+    old = "\n".join(it["text"] for it in (_lc("记忆.DIARY", {}).get(str(uid)) or [])[-1:])
     stamp = time.strftime("%Y-%m-%d %H:%M")
     try:
         _life = _取能力("日程.life_block")
@@ -623,8 +704,8 @@ def _write_diary(uid, hist, reason):
         yaml_write_raw(page_path, page)
     except Exception as e:
         log("[日记] 写原样页面失败: %s" % e)
-    with DIARY_LOCK:
-        items = DIARY.setdefault(str(uid), [])
+    with _lc("记忆.DIARY_LOCK", _NoLock()):
+        items = _lc("记忆.DIARY", {}).setdefault(str(uid), [])
         items.append(entry)
         keep = int(cfg_get("diary.keep"))
         del items[:-keep]
@@ -1357,9 +1438,11 @@ def deepseek_raw(messages, tools=None):
         # 真的顶到上下文上限了：砍到只留最近两轮再试一次，别把整条消息丢掉
         if any(k in body.lower() for k in ("context", "too long", "maximum", "length")):
             try:
-                from 核心.插件.记忆学习.记忆卡片 import clip as _clip, budget_chars as _bc
-                trimmed, info = _clip(messages, budget=int(_bc() * 0.4)), "截断"
-                payload["messages"] = trimmed
+                _clip = _lc("记忆.clip")
+                _bc = _lc("记忆.budget_chars")
+                if _clip and _bc:
+                    trimmed, info = _clip(messages, budget=int(_bc() * 0.4)), "截断"
+                    payload["messages"] = trimmed
                 log("[上下文] 接口说超长，压到 %s 后重试" % (info or "更短"))
                 data = http_json(url, payload, key, timeout=CFG["deepseek"]["timeout"])
                 return data["choices"][0]["message"]
@@ -1449,8 +1532,8 @@ def recall_search(query, days=0, mtype="private", target_id="", uid=""):
         log("[旧账] 聊天记录读失败: %s" % e)
     # 2) 记忆卡（她记着他的事）
     try:
-        from 核心.插件.记忆学习.记忆卡片 import MEMORY
-        for it in (MEMORY.get(str(uid)) or []):
+        _MEM = _lc("记忆.MEMORY", {})
+        for it in (_MEM.get(str(uid)) or []):
             txt = str((it or {}).get("text") or "")
             if txt and (not q or q in txt):
                 out.append("（记得）" + txt)
@@ -2700,8 +2783,8 @@ def handle_message(event, sem):
         if cmd in ("上下文", "上下文用量", "用量"):
             if is_owner:
                 try:
-                    from 核心.插件.记忆学习.记忆卡片 import context_usage
-                    u = context_usage()
+                    _cu = _lc("记忆.context_usage")
+                    u = _cu() if _cu else {}
                     window = u.get("模型上限") or 0
                     used = u.get("总字数") or 0
                     warn = u.get("压缩阈值", 0.8)
@@ -2822,7 +2905,7 @@ def handle_message(event, sem):
                 return
 
         if cmd in ("记忆",):
-            items = MEMORY.get(uid) or []
+            items = _lc("记忆.MEMORY", {}).get(uid) or []
             if not items:
                 send_notice(mtype, target_id,
                           _voice("老主顾想看你对他的记忆，可你一条都没记。"
@@ -2844,7 +2927,7 @@ def handle_message(event, sem):
             return
 
         if cmd in ("日记",):
-            items = DIARY.get(uid) or []
+            items = _lc("记忆.DIARY", {}).get(uid) or []
             if not items:
                 send_notice(mtype, target_id,
                           _voice("老主顾想看你的日记，可你还没给自己写过。"
@@ -3118,7 +3201,11 @@ def handle_message(event, sem):
                     # 把已经占掉的（历史 + 当前提示词）扣掉，剩下多少全给群近况——
                     # 不再有"最多占两成"这种额外上限。
                     try:
-                        from 核心.插件.记忆学习.记忆卡片 import clip_lines as _clip, budget_chars as _bc, warn_ratio as _wr
+                        _clip = _lc("记忆.clip_lines")
+                        _bc = _lc("记忆.budget_chars")
+                        _wr = _lc("记忆.warn_ratio")
+                        if not (_clip and _bc and _wr):
+                            raise RuntimeError("记忆裁剪能力没装")
                         _cap = int(_bc() * _wr())
                         _hist_chars = sum(len(str(m.get("content") or ""))
                                           for m in get_history(key))
@@ -3374,8 +3461,9 @@ def handle_message(event, sem):
             # （记忆卡片.enforce_cap：最老的对话转记忆 + 记忆卡强制降一档）
             _hist = get_history(key)
             try:
-                from 核心.插件.记忆学习.记忆卡片 import enforce_cap as _enforce
-                _hist, _cap_note = _enforce(_hist, event.get("user_id"))
+                _enforce = _lc("记忆.enforce_cap")
+                if _enforce:
+                    _hist, _cap_note = _enforce(_hist, event.get("user_id"))
                 if _cap_note:
                     system_prompt += _cap_note
             except Exception as e:                # noqa: BLE001
@@ -3500,8 +3588,9 @@ def handle_message(event, sem):
             # 只有明确要办事/带图时才走工具轮；纯闲聊走轻量轮
             # 不再靠关键词表决定"要不要给它工具"：工具一直给，调不调它自己判断
             try:
-                from 核心.插件.记忆学习.记忆卡片 import record_prompt
-                record_prompt(key, system_prompt, messages)
+                _rp = _lc("记忆.record_prompt")
+                if _rp:
+                    _rp(key, system_prompt, messages)
             except Exception:                     # noqa: BLE001
                 pass
             # 日程说她在忙：群里也一句打发，跟私聊同一处口径

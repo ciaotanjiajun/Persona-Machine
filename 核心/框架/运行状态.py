@@ -1584,8 +1584,10 @@ def is_reply_to_me(gid, nickname, text, hint=""):
            (("\n现场：%s" % hint.strip()) if hint else ""))
     )
     try:                                       # 接不接也照她自己攒的经验来
-        from 核心.插件.记忆学习.学习引擎 import with_lessons as _wl
-        prompt = _wl(prompt)
+        from 核心.框架.能力 import 取能力
+        _wl = 取能力("学习.with_lessons")
+        if _wl:
+            prompt = _wl(prompt)
     except Exception:                          # noqa: BLE001
         pass
     from 核心.框架.对话大脑 import deepseek_quick          # 延迟导入，避免循环依赖
@@ -1734,8 +1736,10 @@ def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
                               pace_note, focus_note,
                               rules_prompt("group_tone", "unknown_slang"))
     try:                                       # 接不接也照她自己攒的经验来
-        from 核心.插件.记忆学习.学习引擎 import with_lessons as _wl
-        prompt = _wl(prompt)
+        from 核心.框架.能力 import 取能力
+        _wl = 取能力("学习.with_lessons")
+        if _wl:
+            prompt = _wl(prompt)
     except Exception:                          # noqa: BLE001
         pass
     from 核心.框架.对话大脑 import deepseek_quick          # 延迟导入，避免循环依赖
@@ -2799,8 +2803,13 @@ def self_panel_text():
     """
     from 核心.插件.情绪.情绪引擎 import mood_now
     from 核心.插件.日程.日程管理 import current_activity
-    from 核心.插件.记忆学习.记忆卡片 import latest_self_line            # 延迟导入，避免循环
-    from 核心.插件.记忆学习.学习引擎 import open_project, open_questions
+    from 核心.框架.能力 import 取能力
+    _ls = 取能力("记忆.latest_self_line")
+    latest_self_line = _ls if _ls else (lambda: "")
+    _op = 取能力("学习.open_project")
+    _oq = 取能力("学习.open_questions")
+    open_project = _op if _op else (lambda: None)
+    open_questions = _oq if _oq else (lambda limit=1: [])
 
     mood = {"normal": "心情还行", "angry": "生着闷气", "ignored": "有点被冷落"}.get(
         mood_now(), "心情还行")

@@ -714,3 +714,23 @@ def learning_prompt(scope=""):
     parts = ["\n\n【你的经验】这些是你自己攒下的习惯（一样重、可以改，但说之前先照着做）："]
     parts += ["- " + x for x in lessons]
     return "\n".join(parts)
+
+
+def _注册能力():
+    try:
+        from 核心.框架.能力 import 注册能力
+        注册能力("学习.record", record)
+        注册能力("学习.record_expectation", record_expectation)
+        注册能力("学习.load_lessons", load_lessons)
+        注册能力("学习.open_questions", open_questions)
+        注册能力("学习.open_project", open_project)
+        注册能力("学习.add_lesson", add_lesson)
+        注册能力("学习.drop_lesson", drop_lesson)
+        注册能力("学习.with_lessons", with_lessons)
+        注册能力("学习.learning_prompt", learning_prompt)
+        注册能力("学习.learning_loop", learning_loop)
+    except Exception:            # noqa: BLE001
+        pass
+
+
+_注册能力()

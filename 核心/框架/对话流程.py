@@ -989,8 +989,9 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
     if cmd in ("上下文", "上下文用量", "用量"):
         if is_owner:
             try:
-                from 核心.插件.记忆学习.记忆卡片 import context_usage
-                u = context_usage()
+                from 核心.框架.能力 import 取能力
+                _cu = 取能力("记忆.context_usage")
+                u = _cu() if _cu else {}
                 window = u.get("模型上限") or 0
                 used = u.get("总字数") or 0
                 warn = u.get("压缩阈值", 0.8)
@@ -1511,7 +1512,12 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                 # 把已经占掉的（历史 + 当前提示词）扣掉，剩下多少全给群近况——
                 # 不再有"最多占两成"这种额外上限。
                 try:
-                    from 核心.插件.记忆学习.记忆卡片 import clip_lines as _clip, budget_chars as _bc, warn_ratio as _wr
+                    from 核心.框架.能力 import 取能力
+                    _clip = 取能力("记忆.clip_lines")
+                    _bc = 取能力("记忆.budget_chars")
+                    _wr = 取能力("记忆.warn_ratio")
+                    if not (_clip and _bc and _wr):
+                        raise RuntimeError("记忆裁剪能力没装")
                     _cap = int(_bc() * _wr())
                     _hist_chars = sum(len(str(m.get("content") or ""))
                                       for m in get_history(key))
@@ -1768,8 +1774,10 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         # （记忆卡片.enforce_cap：最老的对话转记忆 + 记忆卡强制降一档）
         _hist = get_history(key)
         try:
-            from 核心.插件.记忆学习.记忆卡片 import enforce_cap as _enforce
-            _hist, _cap_note = _enforce(_hist, event.get("user_id"))
+            from 核心.框架.能力 import 取能力
+            _enforce = 取能力("记忆.enforce_cap")
+            if _enforce:
+                _hist, _cap_note = _enforce(_hist, event.get("user_id"))
             if _cap_note:
                 system_prompt += _cap_note
         except Exception as e:                # noqa: BLE001
@@ -1894,8 +1902,10 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         # 只有明确要办事/带图时才走工具轮；纯闲聊走轻量轮
         # 不再靠关键词表决定"要不要给它工具"：工具一直给，调不调它自己判断
         try:
-            from 核心.插件.记忆学习.记忆卡片 import record_prompt
-            record_prompt(key, system_prompt, messages)
+            from 核心.框架.能力 import 取能力
+            _rp = 取能力("记忆.record_prompt")
+            if _rp:
+                _rp(key, system_prompt, messages)
         except Exception:                     # noqa: BLE001
             pass
         # 日程说她在忙：群里也一句打发，跟私聊同一处口径

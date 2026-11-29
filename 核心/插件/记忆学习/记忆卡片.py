@@ -1149,3 +1149,32 @@ def clip_lines(lines, budget):
     log("[上下文] 文本太长（%d 行 / %d 字），只发最近 %d 行"
         % (len(rows), total, len(rows) - cut))
     return "\n".join(rows[cut:])
+
+
+def _注册能力():
+    try:
+        from 核心.框架.能力 import 注册能力
+        # 数据结构（存引用：add_memory 就地改后 取能力 还是同一对象，保持同步）
+        注册能力("记忆.MEMORY", MEMORY)
+        注册能力("记忆.DIARY", DIARY)
+        注册能力("记忆.DIARY_LAST", DIARY_LAST)
+        注册能力("记忆.DIARY_LOCK", DIARY_LOCK)
+        # 函数
+        注册能力("记忆.add_memory", add_memory)
+        注册能力("记忆.forget_memory", forget_memory)
+        注册能力("记忆.memory_prompt", memory_prompt)
+        注册能力("记忆.save_diary", save_diary)
+        注册能力("记忆._diary_sig", _diary_sig)
+        注册能力("记忆.clip", clip)
+        注册能力("记忆.clip_lines", clip_lines)
+        注册能力("记忆.budget_chars", budget_chars)
+        注册能力("记忆.warn_ratio", warn_ratio)
+        注册能力("记忆.context_usage", context_usage)
+        注册能力("记忆.enforce_cap", enforce_cap)
+        注册能力("记忆.record_prompt", record_prompt)
+        注册能力("记忆.latest_self_line", latest_self_line)
+    except Exception:            # noqa: BLE001
+        pass
+
+
+_注册能力()
