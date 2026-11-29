@@ -69,6 +69,51 @@ from 通道.消息通道 import (send_notice, LAST_IMAGES, collect_files, collec
     )
 from 通道.消息通道 import 人味一句, 长度预算
 
+def _插件发消息(ctx, 回复):
+    """插件 API 的统一发消息出口。`回复` 可以是 str 或 dict。
+
+    dict 支持键：text（文字）/ images（本地图片路径列表）/ voice（语音路径）/
+    sticker（表情路径）/ notice（True 走 send_notice 不分片）。从 ctx 认群/私聊。
+    """
+    ev = getattr(ctx, "事件", None) or {}
+    mtype = getattr(ctx, "mtype", None) or ev.get("message_type")
+    gid = getattr(ctx, "gid", None) or ev.get("group_id")
+    uid = getattr(ctx, "uid", None) or ev.get("user_id")
+    target = getattr(ctx, "target_id", None) or gid or uid
+    kind = "group" if (gid and mtype != "private") else "private"
+    quote = getattr(ctx, "quote_id", None)
+
+    if isinstance(回复, str):
+        return send_text(kind, target, 回复, reply_to=quote)
+    if not isinstance(回复, dict):
+        return None
+
+    文本 = 回复.get("text") or 回复.get("文本") or ""
+    if 文本:
+        if 回复.get("notice"):
+            send_notice(kind, target, 文本)
+        else:
+            send_text(kind, target, 文本, reply_to=quote)
+    for 路径 in (回复.get("images") or 回复.get("图片") or []):
+        try:
+            send_image(kind, target, 路径)
+        except Exception:                        # noqa: BLE001
+            pass
+    _声 = 回复.get("voice") or 回复.get("语音")
+    if _声:
+        try:
+            from 通道.消息通道 import send_record
+            send_record(kind, target, _声)
+        except Exception:                        # noqa: BLE001
+            pass
+    _图 = 回复.get("sticker") or 回复.get("表情")
+    if _图:
+        try:
+            send_image(kind, target, _图)
+        except Exception:                        # noqa: BLE001
+            pass
+    return None
+
 def _voice(instruction, data="", max_tokens=40, context=None):
     """让她用自己的话说一句；清单、正文这类内容原样附在后面，不让她改写。
 

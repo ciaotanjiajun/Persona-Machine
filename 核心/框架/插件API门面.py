@@ -26,6 +26,7 @@ class 插件API门面:
         self._配置: Optional[Callable] = None       # 取配置 () -> dict
         self._日志: Optional[Callable] = None       # 记日志 (级别, 文本) -> None
         self._存: Optional[Callable] = None         # 持久化 (键, 值) -> None
+        self._取: Optional[Callable] = None         # 读持久化 (键, 默认) -> 值
 
     # ---- 注入底层（启动时由对话大脑/消息通道挂上来）----
     def 挂发送(self, 函):
@@ -60,3 +61,121 @@ class 插件API门面:
     def 发事件(self, 事件种, 载荷=None):
         if self.总线:
             self.总线.发(事件种, 载荷)
+
+    # ================================================================
+    # 开箱即用的常用能力。底层延迟 import（避免门面拖一串底层依赖、
+    # 也避免循环 import）。插件只要 self.API.发文本(ctx, "hi") 就行，
+    # 不用自己记 (kind, target_id) 这些底层参数。
+    # ================================================================
+
+    def _定位(self, ctx):
+        """从 ctx 推断 (kind, target_id, quote_id)。群优先，退回私聊。"""
+        ev = getattr(ctx, "事件", None) or {}
+        mtype = getattr(ctx, "mtype", None) or ev.get("message_type")
+        gid = getattr(ctx, "gid", None) or ev.get("group_id")
+        uid = getattr(ctx, "uid", None) or ev.get("user_id")
+        target = getattr(ctx, "target_id", None) or gid or uid
+        if gid and mtype == "group":
+            kind = "group"
+        else:
+            kind = "private" if mtype == "private" else ("group" if gid else "private")
+        quote = getattr(ctx, "quote_id", None)
+        return kind, target, quote
+
+    # ---- 发送类 ----
+    def 发文本(self, ctx, 文本, 回复引用=None, 艾特=None, 分片=True):
+        """回一条文字。自动从 ctx 认群/私聊。"""
+        from 通道.消息通道 import send_text
+        kind, target, quote = self._定位(ctx)
+        return send_text(kind, target, 文本, reply_to=回复引用 if 回复引用 is not None else quote,
+                         at_qq=艾特, split=分片)
+
+    def 发通知(self, ctx, 文本):
+        """发一条系统通知式消息（菜单/回执那种，不分片不 trim）。"""
+        from 通道.消息通道 import send_notice
+        kind, target, _ = self._定位(ctx)
+        return send_notice(kind, target, 文本)
+
+    def 发图片(self, ctx, 路径):
+        """发一张本地图片。返回 (是否发出, 原因)。"""
+        from 通道.消息通道 import send_image
+        kind, target, _ = self._定位(ctx)
+        return send_image(kind, target, 路径)
+
+    def 发语音(self, ctx, 路径):
+        """发一条语音（silk/wav/mp3）。返回 (是否发出, 原因)。"""
+        from 通道.消息通道 import send_record
+        kind, target, _ = self._定位(ctx)
+        return send_record(kind, target, 路径)
+
+    def 发戳一戳(self, ctx, 目标=None):
+        """戳一下对方（群里戳群友，私聊戳好友）。"""
+        from 通道.消息通道 import send_poke
+        ev = getattr(ctx, "事件", None) or {}
+        gid = getattr(ctx, "gid", None) or ev.get("group_id")
+        uid = 目标 or getattr(ctx, "uid", None) or ev.get("user_id")
+        return send_poke(gid, uid)
+
+    def 发语音播(self, ctx, 文本):
+        """让模型判断要不要发语音（不是纯发，是「她要不要开口」）。"""
+        from 核心.框架.媒体处理 import maybe_send_voice
+        kind, target, _ = self._定位(ctx)
+        return maybe_send_voice(kind, target, 文本)
+
+    # ---- 内容类（图/语音/画图）----
+    def 描述图片(self, url):
+        """一张图 → 一句描述（看不出来返回空串）。"""
+        from 核心.框架.媒体处理 import describe_image
+        return describe_image(url)
+
+    def 描述视频(self, 路径, 要OCR=True, 最多字=160):
+        """一段视频 → 文字描述。"""
+        from 核心.框架.媒体处理 import describe_video
+        return describe_video(路径, want_ocr=要OCR, max_chars=最多字)
+
+    def 画图(self, 提示词, 尺寸=None, 超时=None):
+        """文生图。返回 (本地路径, 错误说明)，成功时错误为空串。"""
+        from 核心.框架.媒体处理 import draw_generate
+        return draw_generate(提示词, size=尺寸, timeout=超时)
+
+    def 文转语音(self, 文本):
+        """合成一段语音，返回 mp3 路径；失败返回 None。"""
+        from 核心.框架.媒体处理 import tts_say
+        return tts_say(文本)
+
+    # ---- QQ 空间 / 签名 ----
+    def 改签名(self, 文本):
+        """改个性签名。"""
+        from 通道.消息通道 import set_signature
+        return set_signature(文本)
+
+    def 发说说(self, 内容, 日常=False, 图片=None):
+        """发一条空间说说。日常=True 走预授权老套路。"""
+        from 通道.消息通道 import post_qzone
+        return post_qzone(内容, routine=日常, images=图片)
+
+    def 删说说(self, tid):
+        """删一条空间说说。"""
+        from 通道.消息通道 import delete_qzone
+        return delete_qzone(tid)
+
+    # ---- 身份 ----
+    def 自己QQ(self):
+        """她当前该以哪个号出面。"""
+        from 通道.消息通道 import get_self_qq
+        return get_self_qq()
+
+    def 自己昵称(self):
+        """她自己的 QQ 昵称。"""
+        from 通道.消息通道 import get_self_nickname
+        return get_self_nickname()
+
+    # ---- 存取（补「取」，存已有）----
+    def 取(self, 键, 默认=None):
+        """读持久化存的值。"""
+        if self._取:
+            return self._取(键, 默认)
+        return 默认
+
+    def 挂取(self, 函):
+        self._取 = 函

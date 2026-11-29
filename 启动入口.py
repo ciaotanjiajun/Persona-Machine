@@ -55,7 +55,24 @@ def main():
     # 载入钩子插件（@注册插件 + @on_command/@on_message/@on_event）
     try:
         from 核心.框架.插件加载器 import 取加载器
-        已载 = 取加载器().载入全部("核心/插件")
+        from 核心.框架.插件API门面 import 插件API门面
+        # 建插件 API 门面（照 astrbot/api），把底层能力挂进来再注入给插件，
+        # 这样插件里 self.API.发文本(ctx,"hi") 就能用，不用自己摸底层。
+        门面 = 插件API门面()
+        try:
+            import 核心.框架.对话大脑 as 脑
+            def _发送(ctx, 回复):
+                脑._插件发消息(ctx, 回复)
+            def _日志(级别, 文本):
+                脑.log("[%s] %s" % (级别, 文本))
+            def _配置():
+                return dict(脑.CFG or {})
+            门面.挂发送(_发送)
+            门面.挂日志(_日志)
+            门面.挂配置(_配置)
+        except Exception as e:                       # noqa: BLE001
+            log("注入插件 API 底层失败（插件发消息不可用）: %s" % e)
+        已载 = 取加载器(门面).载入全部("核心/插件")
         log("钩子插件已载入：%s" % ("、".join(已载) if 已载 else "无"))
     except Exception as e:                       # noqa: BLE001
         log("载入钩子插件失败: %s" % e)
