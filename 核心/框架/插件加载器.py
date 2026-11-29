@@ -56,10 +56,19 @@ class 插件加载器:
                     self._实例化(模, 模块路径)
                     self.已载.append(模块路径)
                 except Exception as e:      # noqa: BLE001 —— 单个插件坏了不拖垮整体
-                    print("[插件] %s 加载失败：%s: %s" % (模块路径, type(e).__name__, e),
-                          file=sys.stderr)
+                    self._日志("%s 加载失败：%s: %s" % (模块路径, type(e).__name__, e), "错误")
         self._排序()
         return self.已载
+
+    def _日志(self, 文本, 级别="常规"):
+        """写日志（走 API 门面；没挂就落 stderr）。"""
+        if self.API:
+            try:
+                self.API.日志(文本, 级别)
+                return
+            except Exception:      # noqa: BLE001
+                pass
+        print("[插件] " + 文本, file=sys.stderr)
 
     def _实例化(self, 模, 模块路径):
         """把模块里刚登记（且还没实例化）的插件类实例化、注入 API、收钩子。"""
@@ -68,13 +77,17 @@ class 插件加载器:
                 continue
             if isinstance(元.实例, type):   # 还是「类」，没实例化过
                 类 = 元.实例
-                实例 = 类()
+                try:
+                    实例 = 类()
+                except Exception as e:      # noqa: BLE001 —— 构造坏了跳过本插件
+                    self._日志("%s 实例化失败：%s: %s" % (元.名, type(e).__name__, e), "错误")
+                    continue
                 实例.元数据 = 元
                 实例.API = self.API
                 try:
                     实例.当载入()
                 except Exception as e:      # noqa: BLE001
-                    print("[插件] %s.当载入() 出错：%s" % (元.名, e), file=sys.stderr)
+                    self._日志("%s.当载入() 出错：%s" % (元.名, e), "错误")
                 元.实例 = 实例
                 self.实例们.append({
                     "元": 元, "实例": 实例,
@@ -86,11 +99,15 @@ class 插件加载器:
 
     # ------------------------------------------------------------ 调度
     def _跑(self, 测, ctx):
-        """按优先级跑所有插件，谁返回 dict 短路。"""
+        """按优先级跑所有插件，谁返回 dict 短路。单个插件钩子抛异常不拖垮整体。"""
         for 项 in self.实例们:
             if not 项["元"].启用:
                 continue
-            回 = 测(项["钩子"], 项["实例"])
+            try:
+                回 = 测(项["钩子"], 项["实例"])
+            except Exception as e:      # noqa: BLE001 —— 插件钩子崩了跳过，继续下一个
+                self._日志("%s 钩子出错：%s: %s" % (项["元"].名, type(e).__name__, e), "错误")
+                continue
             if isinstance(回, dict):
                 return 回
         return None
