@@ -52,6 +52,13 @@ def main():
         load_user_lines()
     except Exception as e:                       # noqa: BLE001
         log("回填跨会话发言失败: %s" % e)
+    # 载入钩子插件（@注册插件 + @on_command/@on_message/@on_event）
+    try:
+        from 核心.框架.插件加载器 import 取加载器
+        已载 = 取加载器().载入全部("核心/插件")
+        log("钩子插件已载入：%s" % ("、".join(已载) if 已载 else "无"))
+    except Exception as e:                       # noqa: BLE001
+        log("载入钩子插件失败: %s" % e)
     port = int(CFG.get("listen_port"))
     host = CFG.get("listen_host")
     # 几个人格各跑一个进程，端口撞了第二个根本绑不上 —— 说清是谁占了，别让人对着

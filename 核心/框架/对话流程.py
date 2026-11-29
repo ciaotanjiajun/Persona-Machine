@@ -639,6 +639,19 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
                           "真想插一句也行，但那不是回他。\n")
             _want = _is_cmd
             if not _want:
+                # 明确指令（插件 @on_command 注册的，如 帮助/状态）无条件触发，
+                # 不走读空气——用户点名要看菜单，不该被"这会儿别插话"拦掉。
+                try:
+                    from 核心.框架.插件加载器 import 取加载器 as _取
+                    _指令名 = (_strip_my_mentions(text, self_id).strip()
+                               if mtype == "group" else str(text or "").strip())
+                    if _指令名 and any(_指令名 in 钩.get("command", {})
+                                       for 钩 in (x["钩子"] for x in _取().实例们)):
+                        _want = True
+                        log("[指令] %r 是注册的插件指令，跳过读空气直接执行" % _指令名)
+                except Exception:                     # noqa: BLE001
+                    pass
+            if not _want:
                 _want = should_interject(
                     gid, nickname, text, at_follow=at_follow,
                     quote_hint=quote_me, addressed=False, hint=_hint)
@@ -830,6 +843,15 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
     except Exception:                             # noqa: BLE001
         def _title(e, n, x=""):
             return ("%s %s%s" % (e, n, (" · " + x) if x else "")) + "\n" + "─" * 20
+
+    # ---- 插件指令钩子：先让 @on_command 插件接，谁返回 dict 谁短路 ----
+    try:
+        from 核心.框架.插件加载器 import 取加载器
+        _插件回 = 取加载器().调指令(cmd, ctx)
+        if isinstance(_插件回, dict):
+            return False      # 插件已处理（或已发通知），不再走下面的原指令分支
+    except Exception as e:                        # noqa: BLE001
+        log("[插件] 指令钩子调度出错: %s" % e)
 
     if cmd in ("更新梗库", "更新梗词典"):
         if not is_owner:
