@@ -522,3 +522,25 @@ def compose(instruction, max_tokens=60, temperature=0.9, avoid_repeat=True,
     if text:
         _remember_said(text)
     return text
+
+
+def _注册能力():
+    try:
+        from 核心.框架.能力 import 注册能力
+        注册能力("情绪.human_pause", human_pause)
+        注册能力("情绪.situation", situation)
+        注册能力("情绪.说话系数", 说话系数)
+        注册能力("情绪.compose", compose)
+        注册能力("情绪.feel", feel)
+        注册能力("情绪.feels", feels)
+        注册能力("情绪.combo_tone", combo_tone)
+        注册能力("情绪.trust_change", trust_change)
+        注册能力("情绪.trust_level", trust_level)
+        注册能力("情绪.cheer_up", cheer_up)
+        注册能力("情绪.set_mood", set_mood)
+        注册能力("情绪.mood_now", mood_now)
+    except Exception:            # noqa: BLE001
+        pass
+
+
+_注册能力()

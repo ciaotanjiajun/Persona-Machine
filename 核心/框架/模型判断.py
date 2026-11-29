@@ -148,7 +148,8 @@ def want_picture(text, tag="配图"):
 
 def delay_seconds(reply, incoming="", sit=None, cap=90.0, floor=0.4):
     """这条回复该"打"多久。交给模型估，模型挂了用确定性公式（不掷骰子）。"""
-    from 核心.插件.情绪.情绪引擎 import situation
+    from 核心.框架.能力 import 取能力
+    situation = 取能力("情绪.situation", lambda: {})
 
     sit = sit or situation()
     data = _query(

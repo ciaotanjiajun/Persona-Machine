@@ -204,7 +204,8 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
                                   else ("[视频]" if videos else ""))
             # 她正忙/正睡的时候进来的消息，先记成「没看手机」
             try:
-                from 核心.插件.情绪.情绪引擎 import situation as _sit_fn
+                from 核心.框架.能力 import 取能力
+                _sit_fn = 取能力("情绪.situation", lambda: {})
                 _away = _sit_fn().get("phase") in ("busy", "sleep")
             except Exception:                 # noqa: BLE001
                 _away = False
@@ -435,7 +436,8 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
     _ = (_GLOBAL, bump_stats, _voice)   # 后续「指令处理」阶段要用，先解包备用
     import time
     import re
-    from 核心.插件.情绪.情绪引擎 import situation as _sit_fn
+    from 核心.框架.能力 import 取能力
+    _sit_fn = 取能力("情绪.situation", lambda: {})
 
     interject = False
     if mtype == "group":
@@ -705,7 +707,8 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
     elif mtype == "private":
         uid = event.get("user_id")
         try:
-            from 核心.插件.情绪.情绪引擎 import feel as _feel
+            from 核心.框架.能力 import 取能力
+            _feel = 取能力("情绪.feel", lambda *a, **k: None)
             _feel("开心", 6, "他来了")
             _feel("闷", -40, "他来了")
         except Exception:        # noqa: BLE001
@@ -718,7 +721,8 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
             return False
         _ph_priv = ""
         try:
-            from 核心.插件.情绪.情绪引擎 import situation as _sit_p
+            from 核心.框架.能力 import 取能力
+            _sit_p = 取能力("情绪.situation", lambda: {})
             _ph_priv = str(_sit_p().get("phase") or "")
         except Exception:        # noqa: BLE001
             _ph_priv = ""
@@ -839,7 +843,8 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
             if any(w in text for w in ("好了", "弄完了", "做好了", "给你了",
                                        "办了", "发了", "搞定了")):
                 if _pdone("his", text):     # 他答应的事真做了：信任回一点
-                    from 核心.插件.情绪.情绪引擎 import trust_change as _tc
+                    from 核心.框架.能力 import 取能力
+                    _tc = 取能力("情绪.trust_change", lambda *a, **k: None)
                     _tc(6, "他答应了的事做到了")
     except Exception as e:                    # noqa: BLE001
         log("[承诺] 结算失败: %s" % e)
@@ -1342,7 +1347,8 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         脑.tidy_text, 脑.trim_human, 脑.web_fetch,
         脑.人味一句, 脑.说话系数, 脑.长度预算, 脑._ctx_text, 脑.mentioned_me)
     try:
-        from 核心.插件.情绪.情绪引擎 import situation
+        from 核心.框架.能力 import 取能力
+        situation = 取能力("情绪.situation", lambda: {})
     except Exception:            # noqa: BLE001
         situation = None
     # ---- 活人感：静默期 / 刷屏收尾 / 忙闲敷衍 / 睡觉装死 ----
@@ -1450,7 +1456,8 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                               % (_sit.get("activity") or "睡前收尾"))
         # 多维情绪摆给她自己看：不是面板数字，是"今天这股劲"
         try:
-            from 核心.插件.情绪.情绪引擎 import feels as _feels_now
+            from 核心.框架.能力 import 取能力
+            _feels_now = 取能力("情绪.feels", lambda: {})
             _f_now = _feels_now()
             _hot = [(k, int(v)) for k, v in _f_now.items()
                     if k not in ("闷", "累") and v >= 25]
@@ -1460,7 +1467,8 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                     "但别报数字，也别说「我现在很累」「我有点闷」这种说明书话，直接那样说话就行。"
                     % "、".join("%s %d" % (k, v) for k, v in _hot))
             try:                       # 组合情绪只给走向，不许点名字（开源那套的红线）
-                from 核心.插件.情绪.情绪引擎 import combo_tone as _ct
+                from 核心.框架.能力 import 取能力
+                _ct = 取能力("情绪.combo_tone", lambda: '')
                 _tone = _ct()
                 if _tone:
                     system_prompt += (
@@ -1756,7 +1764,8 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         except Exception as e:                # noqa: BLE001
             log("[承诺] 注入失败: %s" % e)
         try:
-            from 核心.插件.情绪.情绪引擎 import trust_level as _tl
+            from 核心.框架.能力 import 取能力
+            _tl = 取能力("情绪.trust_level", lambda: 0)
             _lv = _tl()
             if _lv not in ("信任", "基本信"):
                 system_prompt += ("\n\n【你对他】%s。不用说分数：疑心就说疑心的口气——"
@@ -1946,7 +1955,8 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             # 空回复先别放弃：要一次极短的（思考模型偶尔把 token 全花在推理上）
             log("[生成] 模型没给出内容，再要一次短的")
             try:
-                from 核心.插件.情绪.情绪引擎 import compose as _compose
+                from 核心.框架.能力 import 取能力
+                _compose = 取能力("情绪.compose", lambda *a, **k: '')
                 reply = _compose("刚才那句说空了。用一句话回他，short，"
                                  "别提任何过程，直接说。", max_tokens=60,
                                  context=messages[1:])

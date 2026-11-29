@@ -2085,7 +2085,8 @@ def reply_like_human(kind, target_id, text, incoming="", reply_to=None,
         except Exception:                                  # noqa: BLE001
             pass
     try:
-        from 核心.插件.情绪.情绪引擎 import human_pause
+        from 核心.框架.能力 import 取能力
+        human_pause = 取能力("情绪.human_pause", lambda *a, **k: None)
         human_pause(text, incoming)
     except Exception as e:                                 # noqa: BLE001
         log("[节奏] 打字停顿时长算不出来: %s" % e)
@@ -2099,7 +2100,8 @@ def busy_line(sit, text, key=None):
     只给状态（正在忙什么）和她自己的经验，具体说多短、要不要撂一句收尾，
     照她自己攒的经验来——不在这里写死字数。
     """
-    from 核心.插件.情绪.情绪引擎 import compose
+    from 核心.框架.能力 import 取能力
+    compose = 取能力("情绪.compose", lambda *a, **k: '')
     said = re.sub(r"\[CQ:[^\]]+\]", "", str(text or "")).strip()
     try:
         ctx = get_history(key) if key else None
@@ -2150,7 +2152,8 @@ def private_guard(key, text, mtype, target_id, quote_id):
         log("[节奏] 一小时内 %d 条且没内容，懒得答这件事交给模型" % len(recent))
 
     # 3) 睡 / 忙：睡觉装死，忙只写进提示词交给模型
-    from 核心.插件.情绪.情绪引擎 import situation      # 延迟导入，避免循环
+    from 核心.框架.能力 import 取能力
+    situation = 取能力("情绪.situation", lambda: {})      # 延迟导入，避免循环
     sit = situation()
     mood = sit["phase"]
     if mood == "sleep":
@@ -2460,7 +2463,8 @@ _global_load()
 
 def touch_private():
     GLOBAL["last_private"] = time.time()
-    from 核心.插件.情绪.情绪引擎 import cheer_up        # 延迟导入，避免循环
+    from 核心.框架.能力 import 取能力
+    cheer_up = 取能力("情绪.cheer_up", lambda *a, **k: None)        # 延迟导入，避免循环
     if cheer_up("老主顾私聊来了"):
         log("[仲裁] 老主顾私聊来了，情绪恢复正常")
         # 哄好了就把攒着的吃醋消息清掉，别再补发
@@ -2509,7 +2513,8 @@ ACTION_LABEL = {"greet": "主动搭话", "jealous": "吃醋", "poke": "戳一戳
 
 def can_do(action, sit=None):
     """唯一出口：这个动作现在能不能做。返回 (bool, 原因)。"""
-    from 核心.插件.情绪.情绪引擎 import situation      # 延迟导入，避免循环
+    from 核心.框架.能力 import 取能力
+    situation = 取能力("情绪.situation", lambda: {})      # 延迟导入，避免循环
     s = sit or situation()
 
     # 回复永远放行，睡觉也交给 private_guard 的极简分支去处理
@@ -2600,7 +2605,8 @@ def drain_pending():
         return 0
     # 她自己在睡、或者手头正忙的时候，攒着的那几条主动话就作废：
     # 忙完再翻旧账更奇怪，直接清掉
-    from 核心.插件.情绪.情绪引擎 import situation
+    from 核心.框架.能力 import 取能力
+    situation = 取能力("情绪.situation", lambda: {})
     phase = situation().get("phase")
     if phase in ("sleep", "busy"):
         log("[仲裁] 她正在%s，攒着的 %d 条主动动作作废"
@@ -2691,7 +2697,8 @@ def _say(instruction, max_tokens=40, context=None):
     写不出来返回空串，调用方据此干脆不说——绝不念稿。
     context 传最近的对话，避免她刚说完「快去上班」又吃醋「上班和我谁重要」。
     """
-    from 核心.插件.情绪.情绪引擎 import compose        # 延迟导入，避免循环
+    from 核心.框架.能力 import 取能力
+    compose = 取能力("情绪.compose", lambda *a, **k: '')        # 延迟导入，避免循环
     return compose(instruction, max_tokens=max_tokens, context=context)
 
 
@@ -2728,7 +2735,8 @@ def _compose_jealous(sit):
 
 def jealous_message():
     """私聊冷场、他却在群里聊得正欢 → 吃醋抓包。返回要发的话或 None。"""
-    from 核心.插件.情绪.情绪引擎 import situation      # 延迟导入，避免循环
+    from 核心.框架.能力 import 取能力
+    situation = 取能力("情绪.situation", lambda: {})      # 延迟导入，避免循环
     sit = situation()
 
     # 日程优先：她自己睡着、或者手头正忙的时候，根本没空盯他在群里说过什么
@@ -2765,8 +2773,10 @@ def jealous_message():
         # 不会掐着他正活跃的时候跳出来点名算账（那样一眼是剧本）。
         GLOBAL["jealous_at"] = now
         GLOBAL["jealous_asked"] = True
-        from 核心.插件.情绪.情绪引擎 import set_mood as _set_mood      # 延迟导入
-        from 核心.插件.情绪.情绪引擎 import feel as _feel
+        from 核心.框架.能力 import 取能力
+        _set_mood = 取能力("情绪.set_mood", lambda *a, **k: None)      # 延迟导入
+        from 核心.框架.能力 import 取能力
+        _feel = 取能力("情绪.feel", lambda *a, **k: None)
         _set_mood("ignored")
         _feel("吃醋", 35, "私聊被晾着，他在群里说得正欢")
         log("[仲裁] 私聊被晾着，心里记一笔，回话自然冷下来（不主动抓包）")
@@ -2777,7 +2787,9 @@ def jealous_message():
         return None                       # 写不出来就不抓这个包
     GLOBAL["jealous_at"] = now
     GLOBAL["jealous_asked"] = True         # 这笔账挂着，等他回私聊才消
-    from 核心.插件.情绪.情绪引擎 import set_mood, feel as _feel2   # 延迟导入，避免循环
+    from 核心.框架.能力 import 取能力
+    set_mood = 取能力("情绪.set_mood", lambda *a, **k: None)
+    _feel2 = 取能力("情绪.feel", lambda *a, **k: None)   # 延迟导入，避免循环
     set_mood("angry", acfg["angry_minutes"])
     _feel2("吃醋", 50, "当众抓包了他")
     _pending_clear("jealous")          # 已经发了，队列里那条别留着重复补
@@ -2801,7 +2813,8 @@ def self_panel_text():
     和 radar_text 一样是提示词的一块，不再单独存一份文件——
     文档 A 要的是"旁边的自我层"，不是第二个状态库。
     """
-    from 核心.插件.情绪.情绪引擎 import mood_now
+    from 核心.框架.能力 import 取能力
+    mood_now = 取能力("情绪.mood_now", lambda: 'normal')
     from 核心.插件.日程.日程管理 import current_activity
     from 核心.框架.能力 import 取能力
     _ls = 取能力("记忆.latest_self_line")
@@ -2860,7 +2873,8 @@ def radar_text():
     lp = minutes_since(GLOBAL.get("last_private"))
     lg = minutes_since(GLOBAL.get("last_group"))
     lq = minutes_since(GLOBAL.get("last_qzone"))
-    from 核心.插件.情绪.情绪引擎 import mood_now as _mood_now   # 延迟导入
+    from 核心.框架.能力 import 取能力
+    _mood_now = 取能力("情绪.mood_now", lambda: 'normal')   # 延迟导入
     fmt = lambda m: "还没聊过" if m is None else ago_text(m)
     return ("\n\n【跨频道雷达】这是真实数据，别瞎猜：\n"
             "- 老主顾最后一次找你私聊是 %s。\n"

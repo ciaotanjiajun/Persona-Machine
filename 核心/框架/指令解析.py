@@ -29,7 +29,8 @@ ASK_HELP_AGAIN = (
 def _voice(instruction, max_tokens=40):
     """让她自己说一句；模型写不出来就返回空串（绝不念稿）。"""
     try:
-        from 核心.插件.情绪.情绪引擎 import compose        # 延迟导入，避免循环
+        from 核心.框架.能力 import 取能力
+        compose = 取能力("情绪.compose", lambda *a, **k: '')        # 延迟导入，避免循环
         return (compose(instruction, max_tokens=max_tokens) or "").strip()
     except Exception:                               # noqa: BLE001
         return ""
@@ -140,7 +141,8 @@ def gui_help(reason, need=True, app=""):
         if seen:
             log("[求助] 画面上认出来：%s" % seen)
     label = str(app or "").strip()
-    from 核心.插件.情绪.情绪引擎 import compose            # 延迟导入，避免循环
+    from 核心.框架.能力 import 取能力
+    compose = 取能力("情绪.compose", lambda *a, **k: '')            # 延迟导入，避免循环
     base = ASK_HELP % (reason or "登录/验证窗口", label or "一个软件",
                        ("你看到的画面上写着：%s。" % seen) if seen else "")
     tip = compose(base, max_tokens=800)

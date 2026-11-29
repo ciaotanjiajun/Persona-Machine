@@ -18,11 +18,27 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from 系统 import 桌面能力 as gui
 
-from 核心.插件.情绪.情绪引擎 import human_pause, situation, 说话系数
+# 情绪能力走「能力表」（彻底解耦：不再 import 核心.插件.情绪，可插拔/拆仓）。
+# 取不到（情绪插件停用/拆仓没装）就优雅降级。顶部 3 个走代理（函数内裸用能找到）。
+from 核心.框架.能力 import 取能力 as _取能力
+
+
+def human_pause(reply, incoming=""):
+    f = _取能力("情绪.human_pause")
+    return f(reply, incoming) if f else None
+
+
+def situation():
+    f = _取能力("情绪.situation")
+    return f() if f else {}
+
+
+def 说话系数():
+    f = _取能力("情绪.说话系数")
+    return f() if f else 1.0
 # 记忆/学习能力走「能力表」（彻底解耦：不再 import 核心.插件.记忆学习，可插拔/拆仓）。
 # 函数走代理，取不到就优雅降级；数据结构（MEMORY/DIARY 等可变容器）从能力表取引用，
-# add_memory 等就地改的还是同一对象，保持同步。
-from 核心.框架.能力 import 取能力 as _取能力
+# add_memory 等就地改的还是同一对象，保持同步。（_取能力 已在上面导入）
 
 
 def _lc(名, 默认=None):
@@ -222,7 +238,8 @@ def _voice(instruction, data="", max_tokens=40, context=None):
     """
     line = ""
     try:
-        from 核心.插件.情绪.情绪引擎 import compose
+        from 核心.框架.能力 import 取能力
+        compose = 取能力("情绪.compose", lambda *a, **k: '')
         line = compose(instruction, max_tokens=max_tokens, context=context) or ""
     except Exception as e:                        # noqa: BLE001
         log("[生成] 没写出来: %s" % e)
@@ -2089,7 +2106,8 @@ def handle_message(event, sem):
                                       else ("[视频]" if videos else ""))
                 # 她正忙/正睡的时候进来的消息，先记成「没看手机」
                 try:
-                    from 核心.插件.情绪.情绪引擎 import situation as _sit_fn
+                    from 核心.框架.能力 import 取能力
+                    _sit_fn = 取能力("情绪.situation", lambda: {})
                     _away = _sit_fn().get("phase") in ("busy", "sleep")
                 except Exception:                 # noqa: BLE001
                     _away = False
@@ -2280,7 +2298,8 @@ def handle_message(event, sem):
             to_me = at_me
             at_blank = False
             # ---- 阶段优先：睡着或正忙的时候，@ 和不 @ 一样处理，都不读空气 ----
-            from 核心.插件.情绪.情绪引擎 import situation as _sit_fn
+            from 核心.框架.能力 import 取能力
+            _sit_fn = 取能力("情绪.situation", lambda: {})
             _st = _sit_fn()
             _ph = _st.get("phase")
             _is_cmd = _is_owner_command(_strip_my_mentions(text, self_id),
@@ -2319,7 +2338,8 @@ def handle_message(event, sem):
             if not to_me and text:
                 since = time.time() - LAST_GROUP_REPLY.get(str(gid), 0)
                 # 她在睡/在忙/正在收尾时，这里就别判了：判成"接我的话"就等于绕过日程
-                from 核心.插件.情绪.情绪引擎 import situation as _sit_g
+                from 核心.框架.能力 import 取能力
+                _sit_g = 取能力("情绪.situation", lambda: {})
                 _sg = _sit_g()
                 _quiet = _sg.get("phase") in ("sleep", "busy") or _sg.get("wind_down")
                 # 先用本地正则粗筛，通过才调 AI 判断——避免每条群消息都烧 token
@@ -2562,7 +2582,8 @@ def handle_message(event, sem):
         elif mtype == "private":
             uid = event.get("user_id")
             try:                     # 他来找她了：开心一点，心里那点闷消掉大半
-                from 核心.插件.情绪.情绪引擎 import feel as _feel
+                from 核心.框架.能力 import 取能力
+                _feel = 取能力("情绪.feel", lambda *a, **k: None)
                 _feel("开心", 6, "他来了")
                 _feel("闷", -40, "他来了")
             except Exception:        # noqa: BLE001
@@ -2579,7 +2600,8 @@ def handle_message(event, sem):
             # 主人指令不算（睡着也执行）——跟群里 _is_cmd 跳过同一个口径。
             _ph_priv = ""
             try:
-                from 核心.插件.情绪.情绪引擎 import situation as _sit_p
+                from 核心.框架.能力 import 取能力
+                _sit_p = 取能力("情绪.situation", lambda: {})
                 _ph_priv = str(_sit_p().get("phase") or "")
             except Exception:        # noqa: BLE001
                 _ph_priv = ""
@@ -2642,7 +2664,8 @@ def handle_message(event, sem):
                 if any(w in text for w in ("好了", "弄完了", "做好了", "给你了",
                                            "办了", "发了", "搞定了")):
                     if _pdone("his", text):     # 他答应的事真做了：信任回一点
-                        from 核心.插件.情绪.情绪引擎 import trust_change as _tc
+                        from 核心.框架.能力 import 取能力
+                        _tc = 取能力("情绪.trust_change", lambda *a, **k: None)
                         _tc(6, "他答应了的事做到了")
         except Exception as e:                    # noqa: BLE001
             log("[承诺] 结算失败: %s" % e)
@@ -3139,7 +3162,8 @@ def handle_message(event, sem):
                                   % (_sit.get("activity") or "睡前收尾"))
             # 多维情绪摆给她自己看：不是面板数字，是"今天这股劲"
             try:
-                from 核心.插件.情绪.情绪引擎 import feels as _feels_now
+                from 核心.框架.能力 import 取能力
+                _feels_now = 取能力("情绪.feels", lambda: {})
                 _f_now = _feels_now()
                 _hot = [(k, int(v)) for k, v in _f_now.items()
                         if k not in ("闷", "累") and v >= 25]
@@ -3149,7 +3173,8 @@ def handle_message(event, sem):
                         "但别报数字，也别说「我现在很累」「我有点闷」这种说明书话，直接那样说话就行。"
                         % "、".join("%s %d" % (k, v) for k, v in _hot))
                 try:                       # 组合情绪只给走向，不许点名字（开源那套的红线）
-                    from 核心.插件.情绪.情绪引擎 import combo_tone as _ct
+                    from 核心.框架.能力 import 取能力
+                    _ct = 取能力("情绪.combo_tone", lambda: '')
                     _tone = _ct()
                     if _tone:
                         system_prompt += (
@@ -3443,7 +3468,8 @@ def handle_message(event, sem):
             except Exception as e:                # noqa: BLE001
                 log("[承诺] 注入失败: %s" % e)
             try:
-                from 核心.插件.情绪.情绪引擎 import trust_level as _tl
+                from 核心.框架.能力 import 取能力
+                _tl = 取能力("情绪.trust_level", lambda: 0)
                 _lv = _tl()
                 if _lv not in ("信任", "基本信"):
                     system_prompt += ("\n\n【你对他】%s。不用说分数：疑心就说疑心的口气——"
@@ -3631,7 +3657,8 @@ def handle_message(event, sem):
                 # 空回复先别放弃：要一次极短的（思考模型偶尔把 token 全花在推理上）
                 log("[生成] 模型没给出内容，再要一次短的")
                 try:
-                    from 核心.插件.情绪.情绪引擎 import compose as _compose
+                    from 核心.框架.能力 import 取能力
+                    _compose = 取能力("情绪.compose", lambda *a, **k: '')
                     reply = _compose("刚才那句说空了。用一句话回他，short，"
                                      "别提任何过程，直接说。", max_tokens=60,
                                      context=messages[1:])
