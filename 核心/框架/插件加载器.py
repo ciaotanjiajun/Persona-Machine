@@ -105,11 +105,20 @@ class 插件加载器:
         return self._跑(测, ctx)
 
     def 调指令(self, 指令, ctx):
+        """调指令钩子。精确匹配优先，再前缀匹配（"记住xxx" 命中 @on_command("记住")）。"""
         def 测(钩, 实例):
+            # 1. 精确匹配
             for 函 in 钩["command"].get(指令, []):
                 回 = 函(ctx)
                 if isinstance(回, dict):
                     return 回
+            # 2. 前缀匹配（带参数的指令，如 "记住xxx" → @on_command("记住")）
+            for 名, 函们 in 钩["command"].items():
+                if 名 and 指令.startswith(名):
+                    for 函 in 函们:
+                        回 = 函(ctx)
+                        if isinstance(回, dict):
+                            return 回
             return None
         return self._跑(测, ctx)
 
