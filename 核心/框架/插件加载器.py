@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""插件加载器 —— 照 AstrBot 的 StarLoader / star_manager。
+
+职责：扫 `核心/插件/<类>/` 下每个 .py，import 它（@注册插件 自动登记），
+把登记的插件类实例化、注入 API 门面、收好钩子索引，然后提供统一的调度入口。
+支持热重载/启停。
+
+    加载器 = 插件加载器(API门面)
+    加载器.载入全部("核心/插件")        # 扫目录加载所有插件
+    回 = 加载器.调消息(ctx)             # 消息进来调度
+    回 = 加载器.调指令("天气", ctx)     # 指令调度
+    回 = 加载器.调事件("notice", ctx)   # 事件调度
+
+调度约定（对齐 AstrBot pipeline 的"谁接谁短路"）：按优先级跑钩子，
+谁返回 dict 就短路不再往下，全 None 就返回 None 让基础对话（对话大脑）接。
+"""
+from __future__ import annotations
+
+import importlib
+import os
+import pkgutil
+import sys
+
+from .插件注册 import 插件注册表
+from .钩子 import 收钩子
+
+# 基础对话最末（没有插件接才轮到它）
+基础对话优先级 = 100
+
+
+class 插件加载器:
+    """加载 + 调度插件。"""
+
+    def __init__(self, API=None):
+        self.API = API                  # 插件 API 门面（发消息/取配置等）
+        self.实例们 = []                 # [{"元","实例","钩子","优先级"}]
+        self.已载 = []                   # 已加载的模块路径
+
+    # ------------------------------------------------------------ 加载
+    def 载入全部(self, 目录, 包前缀="核心.插件") -> list:
+        """扫 `目录` 下每个子目录（=一个插件类），import 里的 .py，实例化登记的插件。"""
+        self.已载 = []
+        if not os.path.isdir(目录):
+            return self.已载
+        for 子 in sorted(os.listdir(目录)):
+            子路 = os.path.join(目录, 子)
+            if not os.path.isdir(子路) or 子.startswith(("_", ".")):
+                continue
+            for 信息 in pkgutil.iter_modules([子路]):
+                if 信息.name.startswith("_"):
+                    continue
+                模块路径 = "%s.%s.%s" % (包前缀, 子, 信息.name)
+                try:
+                    模 = importlib.import_module(模块路径)
+                    self._实例化(模, 模块路径)
+                    self.已载.append(模块路径)
+                except Exception as e:      # noqa: BLE001 —— 单个插件坏了不拖垮整体
+                    print("[插件] %s 加载失败：%s: %s" % (模块路径, type(e).__name__, e),
+                          file=sys.stderr)
+        self._排序()
+        return self.已载
+
+    def _实例化(self, 模, 模块路径):
+        """把模块里刚登记（且还没实例化）的插件类实例化、注入 API、收钩子。"""
+        for 元 in 插件注册表:
+            if 元.模块路径 != 模块路径 or 元.实例 is None:
+                continue
+            if isinstance(元.实例, type):   # 还是「类」，没实例化过
+                类 = 元.实例
+                实例 = 类()
+                实例.元数据 = 元
+                实例.API = self.API
+                try:
+                    实例.当载入()
+                except Exception as e:      # noqa: BLE001
+                    print("[插件] %s.当载入() 出错：%s" % (元.名, e), file=sys.stderr)
+                元.实例 = 实例
+                self.实例们.append({
+                    "元": 元, "实例": 实例,
+                    "钩子": 收钩子(实例), "优先级": 元.优先级,
+                })
+
+    def _排序(self):
+        self.实例们.sort(key=lambda x: x["优先级"])
+
+    # ------------------------------------------------------------ 调度
+    def _跑(self, 测, ctx):
+        """按优先级跑所有插件，谁返回 dict 短路。"""
+        for 项 in self.实例们:
+            if not 项["元"].启用:
+                continue
+            回 = 测(项["钩子"], 项["实例"])
+            if isinstance(回, dict):
+                return 回
+        return None
+
+    def 调消息(self, ctx):
+        def 测(钩, 实例):
+            for 函 in 钩["message"]:
+                回 = 函(ctx)
+                if isinstance(回, dict):
+                    return 回
+            return None
+        return self._跑(测, ctx)
+
+    def 调指令(self, 指令, ctx):
+        def 测(钩, 实例):
+            for 函 in 钩["command"].get(指令, []):
+                回 = 函(ctx)
+                if isinstance(回, dict):
+                    return 回
+            return None
+        return self._跑(测, ctx)
+
+    def 调事件(self, 事件种, ctx):
+        def 测(钩, 实例):
+            for 函 in 钩["event"].get(事件种, []) + 钩["event"].get("*", []):
+                回 = 函(ctx)
+                if isinstance(回, dict):
+                    return 回
+            return None
+        return self._跑(测, ctx)
+
+    # ------------------------------------------------------------ 管理
+    def 插件表(self):
+        return [{"名": x["元"].名, "简介": x["元"].简介, "版本": x["元"].版本,
+                 "优先级": x["元"].优先级, "启用": x["元"].启用,
+                 "模块": x["元"].模块路径} for x in self.实例们]
+
+    def 停用(self, 名):
+        for x in self.实例们:
+            if x["元"].名 == 名:
+                x["元"].启用 = False
+                return True
+        return False
+
+    def 启用(self, 名):
+        for x in self.实例们:
+            if x["元"].名 == 名:
+                x["元"].启用 = True
+                return True
+        return False
