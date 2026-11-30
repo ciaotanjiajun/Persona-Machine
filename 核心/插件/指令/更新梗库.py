@@ -41,7 +41,7 @@ class 更新梗库(插件):
         send_notice(mtype, target_id, "📚 去拉新词库了，十几兆，稍等。")
         def _upd():
             try:
-                from 核心.插件.网络.网络梗库 import update_db
+                from 核心.插件.网络梗库.网络梗库 import update_db
                 ok, msg = update_db()
                 脑.send_text("private", str((脑.CFG.get("owners") or [""])[0]),
                           ("📚 " if ok else "📚 没成：") + msg)

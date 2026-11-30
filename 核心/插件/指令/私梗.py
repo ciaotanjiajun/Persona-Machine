@@ -35,7 +35,7 @@ class 私梗(插件):
                 return (e + " " + n + ((" · " + x) if x else "")) + "\n" + "─" * 20
         _ = (time, log, cfg_get, key, is_owner, _voice, _title)   # 模板共享解包，各指令按需用
         try:
-            from 核心.插件.网络.网络梗库 import own_report
+            from 核心.插件.网络梗库.网络梗库 import own_report
             send_notice(mtype, target_id, own_report())
         except Exception as e:
             log("[梗百科] 私梗清单失败: %s" % e)

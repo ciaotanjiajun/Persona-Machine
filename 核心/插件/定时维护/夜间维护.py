@@ -45,7 +45,7 @@ def _save(doc):
 def sleeping():
     """她现在睡着没有——状态判断只有一处：核心/此刻.py。"""
     try:
-        from 核心.插件.生活.生活现场 import is_sleep
+        from 核心.插件.生活现场.生活现场 import is_sleep
         return is_sleep()
     except Exception as e:                             # noqa: BLE001
         log("[维护] 判断睡没睡失败: %s" % e)
@@ -60,7 +60,7 @@ def _night_key():
     向量全来两次）。现在认睡段：当前睡段是从 00:00 开始的，就认作接了昨晚上那一段。
     """
     try:
-        from 核心.插件.生活.生活现场 import current_activity
+        from 核心.插件.生活现场.生活现场 import current_activity
         act = current_activity() or {}
         if act.get("sleep"):
             start = str(act.get("start") or "")
@@ -91,7 +91,7 @@ def run_once(force=False):
         _log("表情标签失败: %s" % e)
     # 1) 梗库：**每夜都看一眼有没有新版**，变了才下（不再按天数算）
     try:
-        from 核心.插件.网络.网络梗库 import update_db, db_meta, remote_version, available
+        from 核心.插件.网络梗库.网络梗库 import update_db, db_meta, remote_version, available
         tag = remote_version() if available() else ""
         if not available() or (tag and tag != str(st.get("梗库标记") or "")):
             ok, msg = update_db()
@@ -112,7 +112,7 @@ def run_once(force=False):
         done.append("梗库：出错（%s）" % e)
     # 2) 今天的事先排好（醒来就有日子过）
     try:
-        from 核心.插件.生活.生活现场 import life_seed as _seed, today_events
+        from 核心.插件.生活现场.生活现场 import life_seed as _seed, today_events
         if not today_events():
             evs = _seed()
             done.append("生活：排了 %d 件" % len(evs or []))
@@ -165,8 +165,8 @@ def run_once(force=False):
         done.append("聊天档案：出错（%s）" % e)
     # 6) 记忆向量：趁夜里把还没算过的条目先算好，聊天时不用现算（现算要几秒）
     try:
-        from 核心.插件.记忆学习.记忆卡片 import _embed
-        from 核心.插件.记忆学习.记忆卡片 import MEMORY
+        from 核心.插件.记忆学习.记忆学习 import _embed
+        from 核心.插件.记忆学习.记忆学习 import MEMORY
         texts = []
         for _uid, items in list(MEMORY.items()):
             for it in (items or []):
@@ -182,7 +182,7 @@ def run_once(force=False):
         log("[维护] 预建向量失败: %s" % e)
     # 7) 目的：夜里重新看一眼，醒来能带着事开口
     try:
-        from 核心.插件.生活.生活现场 import goal_refresh as _refresh
+        from 核心.插件.生活现场.生活现场 import goal_refresh as _refresh
         n = _refresh(force=True)
         done.append("目的：新挂 %d 件" % n)
     except Exception as e:                             # noqa: BLE001

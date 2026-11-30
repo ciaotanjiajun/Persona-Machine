@@ -1,32 +1,817 @@
+# 网络梗 | 自动维护：否
+# 合并自：网络搜索.py（搜/抓网页）+ 网络梗库.py（梗百科+私梗词典）+ 本地冲浪.py（看屏幕/B站/空间互动/名片赞）
+#        + 空间说说.py（发说说/自动说说）
+# 四块：网络（网络.*）· 梗（梗.*，search→meme_search）· 冲浪（冲浪.* + do_auto_*）· 说说（gen_auto_text/do_auto_qzone）
+
+import html as html_lib
+import json
+import re
+import subprocess
+import time
+import urllib.parse
+import urllib.request
+import os
+import sqlite3
+import random
+import threading
+from 核心.框架.运行状态 import CFG, log, 机器根, _data_path, yaml_dump, yaml_load, APPS, AUTO_LIKE_HIST, GLOBAL, GROUP_RECENT, HELP_STATE, SESSIONS, SESS_LOCK, _find_card, cfg_get, check_can_trigger, rules_prompt, set_active_lock, touch_qzone
+from 系统 import 桌面能力 as gui
+from 核心.框架.指令解析 import find_app, gui_action, gui_help, is_browser_intent, local_client_for
+from 系统.桌面能力 import app_pids, close_local_app, focus_window_of, open_local_app_ex
+from 通道.消息通道 import friend_uins, get_self_qq, onebot_api, send_image, send_text, tidy_text, post_qzone
+from 核心.框架.对话大脑 import deepseek_quick, deepseek_chat
+from 核心.插件.记忆学习.记忆学习 import _tokenize, MEMORY, DIARY
+from 核心.插件.生活现场.生活现场 import current_activity
+from 核心.框架.模型判断 import want_picture as _want_picture
+
+
+#### ===== 网络搜索 ===== ####
+
+"""网络搜索与抓取：照 DeepSeek 官方 /v1/tools/search、/v1/tools/fetch 的规格自己实现一份。
+
+官方那两个接口在中转站上用不了（404、或者 services 工具被静默忽略），
+但规格是公开的，照着做就行：
+
+    search(query, count, need_content, ori_question) -> [{title,url,snippet,summary,content}]
+    fetch(url) -> 正文 Markdown
+
+query 里支持 site: / -site: / -词 / "精确短语" / lang:zh,en / after:2025 / before:2026-06-01，
+这些写法会原样带给搜索引擎（Bing 认 site: 和引号，lang 我们转成 setlang）。
+
+配了官方 key（数据/密钥配置.yaml 的 search_key）就优先走官方接口，
+没配就自建：B 站 suggest（梗/黑话命中率高）+ B 站视频 + Bing，DuckDuckGo 兜底，
+正文自己转 Markdown。
+"""
+
+
+
+UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/120 Safari/537.36")
+_CACHE = {}
+CACHE_TTL = 600
+
+
+def _has_key():
+    return bool(str(CFG.get("search_key") or "").strip())
+
+
+#### 抓网页 ####
+
+def _get(url, timeout=12, extra=None):
+    """curl 抓一页（文本）。失败返回空串。"""
+    cmd = ["curl", "-sL", "--compressed", "--max-time", str(timeout), "-A", UA]
+    for h in (extra or []):
+        cmd += ["-H", h]
+    try:
+        r = subprocess.run(cmd + [url], capture_output=True, text=True,
+                           timeout=timeout + 3)
+        return r.stdout or ""
+    except Exception as e:                            # noqa: BLE001
+        log("[抓取] 失败 %s：%s" % (url[:60], e))
+        return ""
+
+
+def _txt(x):
+    """去标签、还原实体、压空白。"""
+    s = re.sub(r"(?s)<[^>]+>", " ", str(x or ""))
+    s = html_lib.unescape(s).replace("\xa0", " ")
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def html2md(page, max_chars=4000):
+    """HTML → 够用的 Markdown：标题、列表、段落、链接、代码块，其余拍平。"""
+    if not page:
+        return ""
+    s = str(page)
+    s = re.sub(r"(?is)<(script|style|noscript|svg|iframe|nav|footer|header|form)\b[^>]*>.*?</\1>",
+               " ", s)
+    s = re.sub(r"(?s)<!--.*?-->", " ", s)
+    s = re.sub(r"(?is)<pre[^>]*>(.*?)</pre>",
+               lambda m: "\n```\n" + _txt(m.group(1)) + "\n```\n", s)
+    for n in range(6, 0, -1):
+        s = re.sub(r"(?is)<h%d[^>]*>(.*?)</h%d>" % (n, n),
+                   lambda m, n=n: "\n" + "#" * n + " " + _txt(m.group(1)) + "\n", s)
+    s = re.sub(r"(?is)<li[^>]*>(.*?)</li>", lambda m: "\n- " + _txt(m.group(1)), s)
+    s = re.sub(r"(?is)<a[^>]*href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>",
+               lambda m: "[" + _txt(m.group(2)) + "](" + m.group(1)[:160] + ")", s)
+    s = re.sub(r"(?is)<(?:p|div|br|tr|section|article)\b[^>]*>", "\n", s)
+    s = re.sub(r"(?s)<[^>]+>", " ", s)
+    s = html_lib.unescape(s).replace("\xa0", " ")
+    s = re.sub(r"[ \t]+", " ", s)
+    s = re.sub(r"\n\s*\n\s*\n+", "\n\n", s)
+    return s.strip()[:max_chars]
+
+
+def _extract(html, max_chars=4000):
+    """正文抽取：有 trafilatura 就用它（7k 星，正文识别/去导航比手写的强），没有再回落。"""
+    try:
+        import trafilatura
+        txt = trafilatura.extract(html, include_comments=False, include_tables=True,
+                                  favor_recall=True, url=None)
+        if txt and len(txt.strip()) > 40:
+            return txt.strip()[:max_chars]
+    except Exception as e:                            # noqa: BLE001
+        log("[抓取] trafilatura 不可用，回落 html2md: %s" % e)
+    return html2md(html, max_chars=max_chars)
+
+
+def fetch(url, timeout=25, max_chars=4000):
+    """抓一个网页，返回 Markdown 正文。配了官方 key 就走官方 /v1/tools/fetch。"""
+    u = str(url or "").strip()
+    if not u.startswith("http"):
+        return ""
+    key = str(CFG.get("search_key") or "").strip()
+    if key:
+        try:
+            req = urllib.request.Request(
+                "https://api.deepseek.com/v1/tools/fetch",
+                data=json.dumps({"url": u}).encode("utf-8"),
+                headers={"Content-Type": "application/json",
+                         "Authorization": "Bearer " + key})
+            with urllib.request.urlopen(req, timeout=max(timeout, 20)) as r:
+                doc = json.loads(r.read().decode("utf-8", "replace"))
+            body = str((doc or {}).get("content") or "").strip()
+            if body:
+                return body[:max_chars]
+        except Exception as e:                        # noqa: BLE001
+            log("[抓取] 官方接口失败，回落自建：%s" % e)
+    return _extract(_get(u, timeout=timeout), max_chars=max_chars)
+
+
+#### 搜索 ####
+
+def _official_search(q, count, need_content, ori_question, timeout=20):
+    key = str(CFG.get("search_key") or "").strip()
+    if not key:
+        return []
+    payload = {"query": q[:128], "count": max(1, min(50, int(count or 5))),
+               "need_content": bool(need_content)}
+    if ori_question:
+        payload["ori_question"] = str(ori_question)[:128]
+    try:
+        req = urllib.request.Request(
+            "https://api.deepseek.com/v1/tools/search",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json",
+                     "Authorization": "Bearer " + key})
+        with urllib.request.urlopen(req, timeout=max(timeout, 20)) as r:
+            doc = json.loads(r.read().decode("utf-8", "replace"))
+    except Exception as e:                            # noqa: BLE001
+        log("[搜索] 官方接口失败，回落自建：%s" % e)
+        return []
+    rows = []
+    for it in (doc.get("results") or []):
+        if not isinstance(it, dict):
+            continue
+        rows.append({"title": " ".join(str(it.get("title") or "").split()),
+                     "url": str(it.get("url") or ""),
+                     "snippet": " ".join(str(it.get("snippet") or "").split()),
+                     "summary": " ".join(str(it.get("summary") or "").split()),
+                     "content": str(it.get("content") or "")})
+    return rows
+
+
+def _parse_ops(q):
+    """把 lang: 这种我们得自己处理的语法挑出来，其余原样留给搜索引擎。"""
+    lang = ""
+    m = re.search(r"lang:([A-Za-z][A-Za-z,\-]*)", q)
+    if m:
+        lang = m.group(1).split(",")[0].strip()
+    rest = re.sub(r"lang:[A-Za-z][A-Za-z,\-]*", " ", q)
+    return re.sub(r"\s+", " ", rest).strip() or q, lang
+
+
+def _bili_video(q, timeout=12):
+    """B 站视频搜索：走「连接」的哔哩哔哩协议端，不再打 search.bilibili.com。
+
+    以前这里是网页接口 + `bilibili_sessdata`：要 cookie、要签名、还常常 -352。
+    现在连接那边有她自己登着的号（`连接/哔哩哔哩/协议层`），搜出来的就是她那个号的结果。
+    （`_bili_suggest` 那类联想接口协议端没有，已随网页那套一起删掉。）
+    """
+    try:
+        from 通道 import 哔哩哔哩 as _bili
+        行们 = _bili.搜(q, 数量=6)
+    except Exception as e:                            # noqa: BLE001
+        log("[搜索] B站视频（协议端）失败：%s" % e)
+        return []
+    出 = []
+    for x in (行们 or []):
+        题 = str(x.get("标题") or "").strip()
+        if not 题:
+            continue
+        出.append({"title": "[B站] " + 题,
+                   "url": ("https://www.bilibili.com/video/%s" % x.get("bvid")
+                           if x.get("bvid") else ""),
+                   "snippet": ("UP主 %s" % x.get("UP")) if x.get("UP") else "",
+                   "summary": ("UP主 %s" % x.get("UP")) if x.get("UP") else "",
+                   "content": ""})
+    return 出
+
+
+def _ddgs_search(q, count):
+    """多引擎搜索（ddgs：DuckDuckGo/Bing/Brave 等，无需 key）。没装就返回空。"""
+    DDGS = None
+    for mod in ("ddgs", "duckduckgo_search"):
+        try:
+            DDGS = __import__(mod, fromlist=["DDGS"]).DDGS
+            break
+        except Exception:                             # noqa: BLE001
+            continue
+    if DDGS is None:
+        return []
+    try:
+        # 这个网络到 DDG/Brave/Yahoo 都不通，超时给短一点，失败立刻回落，别拖成十几秒
+        with DDGS(timeout=5) as d:
+            rows = d.text(q, max_results=max(1, int(count or 5)))
+    except Exception as e:                            # noqa: BLE001
+        log("[搜索] ddgs 失败，回落手抓：%s" % e)
+        return []
+    out = []
+    for r in (rows or []):
+        if not isinstance(r, dict):
+            continue
+        title = " ".join(str(r.get("title") or "").split())
+        url = str(r.get("href") or r.get("url") or "").strip()
+        body = " ".join(str(r.get("body") or r.get("snippet") or "").split())
+        if title:
+            out.append({"title": title, "url": url, "snippet": body,
+                        "summary": body, "content": ""})
+    return out
+
+
+def _local_search(q, count, need_content, timeout=12):
+    """自建搜索：B 站两个源 + Bing，空了再 DuckDuckGo。"""
+    query, lang = _parse_ops(q)
+    rows = []
+    try:
+        # B 站视频打头：找梗、作品、up 主这类中文内容，B 站比通用搜索准
+        rows.extend(_bili_video(q, timeout)[:max(0, min(3, count))])
+    except Exception as e:                            # noqa: BLE001
+        log("[搜索] B站视频失败：%s" % e)
+
+    # 短查询加引号：不然 Bing 会把「安和昴」拆成「安」去搜，出来一堆字典条目
+    bing_q = ('"%s"' % query) if (len(query) <= 12 and " " not in query
+                                  and '"' not in query) else query
+    if len(rows) >= count:                   # ddgs 够数了就不再手抓 Bing
+        rows = rows[:count]
+        if need_content:
+            for r in rows[:2]:
+                if r.get("url") and not r.get("content"):
+                    r["content"] = fetch(r["url"], timeout=timeout, max_chars=2000)
+        return rows
+    page = _get("https://www.bing.com/search?setlang=%s&q=%s"
+                % (lang or "zh-CN", urllib.parse.quote_plus(bing_q)), timeout=timeout)
+    for block in re.findall(r'<li class="b_algo".*?</li>', page, re.S):
+        if len(rows) >= count:
+            break
+        m = re.search(r'<h2>.*?<a[^>]*href="([^"]+)"[^>]*>(.*?)</a>', block, re.S)
+        title = _txt(m.group(2)) if m else ""
+        if not title:
+            continue
+        url = html_lib.unescape(m.group(1)) if m else ""
+        sn = re.search(r"<p[^>]*>(.*?)</p>", block, re.S)
+        snippet = _txt(sn.group(1)) if sn else ""
+        rows.append({"title": title, "url": url, "snippet": snippet,
+                     "summary": snippet, "content": ""})
+
+    if not rows:
+        page = _get("https://html.duckduckgo.com/html/?q="
+                    + urllib.parse.quote_plus(query), timeout=timeout)
+        titles = [_txt(x) for x in re.findall(
+            r"class=['\"]result__a['\"][^>]*>(.*?)</a>", page, re.S)]
+        snips = [_txt(x) for x in re.findall(
+            r"class=['\"]result__snippet['\"][^>]*>(.*?)</a>", page, re.S)]
+        urls = re.findall(r'class=[\'\"]result__a[\'\"][^>]*href=[\'\"]([^\'\"]+)', page)
+        for i, t in enumerate(titles[:count]):
+            if not t:
+                continue
+            rows.append({"title": t, "url": html_lib.unescape(urls[i]) if i < len(urls) else "",
+                         "snippet": snips[i] if i < len(snips) else "",
+                         "summary": snips[i] if i < len(snips) else "", "content": ""})
+
+    if not rows:
+        # 最后才试 ddgs（多引擎）：这台机器到 DDG/Brave 不通，先试就是白等
+        try:
+            rows.extend(_ddgs_search(query, max(1, count - len(rows))))
+        except Exception as e:                    # noqa: BLE001
+            log("[搜索] ddgs 出错：%s" % e)
+
+    rows = [r for r in rows if r.get("title")]
+
+    # 按命中查询词排一下：Bing 对中文短词会乱拆（问「安和昴」给你「安」字条目），
+    # 标题/摘要里真出现了这个词的往前放，一个都没命中的往后排
+    words = [w for w in re.split(r"[\s，,、]+", query) if len(w) >= 2] or [query]
+
+    def _score(r):
+        text = (r.get("title") or "") + " " + (r.get("snippet") or "")
+        return sum(1 for w in words if w in text)
+
+    rows.sort(key=_score, reverse=True)
+    rows = rows[:count]
+    if need_content and rows:
+        for r in rows[:2]:                    # 正文只抓前两条，抓多了慢
+            if r.get("url") and not r.get("content"):
+                r["content"] = fetch(r["url"], timeout=timeout, max_chars=2000)
+    return rows
+
+
+def search(query, count=5, need_content=False, ori_question="", timeout=12):
+    """按官方规格搜一次：返回 [{title, url, snippet, summary, content}]。"""
+    q = str(query or "").strip()
+    if not q:
+        return []
+    ck = "%s|%s|%s" % (q, count, int(bool(need_content)))
+    hit = _CACHE.get(ck)
+    if hit and time.time() - hit[0] < CACHE_TTL:
+        return hit[1]
+    rows = _official_search(q, count, need_content, ori_question, timeout)
+    src = "官方"
+    if not rows:
+        rows = _local_search(q, count, need_content, timeout)
+        src = "自建"
+    if rows:
+        _CACHE[ck] = (time.time(), rows)
+        log("[搜索] %s → %d 条（%s）" % (q, len(rows), src))
+    return rows
+
+
+def _注册能力_网络():
+    try:
+        from 核心.框架.能力 import 注册能力
+        注册能力("网络.search", search)
+        注册能力("网络.fetch", fetch)
+    except Exception:            # noqa: BLE001
+        pass
+
+
+#### ===== 网络梗库 ===== ####
+
+"""梗百科：她接梗用的离线词典。
+
+群里冒出一个生梗，她以前只有两条路：硬猜一个解释，或者装没看见。
+现在先查这本词典——6792 条网络梗/黑话，离线 SQLite，查不到就说不知道。
+
+词库：素材/梗百科库/memes.db（来自 cnmeme.wiki 的公开词条，随仓库发行；
+不是这里现造的）。它一次性放进来，之后不用联网。
+
+用法有两处：
+  1. 预查注入：他说的话里带了词库里的梗（或者明摆着在问「XX 是什么梗」），
+     在模型看到这句话之前就把词条塞进上下文——它就接得住了；
+  2. 工具：她自己想查的时候可以调 meme_wiki。
+"""
+
+
+
+DB_PATH = os.path.join(机器根, "素材", "梗百科库", "memes.db")
+
+_INDEX = {"built": False, "titles": [], "map": {}}
+
+
+def _connect():
+    if not os.path.exists(DB_PATH):
+        return None
+    try:
+        # 只读打开：词库是随仓库发的素材，机器人不该写它
+        return sqlite3.connect("file:%s?mode=ro" % DB_PATH, uri=True, timeout=3)
+    except Exception as e:                             # noqa: BLE001
+        log("[梗百科] 打不开词库: %s" % e)
+        return None
+
+
+def available():
+    return os.path.exists(DB_PATH)
+
+
+def _index():
+    """把标题和别名读进内存，之后按字面匹配，不用每次都摸库。"""
+    if _INDEX["built"]:
+        return _INDEX
+    _INDEX["built"] = True
+    db = _connect()
+    if not db:
+        return _INDEX
+    try:
+        cur = db.execute("select title, aliases from memes")
+        for title, aliases in cur:
+            t = str(title or "").strip()
+            if not t:
+                continue
+            keys = [t]
+            if aliases:
+                for a in re.split(r"[,，、;；|/]", str(aliases)):
+                    a = a.strip()
+                    if a and a != t:
+                        keys.append(a)
+            for k in keys:
+                _INDEX["titles"].append(k)
+                _INDEX["map"].setdefault(k, t)
+        _INDEX["titles"].sort(key=len, reverse=True)   # 先匹配长的："你去码头整点薯条" 优先于 "码头"
+        log("[梗百科] 词库就绪：%d 条（含别名 %d 个键）"
+            % (db.execute("select count(*) from memes").fetchone()[0],
+               len(_INDEX["titles"])))
+    except Exception as e:                             # noqa: BLE001
+        log("[梗百科] 建索引失败: %s" % e)
+    finally:
+        try:
+            db.close()
+        except Exception:                              # noqa: BLE001
+            pass
+    return _INDEX
+
+
+OWN_PATH = _data_path("私梗词典.yaml")
+
+# 两份词库会打架，规矩先写死（代码里照这个执行，不靠临场猜）：
+#   · 大词库是"公共常识"，私梗是"你们这边的说法"（她的私梗多半来自对方教、
+#     或者对话里学到的），两个都在、意思还不一样时——**都给她看**，
+#     并且说清哪句是哪来的，让她按当时的语境选；不静默取一个。
+#   · 私梗来自"她自己从网页/群聊里看来的"（可信度低），碰上大词库就先信大词库，
+#     私梗降成备注。
+#   · 大词库更新后，凡是私梗里现在也能在库中查到的词，一律标成"待复核"，
+#     记日志、并在下次查这个词时提醒她核对——不自动删，私梗可能是内部叫法。
+
+
+def db_meta():
+    """词库版本（随库带的 meta 表：构建时间 / 条数 / 来源）。"""
+    db = _connect()
+    if not db:
+        return {}
+    try:
+        return {str(k): str(v) for k, v in db.execute("select key, value from meta")}
+    except Exception:                                  # noqa: BLE001
+        return {}
+    finally:
+        try:
+            db.close()
+        except Exception:                          # noqa: BLE001
+            pass
+
+
+def _own():
+    """她自己的梗：{词: {意思, at, 来源, 库版本, 待复核}}。兼容老的纯字符串写法。"""
+    doc = yaml_load(OWN_PATH, {}) or {}
+    rows = doc.get("梗") if isinstance(doc, dict) else None
+    if not isinstance(rows, dict):
+        return {}
+    out = {}
+    for w, v in rows.items():
+        if isinstance(v, dict):
+            out[str(w)] = {"意思": str(v.get("意思") or ""),
+                           "at": str(v.get("at") or ""),
+                           "来源": str(v.get("来源") or ""),
+                           "库版本": str(v.get("库版本") or ""),
+                           "待复核": bool(v.get("待复核"))}
+        else:
+            out[str(w)] = {"意思": str(v or ""), "at": "", "来源": "",
+                           "库版本": "", "待复核": False}
+    return out
+
+
+def _save_own(rows):
+    try:
+        yaml_dump(OWN_PATH, {"梗": rows})
+        return True
+    except Exception as e:                             # noqa: BLE001
+        log("[梗百科] 私梗存不下: %s" % e)
+        return False
+
+
+def learn(word, meaning, 来源="学到"):
+    """把一个新学的梗记进她自己的小词典（词库 memes.db 只读，不动它）。
+
+    如果大词库里已经有这个词、意思还不一样，就把它标成「待复核」并记日志：
+    记下来是她的权利，但得知道这里跟公共常识不一致。
+    """
+    w = str(word or "").strip()
+    m = str(meaning or "").strip()
+    if not w or not m:
+        return False
+    rows = _own()
+    cur = rows.get(w) or {}
+    if str(cur.get("意思") or "").strip() == m:
+        return False
+    pub = _row(w)
+    clash = bool(pub and brief(pub, 400).strip()
+                 and m.strip()[:12] not in brief(pub, 400))
+    rows[w] = {"意思": m, "at": time.strftime("%Y-%m-%d %H:%M"),
+               "来源": str(来源 or ""),
+               "库版本": db_meta().get("built_at", ""),
+               "待复核": clash}
+    _save_own(rows)
+    if clash:
+        log("[梗百科] 私梗「%s」和词库说法不一样，先标待复核：私梗=%s"
+            % (w, m))
+    else:
+        log("[梗百科] 记下私梗「%s」= %s" % (w, m))
+    return True
+
+
+def _row(title):
+    db = _connect()
+    if not db:
+        return None
+    try:
+        cur = db.execute(
+            "select title, summary, usage, origin, other, tags from memes where title = ?",
+            (title,))
+        r = cur.fetchone()
+        if not r:
+            return None
+        return {"title": r[0], "summary": r[1] or "", "usage": r[2] or "",
+                "origin": r[3] or "", "other": r[4] or "", "tags": r[5] or ""}
+    except Exception as e:                             # noqa: BLE001
+        log("[梗百科] 查询失败: %s" % e)
+        return None
+    finally:
+        try:
+            db.close()
+        except Exception:                              # noqa: BLE001
+            pass
+
+
+def lookup_all(word):
+    """这个词有几份说法：[(来源, 内容)]。私梗和大词库都查，冲突时两份都给。"""
+    w = str(word or "").strip().strip("「」『』\"'“”‘’,，。！？?!：: ")
+    if not w:
+        return []
+    out = []
+    own = _own().get(w)
+    if own and own.get("意思"):
+        tag = "你们这边的说法" if own.get("来源") in ("taught", "对话", "学到", "") \
+            else ("她自己记的：" + own["来源"])
+        if own.get("待复核"):
+            tag += "（和公共词库不一致，待你核对）"
+        out.append((tag, own["意思"]))
+    idx = _index()
+    title = idx["map"].get(w)
+    if not title and len(w) >= 3:
+        for t in idx["titles"]:
+            if w in t:
+                title = idx["map"][t]
+                break
+    if title:
+        body = brief(_row(title), 400)
+        if body:
+            out.append(("公共梗词典", body))
+    return out
+
+
+def meme_search(word):
+    """按字面找一条：私梗 → 大词库精确 → 大词库反向（词要 ≥3 字）。"""
+    w = str(word or "").strip().strip("「」『』\"'“”‘’,，。！？?!：: ")
+    if not w:
+        return None
+    own = _own().get(w)
+    if own and own.get("意思"):
+        return {"title": w, "summary": own["意思"], "usage": "", "origin": "", "other": ""}
+    idx = _index()
+    if w in idx["map"]:
+        return _row(idx["map"][w])
+    if len(w) >= 3:
+        for t in idx["titles"]:
+            if w in t:
+                return _row(idx["map"][t])
+    return None
+
+
+def find_in(text):
+    """从一句话里找出提到的梗（只认词库里的条目，最长匹配优先）。"""
+    t = str(text or "")
+    if not t:
+        return []
+    hits, used = [], set()
+    for w in sorted(_own(), key=len, reverse=True):
+        if len(w) >= 2 and w in t:
+            hits.append(w)
+            used.add(w)
+            if len(hits) >= 2:
+                return hits
+    idx = _index()
+    low = t
+    for key in idx["titles"]:
+        if len(key) < 2:
+            continue
+        if key in low:
+            title = idx["map"].get(key)
+            if title and title not in used:
+                used.add(title)
+                hits.append(title)
+                if len(hits) >= 2:
+                    break
+    return hits
+
+
+def brief(row, limit=260):
+    """给模型看的一小段：来源 + 用法。别整篇塞进去。"""
+    if not row:
+        return ""
+    body = (str(row.get("summary") or "").strip()
+            + "\n" + str(row.get("usage") or "").strip()).strip()
+    body = re.sub(r"\s+", " ", body)
+    return body[:limit]
+
+
+def _render(hits, limit=300):
+    """把查到的梗排成几行；同一词有几份说法就都摊开，让她按语境挑。"""
+    lines = []
+    for title in hits:
+        cands = lookup_all(title)
+        if not cands:
+            continue
+        if len(cands) == 1:
+            lines.append("「%s」：%s" % (title, cands[0][1][:limit]))
+        else:
+            lines.append("「%s」有两种说法，按当时在聊什么自己挑：" % title)
+            for tag, body in cands:
+                lines.append("  · %s：%s" % (tag, body[:limit]))
+    return "\n".join(lines)
+
+
+def prefetch(text):
+    """他说的话里带梗，就把那一条预备好塞给模型。命中不到就不注入。"""
+    hits = find_in(text)
+    if not hits:
+        return ""
+    body = _render([h for h in hits if lookup_all(h)])
+    if not body:
+        return ""
+    return ("\n\n【他这话里的梗】下面是你查到的，直接照这个意思接，别装作没看见、"
+            "也别自己另编一个解释：\n" + body)
+
+
+def tool_lookup(q):
+    """工具入口：她自己想查的时候用。"""
+    w = str(q or "").strip()
+    cands = lookup_all(w)
+    if not cands:
+        hits = find_in(w)
+        if hits:
+            cands = lookup_all(hits[0])
+            if cands:
+                w = hits[0]
+    if not cands:
+        return "词库里没有「%s」。别硬编解释，老实说没听懂，或者问他这是什么梗。" % w
+    if len(cands) == 1:
+        return "「%s」\n%s" % (w, cands[0][1])
+    out = ["「%s」有两种说法，按当时的语境选，拿不准就问一句：" % w]
+    for tag, body in cands:
+        out.append("· %s：%s" % (tag, body))
+    return "\n".join(out)
+
+
+# ------------------------------------------------------------------ 词库更新
+DB_URLS = (
+    "https://raw.githubusercontent.com/thawline/dsh-memewiki/main/data/memes.db",
+    "https://ghproxy.net/https://raw.githubusercontent.com/thawline/dsh-memewiki/main/data/memes.db",
+)
+
+
+def remote_version():
+    """远端词库还是不是我们手上这份：拿 ETag / Last-Modified 比一下，
+    不用每次把 17MB 拖下来。拿不到（断网、被挡）返回空串。"""
+    import urllib.request
+    for url in DB_URLS:
+        try:
+            req = urllib.request.Request(url, method="HEAD",
+                                         headers={"User-Agent": "curl/8"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                tag = (r.headers.get("ETag") or r.headers.get("Last-Modified")
+                       or r.headers.get("Content-Length") or "")
+                if tag:
+                    return str(tag).strip('"')
+        except Exception:                              # noqa: BLE001
+            continue
+    return ""
+
+
+def update_db():
+    """拉一份新词库回来替换旧的。返回 (成功?, 说明)。
+
+    先下到临时文件、验过是 SQLite 且有 memes 表，再原子替换，
+    免得下了一半把现有词库搞坏（词库是她的常用工具，不能因为一次更新就没了）。
+    """
+    import shutil
+    import tempfile
+    old = db_meta()
+    tmp = os.path.join(tempfile.gettempdir(), "memes.new.db")
+    ok = False
+    for url in DB_URLS:
+        try:
+            import urllib.request
+            req = urllib.request.Request(url, headers={"User-Agent": "curl/8"})
+            with urllib.request.urlopen(req, timeout=180) as r, open(tmp, "wb") as f:
+                shutil.copyfileobj(r, f)
+            test = sqlite3.connect(tmp)
+            n = test.execute("select count(*) from memes").fetchone()[0]
+            test.close()
+            if n > 100:
+                ok = True
+                break
+        except Exception as e:                         # noqa: BLE001
+            log("[梗百科] 词库下载失败（%s）：%s" % (url.split("/")[2], e))
+    if not ok:
+        try:
+            os.remove(tmp)
+        except Exception:                              # noqa: BLE001
+            pass
+        return False, "没能下到新词库（网络或地址变了），旧词库还在用"
+    try:
+        os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+        shutil.move(tmp, DB_PATH)
+    except Exception as e:                             # noqa: BLE001
+        return False, "替换词库失败：%s" % e
+    _INDEX.update({"built": False, "titles": [], "map": {}})
+    _index()
+    new = db_meta()
+    report = audit_own()
+    return True, ("词库更新好了：%s 条（旧版 %s 条，%s → %s）%s"
+                  % (new.get("count") or "?", old.get("count") or "?",
+                     (old.get("built_at") or "?")[5:16],
+                     (new.get("built_at") or "?")[5:16],
+                     ("；⚠ " + report if report else "；私梗没有和新库打架")))
+
+
+def audit_own():
+    """词库更新后核对私梗：哪些词现在公共词库里也有了。
+
+    只标「待复核」，不删——私梗可能是你们内部叫法，删了才是错的。
+    """
+    rows = _own()
+    if not rows:
+        return ""
+    fresh = []
+    for w, rec in rows.items():
+        pub = _row(w)
+        if not pub:
+            continue
+        pub_txt = brief(pub, 400)
+        mine = str(rec.get("意思") or "")
+        same = bool(mine) and (mine[:12] in pub_txt or pub_txt[:12] in mine)
+        if same:
+            continue                                   # 意思一致，不用管
+        rec["待复核"] = True
+        rec["库版本"] = db_meta().get("built_at", "")
+        fresh.append(w)
+    if fresh:
+        _save_own(rows)
+        log("[梗百科] 这 %d 条私梗公共词库里也有、说法不一样，已标待复核：%s"
+            % (len(fresh), "、".join(fresh)))
+    return ("%d 条私梗和公共词库说法不同（%s），已标成待复核，"
+            "下次聊到会提醒你核对" % (len(fresh), "、".join(fresh))) if fresh else ""
+
+
+def own_report():
+    """给主人看的：她私藏的梗都有哪些、哪些待复核。"""
+    rows = _own()
+    if not rows:
+        return "她还没有自己的私梗。"
+    lines = []
+    for w, rec in list(rows.items()):
+        flag = "（待复核）" if rec.get("待复核") else ""
+        lines.append("- %s = %s%s" % (w, str(rec.get("意思")), flag))
+    return "她私藏的梗（%d 条）：\n%s" % (len(rows), "\n".join(lines))
+
+
+def _注册能力_梗():
+    try:
+        from 核心.框架.能力 import 注册能力
+        注册能力("梗.prefetch", prefetch)
+        注册能力("梗.tool_lookup", tool_lookup)
+        注册能力("梗.update_db", update_db)
+        注册能力("梗.own_report", own_report)
+    except Exception:            # noqa: BLE001
+        pass
+
+
+
+
+def _warm_service():
+    """梗词典预热服务：索引有几千个键，提前建好，别让第一条消息等。"""
+    try:
+        if available():
+            _index()
+    except Exception:            # noqa: BLE001
+        pass
+
+
+def _注册服务_梗():
+    try:
+        from 核心.框架.服务 import 注册服务
+        注册服务("梗.warm", _warm_service, 线程名="meme-warm")
+    except Exception:            # noqa: BLE001
+        pass
+
+
+#### ===== 本地冲浪 ===== ####
+
 """本地冲浪与社交：逛空间、点赞评论、名片赞、开软件冲浪并分享见闻。
 
 这些动作都由 定时任务 排期触发，本模块只负责「怎么逛、怎么互动」。
 所有对外动作都经过 消息通道 / 系统.桌面能力，模块自身不直接碰协议。
 """
 
-import json
-import os
-import random
-import re
-import threading
-import time
 
-from 系统 import 桌面能力 as gui
 
-from 核心.框架.指令解析 import (find_app, gui_action, gui_help, is_browser_intent,
-                          local_client_for)
-from 系统.桌面能力 import (app_pids, close_local_app, focus_window_of,
-                                open_local_app_ex)
-from 通道.消息通道 import (friend_uins, get_self_qq, onebot_api, send_image,
-                        send_text, tidy_text)
-from 核心.框架.对话大脑 import deepseek_quick
-from 核心.插件.记忆学习.记忆卡片 import _tokenize
-from 核心.插件.生活.生活现场 import current_activity
-from 核心.框架.运行状态 import (APPS, AUTO_LIKE_HIST, CFG, GLOBAL, GROUP_RECENT, HELP_STATE,
-                           SESSIONS, SESS_LOCK, _data_path, _find_card, cfg_get,
-                           check_can_trigger,
-                           log, rules_prompt, set_active_lock, touch_qzone, yaml_dump,
-                           yaml_load)
 
 
 KEEP = 40          # 只看最近 40 条：屏幕上是"刚才看到了什么"，不翻旧账
@@ -378,7 +1163,7 @@ def do_auto_qzone_browse():
             log("[动态] 好友动态 %d 条，另外读到 %d 条群友说说" % (len(feeds), len(extra)))
     log("[动态] 刷到 %d 条好友动态（可点赞 %d 条）" % (len(feeds), len(cand)))
     try:
-        from 核心.插件.记忆学习.学习引擎 import record
+        from 核心.插件.记忆学习.记忆学习 import record
         # 自己发的说说、空内容都由 learning_engine.record() 统一排掉，这里不再重复过滤
         for f in feeds:
             record("feed", "%s：%s" % (f.get("nickname") or f.get("uin"),
@@ -605,7 +1390,7 @@ def _do_bili_play(owner, used=0):
     add_explore({"ts": time.time(),
                  "summary": "刷 B 站：%s（%s）" % (标题[:30], "、".join(做) or "只看了看")})
     try:
-        from 核心.插件.情绪.情绪引擎 import cheer_up
+        from 核心.插件.情绪引擎.情绪引擎 import cheer_up
         cheer_up("在 B 站刷到有意思的东西")
     except Exception:                                  # noqa: BLE001
         pass
@@ -740,7 +1525,7 @@ def do_auto_play():
         PLAY_SESSION["running"] = False
         GLOBAL["last_play"] = time.time()
         try:                    # 玩完记一笔：这一件事本身也会进情绪结算
-            from 核心.插件.情绪.情绪引擎 import feel as _feel, feels as _feels_now
+            from 核心.插件.情绪引擎.情绪引擎 import feel as _feel, feels as _feels_now
             _before = _feels_now()
             _feel("闷", -35, "窝着看了会儿东西")
             _feel("累", -20, "歇了一阵")
@@ -813,7 +1598,7 @@ def _do_auto_play():
     apps = ["%s（%s）" % (n, d or "用途不明") for n, d in pairs]
 
     try:                                          # 给模型一点当下的处境做参照
-        from 核心.插件.情绪.情绪引擎 import mood_now, situation
+        from 核心.插件.情绪引擎.情绪引擎 import mood_now, situation
         _sit = situation()
         phase_txt = {"busy": "正忙", "sleep": "在睡觉"}.get(_sit.get("phase"), "闲着")
         mood_txt = {"normal": "心情不错", "angry": "在生闷气",
@@ -1060,7 +1845,7 @@ def _do_auto_play():
                  "summary": "%s（浏览 %d 屏）" % (summary, max(1, len(seen)))})
     n = _play_add()
     try:                                          # 自己逛到好玩的东西，情绪跟着好起来
-        from 核心.插件.情绪.情绪引擎 import cheer_up
+        from 核心.插件.情绪引擎.情绪引擎 import cheer_up
         cheer_up("自己冲浪看到好玩的东西")
     except Exception as e:                        # noqa: BLE001
         log("[冲浪] 情绪恢复失败：%s" % e)
@@ -1204,7 +1989,7 @@ def do_auto_profile_like():
 
 
 
-def _注册能力():
+def _注册能力_冲浪():
     try:
         from 核心.框架.能力 import 注册能力
         注册能力("冲浪.load_explore", load_explore)
@@ -1212,4 +1997,194 @@ def _注册能力():
         pass
 
 
+#### ===== 空间说说 ===== ####
+
+"""说说（动态）引擎：从日记、记忆、最近聊天里取材，写成一条 QQ 空间说说。
+
+只负责「写什么」，发不发、什么时候发由 定时任务 的排期决定。
+素材全部取自 记忆卡片，随机性靠模型，不额外造数据。
+"""
+
+
+
+
+ASK_QZONE = (
+    "这是今天的片段：\n"
+    "%s\n"
+    "%s\n"
+    "以伊蕾娜的口吻写一条 QQ 空间说说。**就写「我今天的日记」里的事，或者照「你此刻正在」写**——路上碰见的、吃到的、赚到的、看见的景物。\n"
+    "【刚聊到的】只是背景，别把私聊的内容发到空间上。\n"
+    "长短跟个性签名差不多：一句就够，十几二十字，最多两句；\n"
+    "口语；要有她的味道——自恋、吐槽、带点炫耀或者嫌弃路人的笨；\n"
+    "**别写“今天天气真好”这种废话**，也别提「记忆」「日记」「聊天记录」，不要句号，只输出正文。"
+)
+
+ASK_QZONE_PLAIN = (
+    "以你的口吻写一条 QQ 空间说说，跟个性签名差不多长短：一句，十几二十字；\n"
+    "照着这个写：\n"
+    "%s只输出正文，不要引号和解释"
+)
+
+def gen_auto_text(instruction, limit=None, max_tokens=None):
+    """让模型按人设写一小段，失败的返回空串。
+
+    limit 只在确实有界面长度的地方用；说说这类"写多长她自己定"的地方不传，
+    长短交给模型判断，代码不再拿一个数字去砍。
+    max_tokens 是接口的令牌预算，不是对她的字数要求——素材长的时候要多给点，
+    否则推理模型把预算全花在思考上，正文就是空的。
+    """
+    messages = [
+        {"role": "system", "content": CFG.get("persona")},
+        {"role": "user", "content": instruction},
+    ]
+    try:
+        text = deepseek_chat(messages, max_tokens=max_tokens) or ""
+    except Exception as e:                          # noqa: BLE001
+        log("自动生成内容失败: %s" % e)
+        return ""
+    text = tidy_text(text)
+    text = text.strip().strip("\"'“”「」")
+    text = text.split("\n")[0].strip()
+    return text[:limit] if limit else text
+
+
+def _diary_prose(raw):
+    """日记索引里存的是整页原文（带 YAML 头），这里只取出正文。"""
+    text = str(raw or "")
+    lines = text.split("\n")
+    body, started = [], False
+    for line in lines:
+        if line.startswith("# "):          # 页首标题
+            continue
+        if not started:
+            if line.strip().startswith("text:"):
+                started = True
+            continue                       # date/why 这类前置字段全部跳过
+        body.append(line[2:] if line.startswith("  ") else line)
+    prose = "\n".join(body).strip()
+    return prose or text.strip()
+
+
+# 上一条说说，避免连着发一模一样的内容
+LAST_QZONE = {"text": ""}
+
+
+def recent_posts(n=3):
+    """最近发过的几条说说：已经说过的事别再讲一遍（素材是同一批，很容易重样）。"""
+    try:
+        rows = [r for r in (_qz_doc().get("history") or [])
+                if isinstance(r, dict) and str(r.get("kind")) == "qzone"]
+        return [str(r.get("text") or "") for r in rows[-n:] if str(r.get("text") or "")]
+    except Exception as e:                             # noqa: BLE001
+        log("[自动] 取最近发过的说说失败: %s" % e)
+        return []
+
+
+def today_material(uid, with_chat=True, with_memory=True):
+    """收集今天可用的素材：今天的日记、记忆卡片、最近的聊天。
+
+    这条只在要发说说的时候调一次——是拿她自己的日记当灵感，
+    跟"每轮都往聊天提示词里塞日记"是两回事。
+    """
+    today = time.strftime("%Y-%m-%d")
+    parts = []
+    for it in (DIARY.get(str(uid)) or []):
+        if str(it.get("date", "")).startswith(today):
+            parts.append("【我今天的日记】" + _diary_prose(it.get("text")))
+    if with_memory:                 # 签名不给记忆卡：那里面全是跟他有关的事
+        for it in (MEMORY.get(str(uid)) or []):
+            parts.append("【我记着的事】" + str(it.get("text", "")))
+    if with_chat:                    # 签名是公开的东西，私聊内容不往那儿带
+        hist = SESSIONS.get("private:%s" % uid) or []
+        for m in hist:
+            txt = str(m.get("content", "")).replace("\n", " ")
+            if txt:
+                parts.append("【刚聊到的·只当背景】%s说：%s"
+                             % ("他" if m.get("role") == "user" else "我", txt))
+    return "\n".join(parts)
+
+def do_auto_qzone():
+    _ok, _why = check_can_trigger("qzone")
+    if not _ok:
+        log("[仲裁] 发动态 跳过：%s" % _why)
+        return
+    act = current_activity()
+    if act and act.get("busy"):
+        log("[自动] 正在「%s」，忙，这轮不发说说" % act.get("title"))
+        return
+    owner = str(cfg_get("owners")[0])
+    material = today_material(owner)
+    if not material:                     # 今天没日记没记忆没聊过：那就照她此刻的日子写
+        try:
+            from 核心.插件.生活现场.生活现场 import life_block as _life
+            material = (_life() or "").strip()
+        except Exception:                # noqa: BLE001
+            material = ""
+    # 当前状态（在做什么 + 心情）总是跟着，说说要写"这会儿"的她，不是空话
+    act_line = ""
+    act_now = current_activity()
+    if act_now:
+        act_line = "你此刻正在：%s\n" % act_now.get("title")
+    try:
+        from 核心.插件.情绪引擎.情绪引擎 import situation
+        act_line += "你现在的心情：%s\n" % (situation().get("mood") or "normal")
+    except Exception:                    # noqa: BLE001
+        pass
+    _recent = recent_posts(3)
+    if _recent:
+        act_line += ("今天已经发过的说说（**别再讲同一件事**，换一件）：\n"
+                     + "".join("- %s\n" % x for x in _recent))
+    if material:
+        prompt = ASK_QZONE % (material, act_line)
+        text = tidy_text(deepseek_quick(
+            prompt, max_tokens=int(CFG["deepseek"]["max_tokens"]),
+            temperature=0.9) or "")
+    else:
+        text = gen_auto_text(ASK_QZONE_PLAIN % (act_line,))
+    text = str(text or "").strip()
+    if not text or text == LAST_QZONE["text"]:
+        return
+
+    # 配不配图也交给她自己判断：这条值不值得配一张，问她；画不出就只发文字
+    pics = []
+    if _want_picture(text, tag="说说配图"):
+        try:
+            from 核心.框架.媒体处理 import draw_generate as _draw
+            from 核心.框架.媒体处理 import picture_prompt
+            path, err = _draw(picture_prompt(text))
+            if path and not err:
+                pics = [path]
+                log("[自动] 这条说说配了图：%s" % os.path.basename(path))
+            else:
+                log("[自动] 配图没画成（%s），只发文字" % (err or "无返回"))
+        except Exception as e:                          # noqa: BLE001
+            log("[自动] 配图出错（%s），只发文字" % e)
+    ok, info = post_qzone(text, routine=True, images=pics)   # 日常动态：预授权 routine
+    LAST_QZONE["text"] = text
+    if ok:
+        try:
+            qz_history_add("qzone", "", text)                   # 记一笔：下次别再说同一件事
+        except Exception as e:                        # noqa: BLE001
+            log("[自动] 记下这次说说失败: %s" % e)
+        from 核心.插件.定时维护.定时任务 import mark_auto_last      # 这笔账归调度模块
+        mark_auto_last("qzone")
+        set_active_lock()
+    log("[自动] 发说说%s（%d 字%s）：%s" % (
+        "成功 tid=" + info if ok else "失败 " + info, len(text),
+        "，配图 %d 张" % len(pics) if pics else "", text))
+
+
+def _注册能力():
+    _注册能力_网络()
+    _注册能力_梗()
+    _注册能力_冲浪()
+
+
 _注册能力()
+
+
+def _注册服务():
+    _注册服务_梗()
+
+
+_注册服务()

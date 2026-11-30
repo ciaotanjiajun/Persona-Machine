@@ -41,7 +41,7 @@ class 上下文(插件):
         if not is_owner:
             return {"已处理": True}
         try:
-            from 核心.插件.记忆学习.记忆卡片 import context_usage
+            from 核心.插件.记忆学习.记忆学习 import context_usage
             u = context_usage()
             window = u.get("模型上限") or 0
             used = u.get("总字数") or 0

@@ -346,7 +346,7 @@ _LAST_PHASE = {}          # 上一次算出来的阶段：用来抓"刚闲下来
 
 def situation():
     """一次算出她此刻的完整状态：做事阶段、心情、冷却、牵挂。"""
-    from 核心.插件.生活.生活现场 import current_activity, wind_down_now   # 延迟导入，避免循环依赖
+    from 核心.插件.生活现场.生活现场 import current_activity, wind_down_now   # 延迟导入，避免循环依赖
 
     act = current_activity() or {}
     title = str(act.get("title") or "")
@@ -497,7 +497,7 @@ def compose(instruction, max_tokens=60, temperature=0.9, avoid_repeat=True,
     def ask(extra=""):
         try:
             try:                                  # 说话照她自己攒的经验来
-                from 核心.插件.记忆学习.学习引擎 import with_lessons as _wl
+                from 核心.插件.记忆学习.记忆学习 import with_lessons as _wl
                 _p = _wl(prompt + extra)
             except Exception:                     # noqa: BLE001
                 _p = prompt + extra

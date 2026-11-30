@@ -14,10 +14,10 @@ from 核心.框架.运行状态 import (GLOBAL, LOG_DIR, AUTO_KINDS, check_can_t
                        set_active_lock,
                            CFG, SESSIONS, cfg_get,
                            log, )
-from 核心.插件.网络.空间说说 import do_auto_qzone, gen_auto_text
-from 核心.插件.网络.本地冲浪 import (do_auto_bili, do_auto_play, do_auto_profile_like,
+from 核心.插件.网络梗库.网络梗库 import do_auto_qzone, gen_auto_text
+from 核心.插件.网络梗库.网络梗库 import (do_auto_bili, do_auto_play, do_auto_profile_like,
                           do_auto_qzone_browse, do_auto_qzone_comment)
-from 核心.插件.生活.生活现场 import (REMINDERS, REM_LOCK, current_activity,
+from 核心.插件.生活现场.生活现场 import (REMINDERS, REM_LOCK, current_activity,
                               save_reminders, )
 from 核心.框架.运行状态 import (maybe_reload_config, ago_text, _data_path,
                            _find_card, yaml_dump, yaml_load)
@@ -139,7 +139,7 @@ def reminder_loop():
         for r in due:
             try:
                 # 提醒的话也让她自己说：把要提醒的事当内容给她，模型挂了就只发内容本身
-                from 核心.插件.情绪.情绪引擎 import compose
+                from 核心.插件.情绪引擎.情绪引擎 import compose
                 when = time.strftime("%H:%M", time.localtime(float(r.get("when") or now)))
                 body = str(r.get("text") or "").strip()
                 line = compose(ASK_REMIND % (when, body), max_tokens=40)
@@ -275,7 +275,7 @@ def do_auto_signature():
         log("[自动] 正在「%s」，忙，这轮不改签名" % act.get("title"))
         return
     # 签名不是凭空编一句漂亮话：照着她今天过的日子和此刻的状态写
-    from 核心.插件.网络.空间说说 import today_material as _mat
+    from 核心.插件.网络梗库.网络梗库 import today_material as _mat
     own = str((CFG.get("owners") or [""])[0])
     material = ""
     try:
@@ -284,7 +284,7 @@ def do_auto_signature():
         log("[自动] 签名取素材失败: %s" % e)
     if not material:
         try:
-            from 核心.插件.生活.生活现场 import life_block as _life
+            from 核心.插件.生活现场.生活现场 import life_block as _life
             material = (_life() or "").strip()
         except Exception:                            # noqa: BLE001
             material = ""
@@ -337,14 +337,14 @@ def _greet_scene(uid, st, kind=None, pick=0):
     from 核心.框架.运行状态 import clock_note
     period = clock_note()          # 口径只有一份：0 点以前不算凌晨
     act = current_activity() or {}
-    from 核心.插件.情绪.情绪引擎 import situation
+    from 核心.插件.情绪引擎.情绪引擎 import situation
     sit = situation()
     from 核心.框架.运行状态 import GLOBAL
     last_talk = (GLOBAL.get("last_private") or 0.0)
     idle = ("你们上次说话是%s" % _ago(last_talk)
             if last_talk else "今天你们还没说上话")
     try:                                   # 情绪当推力：想开口的劲有多足，摆给她自己看
-        from 核心.插件.情绪.情绪引擎 import 想说 as _want2, feels as _feels2
+        from 核心.插件.情绪引擎.情绪引擎 import 想说 as _want2, feels as _feels2
         _f = _feels2()
         _hot = [k for k, v in _f.items() if v >= 30]
         try:                               # 他在不在电脑前：只看键鼠空闲 + 前台窗口，不截图
@@ -413,7 +413,7 @@ def _greet_scene(uid, st, kind=None, pick=0):
     # 这些事本来就在库里（日程、冲浪记录），只是从没进过开口的现场。
     day = time.strftime("%Y-%m-%d")
     try:
-        from 核心.插件.网络.本地冲浪 import load_explore
+        from 核心.插件.网络梗库.网络梗库 import load_explore
         did = []
         for it in load_explore():
             if not isinstance(it, dict):
@@ -464,9 +464,9 @@ def _greet_scene(uid, st, kind=None, pick=0):
     # 她自己的日子（今天发生了什么、屏幕上看到什么）两路都给；
     # "心里挂着的事"只给"找他"这一路——以前整包一起塞，一条消息里就一半报备一半提问。
     try:
-        from 核心.插件.生活.生活现场 import life_block as _life, life_event_line as _evt
-        from 核心.插件.网络.本地冲浪 import seen_block as _seen
-        from 核心.插件.生活.生活现场 import goal_block as _goal, goal_pick as _pick
+        from 核心.插件.生活现场.生活现场 import life_block as _life, life_event_line as _evt
+        from 核心.插件.网络梗库.网络梗库 import seen_block as _seen
+        from 核心.插件.生活现场.生活现场 import goal_block as _goal, goal_pick as _pick
         if kind == "report":
             # 报备只说一件：她挑了第几件，就只把那一条摆上桌。
             # 以前整块【你今天的日子】+ 屏幕所见一起塞，她就会点半钟零钱、喝完汤、
@@ -509,7 +509,7 @@ def _open_mouth(uid, st):
     report_line = (ASK_REPORT_OK + "\n") if report_ok else (ASK_REPORT_NO + "\n")
     ask = ASK_OPEN % (scene, report_line)
     try:
-        from 核心.插件.记忆学习.学习引擎 import learning_prompt as _lp
+        from 核心.插件.记忆学习.记忆学习 import learning_prompt as _lp
         ask += _lp()          # 她攒的经验（含「句短、一次一两句、回车断句」），主动开口也照着说
     except Exception:                             # noqa: BLE001
         pass
@@ -533,14 +533,14 @@ def _open_mouth(uid, st):
         pick = 0
     if kind == "report":
         # 报备必须落在一件具体的事上：挑不出事就别报，别硬凑
-        from 核心.插件.生活.生活现场 import life_event_line as _evl
+        from 核心.插件.生活现场.生活现场 import life_event_line as _evl
         if not _evl(pick):
             return "", "今天没有能报的具体事", ""
     only = _greet_scene(uid, st, kind, pick)
     one_rule = ASK_ONE_REPORT if kind == "report" else ASK_ONE_GREET
     ask2 = ASK_SAY % (only, one_rule)
     try:
-        from 核心.插件.记忆学习.学习引擎 import learning_prompt as _lp2
+        from 核心.插件.记忆学习.记忆学习 import learning_prompt as _lp2
         ask2 += _lp2()    # 真正动嘴的是这一趟，经验得喂到这里（上一趟只是决定开不开口）
     except Exception:                             # noqa: BLE001
         pass
@@ -558,7 +558,7 @@ def _open_mouth(uid, st):
     except Exception:                        # noqa: BLE001
         idx = 0
     if idx:
-        from 核心.插件.生活.生活现场 import goal_rows as _rows
+        from 核心.插件.生活现场.生活现场 import goal_rows as _rows
         rows = _rows(0)
         if 0 < idx <= len(rows):
             st["_goal"] = str(rows[idx - 1].get("id") or "")
@@ -619,7 +619,7 @@ def check_daily_greet():
     save_dg_state(st)
 
     # 日程优先：睡着、忙着都不主动开口
-    from 核心.插件.情绪.情绪引擎 import situation
+    from 核心.插件.情绪引擎.情绪引擎 import situation
     phase = situation().get("phase")
     if phase in ("sleep", "busy"):
         log("[问候] 日程说她正%s，这轮不开口" % ("睡" if phase == "sleep" else "忙"))
@@ -640,7 +640,7 @@ def check_daily_greet():
     # 情绪上来了就随手加一件当下想做的事——跟日程里别的事一样是事件，
     # 只是它由情绪触发、不是事先排的。加完当场结算一次情绪，跟别的事件同一条账。
     try:
-        from 核心.插件.情绪.情绪引擎 import feels as _feels_x
+        from 核心.插件.情绪引擎.情绪引擎 import feels as _feels_x
         _f = _feels_x()
         _why = ""
         if _f["闷"] >= 85:
@@ -650,14 +650,14 @@ def check_daily_greet():
         elif _f["开心"] <= 20 and _f["闷"] >= 45:
             _why = "提不起劲、心里堵"
         if _why:
-            from 核心.插件.生活.生活现场 import live_event as _live
+            from 核心.插件.生活现场.生活现场 import live_event as _live
             _live(_why)
     except Exception as e:                    # noqa: BLE001
         log("[生活] 加临时事件失败: %s" % e)
 
     # 情绪是推力，不是闹钟：这会儿心里不太想说话，就别硬叫她开口。
     # （他要是已经很久没动静，还是得由她主动——那是另一条路，走时不看这个。）
-    from 核心.插件.情绪.情绪引擎 import 想说 as _want
+    from 核心.插件.情绪引擎.情绪引擎 import 想说 as _want
     want = _want()
     from 核心.框架.运行状态 import dm as _dm0
     _ds0 = _dm0("private:%s" % targets[0]) or {}
@@ -665,7 +665,7 @@ def check_daily_greet():
                   or GLOBAL.get("last_private") or 0.0)
     _silent_hours = (now - _last_seen) / 3600.0 if _last_seen else 99.0
     try:                        # 承诺账本到点结一次：欠分翻倍，攒够了才真不高兴
-        from 核心.插件.生活.生活现场 import pledge_check as _pcheck
+        from 核心.插件.生活现场.生活现场 import pledge_check as _pcheck
         _n = _pcheck()
         if _n:
             log("[承诺] 这轮结了 %d 笔到期没做的" % _n)
@@ -675,7 +675,7 @@ def check_daily_greet():
     # 闷在家里闷、他久不吭声也闷。以前是每次检查固定 +6/+8，
     # 结果一天下来能刷到 80 多，直接把「想不想说话」压成 0（今天就是这么一整天没开口）。
     try:
-        from 核心.插件.情绪.情绪引擎 import feel as _feel0
+        from 核心.插件.情绪引擎.情绪引擎 import feel as _feel0
         _prev_t = float(GLOBAL.get("feel_tick") or 0.0)
         _dt_h = min(1.0, (now - _prev_t) / 3600.0) if _prev_t else 0.0
         if _dt_h > 0:
@@ -703,7 +703,7 @@ def check_daily_greet():
     # 主动开口按心情给额度：心情好一天能多说几条，心情差就躲着。
     # 不是死上限——额度是当前心情算出来的（参考 CC-emotion-plugin 的「心情好多说、心情差躲着」）。
     try:
-        from 核心.插件.情绪.情绪引擎 import 想说 as _want_cap
+        from 核心.插件.情绪引擎.情绪引擎 import 想说 as _want_cap
         _cap = int(2 + round(_want_cap() * 4))          # 2~6 条
         if int(st.get("count") or 0) >= _cap:
             log("[问候] 今天已主动说过 %d 条，这会儿心情只给到 %d 条，歇着"
@@ -768,7 +768,7 @@ def check_daily_greet():
         _goal = str(st.get("_goal") or "")
         if _goal:
             try:
-                from 核心.插件.生活.生活现场 import goal_mark_used as _mu
+                from 核心.插件.生活现场.生活现场 import goal_mark_used as _mu
                 _mu(_goal)
             except Exception as e:                  # noqa: BLE001
                 log("[目的] 标记已用失败: %s" % e)
@@ -806,7 +806,7 @@ def check_followup():
         log("[追问] 刚在群里跟他说过话，私聊不追")
         return
 
-    from 核心.插件.情绪.情绪引擎 import situation
+    from 核心.插件.情绪引擎.情绪引擎 import situation
     _phase = situation().get("phase")
     if _phase in ("sleep", "busy"):
         log("[追问] 她正在%s，没空等回音，这轮不催" % ("睡觉" if _phase == "sleep" else "忙"))
@@ -814,7 +814,7 @@ def check_followup():
 
     # 情绪是推力：这会儿心里不堵、也没特别想说话，就别硬追——追问是最容易被当成"定时器"的动作
     try:
-        from 核心.插件.情绪.情绪引擎 import 想说 as _want3, feels as _feels3
+        from 核心.插件.情绪引擎.情绪引擎 import 想说 as _want3, feels as _feels3
         _f3 = _feels3()
         if _want3() < 0.3 and _f3.get("吃醋", 0) < 20 and _f3.get("闷", 0) < 20:
             log("[追问] 这会儿没什么情绪推着，不追（想说 %.2f）" % _want3())
@@ -830,7 +830,7 @@ def check_followup():
     # 不再限制"最多追两次"：追过几次写进问题，让她自己判断要不要再催
 
     from 核心.框架.模型判断 import yes_no
-    from 核心.插件.情绪.情绪引擎 import compose
+    from 核心.插件.情绪引擎.情绪引擎 import compose
     from 通道.消息通道 import send_text, note_bot_msg
 
     last_said = str(st.get("last_text") or "")
@@ -906,7 +906,7 @@ def check_backlog():
 
     from 核心.框架.模型判断 import _query
     from 通道.消息通道 import tidy_text
-    from 核心.插件.情绪.情绪引擎 import situation
+    from 核心.插件.情绪引擎.情绪引擎 import situation
     sit = situation()
     act = current_activity() or {}
     scene = (
@@ -972,7 +972,7 @@ def check_backlog():
 def _plan_action():
     """让模型挑这一轮做什么（或什么都不做）。返回动作名或空串。"""
     from 核心.框架.模型判断 import _query
-    from 核心.插件.情绪.情绪引擎 import situation
+    from 核心.插件.情绪引擎.情绪引擎 import situation
 
     auto = CFG.get("auto")
     enabled = [k for k in AUTO_KINDS if (auto.get(k) or {}).get("enable")]
@@ -1065,7 +1065,7 @@ def _run_action(name):
 
 def _pending_reply(item):
     """把当时该接没接的那句补上，并交代一句自己那会儿在干什么。"""
-    from 核心.插件.情绪.情绪引擎 import compose
+    from 核心.插件.情绪引擎.情绪引擎 import compose
     from 核心.框架.运行状态 import reply_like_human as _rlh
     who = str(item.get("who") or "群友")
     said = str(item.get("text") or "")
@@ -1100,7 +1100,7 @@ def reply_pending():
     这些已经判过要不要接了，这里不再反复判断，也不再限量。
     """
     try:
-        from 核心.插件.生活.生活现场 import pending_all, pending_clear
+        from 核心.插件.生活现场.生活现场 import pending_all, pending_clear
         rows = pending_all()
         if not rows:
             return 0
@@ -1163,15 +1163,15 @@ def do_memory_nightly(force=False):
     log_path = _os.path.join(LOG_DIR, "memory_health.log")
     lines = ["---- %s 记忆维护" % _time.strftime("%Y-%m-%d %H:%M:%S")]
     try:
-        from 核心 import 记忆账本 as _led
-        mem_path, led_path = _led._paths()
-        _led.cmd_sync(mem_path, led_path)
-        _led.cmd_verify(mem_path, led_path)
+        from 核心.插件.记忆学习.记忆学习 import _paths, cmd_sync, cmd_verify
+        mem_path, led_path = _paths()
+        cmd_sync(mem_path, led_path)
+        cmd_verify(mem_path, led_path)
         lines.append("账本对账完成")
     except Exception as e:                                # noqa: BLE001
         lines.append("账本对账失败：%s" % e)
     try:
-        from 核心.插件.记忆学习.记忆卡片 import nightly_three as _three
+        from 核心.插件.记忆学习.记忆学习 import nightly_three as _three
         got = _three() or ""
         if got:
             lines.append("三行：" + got.replace("\n", " / "))

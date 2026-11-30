@@ -114,13 +114,13 @@ def pledge_check():
             left += 1
             if owed >= 8:                   # 攒够了：这才真的不高兴
                 try:
-                    from 核心.插件.情绪.情绪引擎 import feel as _feel
+                    from 核心.插件.情绪引擎.情绪引擎 import feel as _feel
                     _feel("闷" if whose == "mine" else "吃醋", 30, "欠账攒够了")
                 except Exception:           # noqa: BLE001
                     pass
             if whose == "his":              # 他答应了没做：信任跟着掉
                 try:
-                    from 核心.插件.情绪.情绪引擎 import trust_change as _tc
+                    from 核心.插件.情绪引擎.情绪引擎 import trust_change as _tc
                     _tc(-10, "他答应的事没做：%s" % str(r.get("what") or "")[:20])
                 except Exception:           # noqa: BLE001
                     pass
@@ -319,14 +319,14 @@ def _goal_materials():
     except Exception:                                  # noqa: BLE001
         pass
     try:
-        from 核心.插件.记忆学习.学习引擎 import open_questions
+        from 核心.插件.记忆学习.记忆学习 import open_questions
         q = open_questions()
         if q:
             bits.append("她没弄明白的事：" + q)
     except Exception:                                  # noqa: BLE001
         pass
     try:
-        from 核心.插件.记忆学习.记忆卡片 import MEMORY
+        from 核心.插件.记忆学习.记忆学习 import MEMORY
         rows = []
         for uid, items in list(MEMORY.items()):
             for it in (items or []):
@@ -549,7 +549,7 @@ def goal_loop():
 def phase():
     """她此刻的状态：sleep / busy / free。判据只认作息卡的 sleep/busy 标记。"""
     try:
-        from 核心.插件.情绪.情绪引擎 import situation
+        from 核心.插件.情绪引擎.情绪引擎 import situation
         return str(situation().get("phase") or "free")
     except Exception as e:                             # noqa: BLE001
         log("[此刻] 取状态失败: %s" % e)
@@ -579,7 +579,7 @@ def life_bundle():
         log("[此刻] 目的块失败: %s" % e)
     try:
         
-        from 核心.插件.网络.本地冲浪 import seen_block as _seen_block
+        from 核心.插件.网络梗库.网络梗库 import seen_block as _seen_block
         parts.append((_seen_block() or "").strip())
     except Exception as e:                             # noqa: BLE001
         log("[此刻] 看过块失败: %s" % e)
@@ -706,7 +706,7 @@ def _load_json(text):
 
 def _plan_prompt():
     """把「今天怎么过」的现场摆给模型：人设、日期、此刻的心情。"""
-    from 核心.插件.情绪.情绪引擎 import mood_now
+    from 核心.插件.情绪引擎.情绪引擎 import mood_now
     now = time.localtime()
     persona = str(CFG.get("persona") or "").strip()
     mood = {"angry": "心里还堵着火，看什么都不顺眼",
@@ -1461,7 +1461,7 @@ def _settle_rows(rows):
     except Exception as e:                            # noqa: BLE001
         log("[事件] 判断情绪失败，按关键词算: %s" % e)
 
-    from 核心.插件.情绪.情绪引擎 import feel as _feel
+    from 核心.插件.情绪引擎.情绪引擎 import feel as _feel
     # 起因：这一轮之前他刚说的那句话（存进事件里，回头能追"为什么那天她闷"）
     cause = ""
     try:

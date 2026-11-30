@@ -27,7 +27,7 @@ from 核心.框架.运行状态 import (cfg_get, check_can_trigger, media_dir, s
                            记心跳, 心跳们, 主号, 端点, 端点表, 端点当前, 设当前号, 当前号, 我的号,
                            设平台, 平台,
 )
-from 核心.插件.生活.生活现场 import current_activity
+from 核心.插件.生活现场.生活现场 import current_activity
 
 _T_API = float(cfg_get("超时.接口请求"))
 
@@ -1299,7 +1299,7 @@ def handle_poke(event):
     log("[戳一戳] 已回戳 %s" % uid)
     if yes_no("刚回戳了对方一下。要说句话吗？一句就够，也可以不说。",
               default=False, tag="戳后回话"):
-        from 核心.插件.情绪.情绪引擎 import compose        # 延迟导入，避免循环
+        from 核心.插件.情绪引擎.情绪引擎 import compose        # 延迟导入，避免循环
         line = compose("有人戳了你一下，回一句话的反应，可以傲娇或者嫌烦",
                        max_tokens=30)
         if line:
@@ -1679,7 +1679,7 @@ class Handler(BaseHTTPRequestHandler):
             body = {"ok": True, "model": CFG["deepseek"]["model"],
                     "key_ready": bool(CFG["deepseek"].get("api_key"))}
             try:
-                from 核心.插件.记忆学习.记忆卡片 import context_usage
+                from 核心.插件.记忆学习.记忆学习 import context_usage
                 body["context"] = context_usage()
             except Exception:                     # noqa: BLE001
                 pass
