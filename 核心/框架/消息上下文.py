@@ -10,8 +10,17 @@ _ph/_is_cmd/quote_id…）互相交织传递。把它们收进一个 `消息上�
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Any, Optional
+from dataclasses import dataclass, field, fields
+from typing import Any, Optional, ClassVar
+
+
+class _哨兵:
+    """区分「字段值为 None」和「没这个字段」。"""
+    def __repr__(self):
+        return "<MISSING>"
+
+
+_MISSING = _哨兵()
 
 
 @dataclass
@@ -85,6 +94,39 @@ class 消息上下文:
     # ---- 工具 ----
     def 取(self, 键, 默认=None):
         return getattr(self, 键, 默认)
+
+    # dict 风格别名：插件常写 ctx.get("文本") / ctx["uid"]，给它兼容。
+    # 键名做一层别名映射（中文键 → 实际字段），取不到再退回属性名。
+    _别名: ClassVar[dict] = {
+        "文本": "text", "text": "text", "text_": "text",
+        "用户": "nickname", "谁": "nickname", "nickname": "nickname",
+        "user_id": "uid", "uid": "uid", "qid": "uid", "QQ": "uid",
+        "群": "gid", "群号": "gid", "group_id": "gid", "gid": "gid",
+        "群名": "gname", "gname": "gname",
+        "sub_type": "sub_type", "notice_type": "notice_type", "post_type": "post_type",
+        "类型": "mtype", "mtype": "mtype",
+        "会话": "_ep_key", "session": "_ep_key", "event_key": "_ep_key",
+    }
+
+    def get(self, 键, 默认=None):
+        别 = self._别名.get(键, 键)
+        值 = getattr(self, 别, _MISSING)
+        if 值 is _MISSING:
+            # OneBot 事件专属键（sub_type/notice_type/…）从原始事件取
+            值 = (self.事件 or {}).get(别, _MISSING)
+        return 默认 if 值 is _MISSING else 值
+
+    def __getitem__(self, 键):
+        值 = self.get(键, _MISSING)
+        if 值 is _MISSING:
+            raise KeyError(键)
+        return 值
+
+    def __contains__(self, 键):
+        return self.get(键, _MISSING) is not _MISSING
+
+    def keys(self):
+        return [f.name for f in fields(self)]
 
     def 设(self, 键, 值):
         setattr(self, 键, 值)
