@@ -1270,6 +1270,11 @@ md-outlined-select.selbox {
 }
 /* 下拉自带箭头和一点留白：比输入框宽一点，三选一的中文才不挤 */
 .pitem > select.psel { min-width: 136px; padding-right: 6px; }
+/* 三选一的下拉被 装扮下拉 包成 md-outlined-select 之后，壳是 .sel、脸是 .selbox。
+   页头那颗人格下拉是 200 起宽（要放「伊蕾娜 · 在跑」），字段行里不必那么宽 ——
+   这里缩到跟原生 .psel 一个量级（136 起），中文三项「模型判断」刚好放得下。 */
+.pitem > .sel { flex: 0 0 auto; }
+.pitem > .sel > .selbox { min-inline-size: 136px; max-inline-size: 100%; }
 .pitem > .ptext {
   flex: 0 0 auto; width: auto; min-height: 0; max-inline-size: 100%;
   resize: none;               /* 高度由内容算，手动拖高会被下一次输入抹掉 */
@@ -3300,6 +3305,14 @@ function 铺自适应(根) {
   (根 || document).querySelectorAll('.pform .pin, .pform .pnum, .pform .ptext').forEach(量框);
 }
 
+/* 参数页里那些「三选一」的下拉（回不回谁定 / 思考开关…）：字段表画出来的是
+   原生 <select class="psel">（既不是 m3e 也不是 md 组件），拿 装扮下拉 包一层，
+   变成照 m3e-canvas 规格的 md-outlined-select —— 跟页头人格下拉、行数下拉同一套脸。
+   原生那个仍当「真身」（值 / data-k / change 照旧），装扮下拉 只往上套壳。 */
+function 铺下拉(根) {
+  (根 || document).querySelectorAll('select.psel').forEach(装扮下拉);
+}
+
 // 日志框专用：行是从尾巴截的，新行来时整窗会往前挪。
 // 所以先找「旧尾巴 == 新开头」能对上多少行，对上多少就只删顶部、只追加新的，
 // 中间那些行原地不动 —— 不闪、不丢滚动位置，新行还能自己浮进来。
@@ -4624,6 +4637,7 @@ function 画字段表(靶, 字段们, 位, 组开, 单组名, 平铺) {
       || '<div class="empty">这个本事没有可改的数值</div>');
     铺滑块($(靶));
     铺自适应($(靶));
+    铺下拉($(靶));
     return;
   }
   const 组们 = [];
@@ -4658,6 +4672,7 @@ function 画字段表(靶, 字段们, 位, 组开, 单组名, 平铺) {
   浮一块($(靶));
   铺滑块($(靶));
   铺自适应($(靶));
+  铺下拉($(靶));
   接组开关(靶);
 }
 
