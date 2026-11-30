@@ -1005,27 +1005,27 @@ md-outlined-select.selbox {
 /* 小片用等宽网格：字数不一样「读空气 545」这种也不会把那一排撑歪 */
 .feels {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  gap: 8px; margin-top: 12px;
+  gap: 10px; margin-top: 16px;
 }
 .feel {
   display: flex; align-items: baseline; justify-content: center; gap: 6px;
-  padding: 6px 10px; border-radius: var(--m3-r-sm); background: var(--surface-container);
+  padding: 8px 12px; border-radius: var(--m3-r-sm); background: var(--surface-container);
   font-size: 12.5px; min-inline-size: 0; overflow: hidden;
 }
 .feel i { font-style: normal; color: var(--on-surface-variant); }
 .feel b { font-variant-numeric: tabular-nums; }
 .botline {
-  display: flex; gap: 16px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px;
+  display: flex; gap: 18px; flex-wrap: wrap; margin-top: 18px; padding-top: 16px;
   border-top: 1px solid color-mix(in srgb, var(--outline-variant) 35%, transparent);
   font-size: 12.5px;
 }
 .botline div { display: flex; gap: 6px; align-items: baseline; }
 .botline i { font-style: normal; color: var(--on-surface-variant); }
 .botline b { font-weight: 500; }
-.goallist { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+.goallist { display: grid; gap: 10px; margin: 18px 0 0; padding: 0; list-style: none; }
 .goallist li {
-  display: flex; gap: 10px; align-items: baseline; font-size: 13px;
-  padding: 9px 12px; border-radius: var(--m3-r-md); background: var(--surface-container);
+  display: flex; gap: 12px; align-items: baseline; font-size: 13px;
+  padding: 11px 14px; border-radius: var(--m3-r-md); background: var(--surface-container);
 }
 .goallist em {
   font-style: normal; font-size: 11.5px; flex: none; padding: 2px 9px; border-radius: var(--m3-r-sm);
@@ -1082,18 +1082,21 @@ md-outlined-select.selbox {
   display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2;
   -webkit-box-orient: vertical; overflow: hidden;
 }
-/* 卡片底：左边是它落盘的键，右边一颗「打开配置」——底边永远对齐（margin-top:auto） */
+/* 卡片底：左边是它落盘的键，右边两颗钮（查看信息 / 打开配置）——底边永远对齐（margin-top:auto）。
+   两颗钮靠右收成一坨：键名吃掉左边剩下的宽度，钮组整体推到右边缘。 */
 .pod > .podfoot {
   display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 4px;
   min-inline-size: 0;
 }
 .pod > .podfoot > .rawkey {
-  flex: 1 1 auto; min-inline-size: 0; font-family: ui-monospace, "JetBrains Mono", Consolas, monospace;
+  flex: 1 1 auto; min-inline-size: 0; margin-inline-end: auto;
+  font-family: ui-monospace, "JetBrains Mono", Consolas, monospace;
   font-size: 11px; line-height: 1.4; color: var(--on-surface-variant);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.pod > .podfoot > .pcfg { flex: 0 0 auto; margin-inline-start: auto; }
-/* 「没有可改的数值」那半句：靠右收，跟「打开配置」那颗钮同一个位置 */
+.pod > .podfoot > .pinfo,
+.pod > .podfoot > .pcfg { flex: 0 0 auto; }
+/* 「没有可改的数值」那半句：靠右收，跟那两颗钮同一个位置 */
 .pod > .podfoot > .pnone {
   flex: 0 0 auto; margin-inline-start: auto; font-size: 11.5px;
   color: var(--on-surface-variant);
@@ -1112,6 +1115,35 @@ md-outlined-select.selbox {
    弹层宽度按下面这一行走，窄屏自动吃满宿主的 max-width。 */
 #extdlg { --md-dialog-container-min-width: 520px; }
 .extdlgtip { margin: 0 0 10px; }
+/* 插件信息弹层：一列「标签 / 值」两栏，标签列固定宽、值列吃满换行 ——
+   照 .lookrow / .stat .kv 那套「标签一列、值一列」的规矩，长短中文标签不打架。 */
+#infodlg { --md-dialog-container-min-width: 480px; }
+.infogrid {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr);
+  gap: 12px 18px; align-items: baseline;
+}
+.infogrid > .ilab {
+  font-size: 12.5px; color: var(--on-surface-variant); white-space: nowrap;
+}
+.infogrid > .ival {
+  font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere;
+}
+.infogrid > .ival.big { font-size: 15px; font-weight: 500; }
+/* 开关状态用一颗芯片（启用 / 停用 / 只设置），跟卡上那颗对得上 */
+.infogrid > .ival > .st {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11.5px; padding: 2px 10px; border-radius: var(--m3-r-full);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 70%, transparent);
+  color: var(--on-surface-variant);
+}
+.infogrid > .ival > .st.on {
+  background: var(--primary-container); color: var(--on-primary-container); border-color: transparent;
+}
+/* 键名 / 依赖 这类技术键用等宽，跟卡片底那个 .rawkey 一路 */
+.infogrid code {
+  font-family: ui-monospace, "JetBrains Mono", Consolas, monospace;
+  font-size: 12px; overflow-wrap: anywhere;
+}
 #blk_mem, #blk_mood { margin-top: 10px; }
 
 /* ---------- 参数页 ----------
@@ -1361,7 +1393,7 @@ md-outlined-select.selbox {
    悬停时点亮的就是这块圆角，不会再出现一块方角白框压在圆角卡片里 */
 .stat {
   position: relative;
-  padding: 13px 12px 14px; margin: 0 -12px; border-radius: var(--m3-r-lg);
+  padding: 15px 12px 16px; margin: 0 -12px; border-radius: var(--m3-r-lg);
   background: none; border: 0;
   transition: var(--过);
 }
@@ -1396,7 +1428,7 @@ md-outlined-select.selbox {
 .stat .kv {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
-  gap: 5px 16px; margin-top: 9px; font-size: 12.5px;
+  gap: 7px 18px; margin-top: 11px; font-size: 12.5px;
   /* 细节行缩到名字底下（头像 32 + 间距 10），左边缘跟标题对齐 */
   padding-left: 42px;
 }
@@ -1541,7 +1573,7 @@ main {
 /* 每个分区独占剩下的高度，内部滚动 */
 .tabpage {
   display: none; flex: 1 1 auto; min-height: 0;
-  flex-direction: column; gap: 16px; overflow: hidden;
+  flex-direction: column; gap: 20px; overflow: hidden;
 }
 .tabpage.on { display: flex; animation: rise var(--动) var(--ease) both; }
 /* 出去：同样的曲线、一半的时间，先淡掉再让新页浮进来 —— 这样切换是「换页」不是「瞬移」 */
@@ -1592,11 +1624,11 @@ main {
   background: var(--surface-container-low);
   /* 规格：卡片 20dp（28 是对话框那一档，别串） */
   border-radius: var(--m3-r-xl);
-  padding: 20px 22px;
+  padding: 22px 26px;
   border: 1px solid color-mix(in srgb, var(--outline-variant) 40%, transparent);
 }
 .card > header {
-  display: flex; align-items: center; gap: 10px; row-gap: 10px; margin-bottom: 18px;
+  display: flex; align-items: center; gap: 12px; row-gap: 12px; margin-bottom: 22px;
   flex-wrap: wrap;   /* 右边按钮多起来（创建人格/加账号/刷新…）时别把标题挤出可视区 */
 }
 /* 一行里控件高低不一（标题 16 / 说明 12.5 / 芯片 32 / 按钮 40），一律按中线对齐：
@@ -3095,6 +3127,18 @@ main:has(> #page-chat.on) { max-width: none; }
   <div slot="actions">
     <md-outlined-button id="extdlgback">撤销改动</md-outlined-button>
     <md-filled-button id="extdlgsave">保存改动</md-filled-button>
+  </div>
+</md-dialog>
+
+<!-- 插件信息弹层：只看不改 —— 这件本事是什么、干什么、关了会怎样、开关现在什么状态。
+     参数不在这儿（那些在「打开配置」弹层里），这里只摊「它是谁」。 -->
+<md-dialog id="infodlg">
+  <div slot="headline" class="t-title-large" id="infoname">插件信息</div>
+  <div slot="content" class="sheet">
+    <div class="infogrid" id="infobody"></div>
+  </div>
+  <div slot="actions">
+    <md-filled-button id="infoclose">知道了</md-filled-button>
   </div>
 </md-dialog>
 
@@ -4898,6 +4942,7 @@ function 画扩展() {
       + '<div class="podone">' + 转义(段.说明 || '') + '</div>'
       + '<div class="podwhy">这一层：' + 转义(名单) + '</div>'
       + '<div class="podfoot"><code class="rawkey">' + 转义(段.台) + '</code>'
+      + '<md-outlined-button class="pinfo" data-信息层="' + 转义(段.台) + '">查看信息</md-outlined-button>'
       + '<md-outlined-button class="pcfg" data-配置层="' + 转义(段.台) + '">打开配置</md-outlined-button>'
       + '</div></div>';
   };
@@ -4986,6 +5031,68 @@ function 开配置项(键) {
   if (x) 开配置(x.层 || x.台);
 }
 
+/* 插件信息弹层：只看不改。列这一层（插件）是什么、干什么、关了会怎样、开关现在什么状态、
+   包几件小功能和几个参数 —— 都是「它是谁」的事，跟「怎么配」分开（配置在「打开配置」弹层）。
+   一个插件（层）可能带好几件小功能（记忆学习＝自动记忆/记忆/日记/学习…），
+   所以除了层自己的名字/说明，还把各件小功能的名字 + 一句话 + 影响 一并摊开。 */
+function 开信息(层) {
+  const 段们 = (扩展表 && 扩展表.段) || [];
+  let 段 = null;
+  for (let i = 0; i < 段们.length; i++) {
+    if (段们[i].台 === 层) { 段 = 段们[i]; break; }
+  }
+  if (!段) return;
+  const 项们 = 段.项 || [];
+  const 可拨 = 项们.filter(function (x) { return !x.只设置; });
+  const 开数 = 可拨.filter(function (x) { return x.开; }).length;
+  const 参数数 = 项们.reduce(function (n, x) { return n + ((x.设置 || []).length); }, 0);
+
+  $('infoname').textContent = 段.台 + ' · 插件信息';
+  const 行 = [];
+  const 一对 = function (标, 值, 类) {
+    行.push('<div class="ilab">' + 转义(标) + '</div>'
+      + '<div class="ival' + (类 ? ' ' + 类 : '') + '">' + 值 + '</div>');
+  };
+  // 这一层各件覆盖的平台（一个插件可横跨几家：QQ 的「发说说」+ 通用的「日记」）
+  const 平台们 = [];
+  项们.forEach(function (x) {
+    const p = x.台 || '通用';
+    if (平台们.indexOf(p) < 0) 平台们.push(p);
+  });
+  一对('名称', 转义(段.台), 'big');
+  一对('说明', 转义(段.说明 || '这一层没写说明'));
+  一对('平台', 转义(平台们.join('、') || '通用'));
+  一对('配置落盘', '<code>' + 转义((扩展表 && 扩展表.文件) || '行为规则.yaml') + '</code>');
+  一对('包几件', 项们.length + ' 件小功能 · ' + 参数数 + ' 个参数');
+  // 开关状态：整层的汇总（N/M 开着）+ 每件的启用/停用
+  if (可拨.length) {
+    一对('开关', '<span class="st' + (开数 ? ' on' : '') + '">'
+      + (开数 === 可拨.length ? '全开着' : (开数 ? '开着 ' + 开数 + ' / ' + 可拨.length : '全关着'))
+      + '</span>');
+  } else {
+    一对('开关', '<span class="st">只设置（没有开关）</span>');
+  }
+  // 各件小功能：名字 + 一句话 + 关了会怎样
+  if (项们.length) {
+    行.push('<div class="ilab">各件小功能</div><div class="ival">');
+    项们.forEach(function (x) {
+      const 状态 = x.只设置 ? '只设置' : (x.开 ? '启用' : '停用');
+      行.push('<div style="margin:6px 0 10px">'
+        + '<b style="font-weight:500">' + 转义(x.名) + '</b>'
+        + '<span class="st' + (x.开 ? ' on' : '') + '" style="margin-inline-start:8px">' + 转义(状态) + '</span>'
+        + '<div style="color:var(--on-surface-variant);font-size:12.5px;margin-top:2px">'
+        + 转义(x.一句话 || '') + '</div>'
+        + (x.影响 ? '<div style="color:var(--on-surface-variant);font-size:12px;margin-top:2px">'
+            + '关了怎样：' + 转义(x.影响) + '</div>' : '')
+        + (x.键 ? '<div style="margin-top:3px"><code>' + 转义(x.键) + '</code></div>' : '')
+        + '</div>');
+    });
+    行.push('</div>');
+  }
+  $('infobody').innerHTML = 行.join('') || '<div class="empty">没有信息</div>';
+  开弹层('infodlg');
+}
+
 async function 拨扩展(键, 开) {
   const 项 = 扩展项(键);
   const 名 = (项 && 项.名) || 键;
@@ -5012,14 +5119,21 @@ $('ext_search').addEventListener('input', function () {
   画扩展();
 });
 
-/* 点「打开配置」或点整张大卡（除开关）都进弹层 —— 弹层里是这一层各件小功能的参数。 */
+/* 点「查看信息」弹信息层（只看不改）；点「打开配置」或点整张大卡（除开关）进配置弹层。 */
 $('ext_list').addEventListener('click', function (e) {
+  const 信息钮 = e.target.closest ? e.target.closest('md-outlined-button[data-信息层]') : null;
+  if (信息钮) { 开信息(信息钮.dataset.信息层); return; }
   const 钮 = e.target.closest ? e.target.closest('md-outlined-button[data-配置层]') : null;
   if (钮) { 开配置(钮.dataset.配置层); return; }
   if (e.target.closest && e.target.closest('md-switch')) return;
   const 卡 = e.target.closest ? e.target.closest('.pod[data-层]') : null;
   if (!卡) return;
   开配置(卡.dataset.层);
+});
+
+/* 信息弹层只有一颗「知道了」，关掉就行。 */
+$('infoclose').addEventListener('click', function () {
+  收弹层('infodlg');
 });
 
 /* 弹层里那两颗：保存走跟其它字段表同一条 POST /api/params（逐行替换、注释留原样），
