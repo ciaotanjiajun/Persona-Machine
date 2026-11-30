@@ -575,11 +575,38 @@ _四字名 = {
 # 三选一那种值：扫出来是「文本」，但页面上该给下拉，不该让人手打字符串。
 # key = 配置里的路径，值 = 候选（顺序就是下拉里的顺序）。
 选项 = {
+    # ---- 三选一：回不回谁定 | AstrBot 把这种叫 platform_settings.rate_limit.strategy ----
+    # 现在路径是 平台配置.yaml 的 出话.gate.X（2026-11-30 用户：照 AstrBot 重组）
+    "出话.gate.private": ("必回", "模型判断", "预设概率"),
+    "出话.gate.group_at": ("必回", "模型判断", "预设概率"),
+    "出话.gate.group_at_soft": ("必回", "模型判断", "预设概率"),
+    "出话.gate.group_free": ("必回", "模型判断", "预设概率"),
+    "出话.gate.proactive": ("必回", "模型判断", "预设概率"),
+    "出话.gate.poke": ("必回", "模型判断", "预设概率"),
+    # 老路径（reply_gate.X）也认，免得老配置没下拉
     "reply_gate.private": ("必回", "模型判断", "预设概率"),
     "reply_gate.group_at": ("必回", "模型判断", "预设概率"),
     "reply_gate.group_free": ("必回", "模型判断", "预设概率"),
     "reply_gate.proactive": ("必回", "模型判断", "预设概率"),
     "reply_gate.poke": ("必回", "模型判断", "预设概率"),
+
+    # ---- 模型：要不要思考 / 判定时要不要思考 | 见 核心/框架/对话大脑.py 的 _thinking_param ----
+    # 三个值就够（enabled / disabled / auto），别名由 _thinking_param 兼容
+    "模型.thinking": ("auto", "enabled", "disabled"),
+    "deepseek.thinking": ("auto", "enabled", "disabled"),
+    "llm.thinking": ("auto", "enabled", "disabled"),
+    "模型.quick_thinking": ("auto", "enabled", "disabled"),
+    "deepseek.quick_thinking": ("auto", "enabled", "disabled"),
+    "llm.quick_thinking": ("auto", "enabled", "disabled"),
+    "网络梗库.image.desc_thinking": ("disabled", "enabled", "auto"),
+
+    # ---- 看图：描述详略 | 见 核心/框架/媒体处理.py：effort 是 OpenRouter/DeepSeek 的参数 ----
+    "网络梗库.image.desc_effort": ("low", "medium", "high"),
+    "image.desc_effort": ("low", "medium", "high"),
+
+    # ---- 生图：出图尺寸 | OpenAI DALL-E / GPT-Image 标准 WxH ----
+    "网络梗库.image_gen.size": ("1024x1024", "1024x1536", "1536x1024", "512x512", "256x256"),
+    "image_gen.size": ("1024x1024", "1024x1536", "1536x1024", "512x512", "256x256"),
 }
 
 
