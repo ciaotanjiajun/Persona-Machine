@@ -1184,6 +1184,12 @@ md-outlined-select.selbox {
 }
 .pgrp[data-关="1"] > .pitem { opacity: .55; }
 .pgrp[data-关="1"] > summary > b { color: var(--on-surface-variant); }
+/* 平铺版（配置弹层里「所有小功能都露出来」，2026-11-30 用户）：
+   不折叠 —— 去掉折叠箭头、标题不当开关，只当一行分节隔断。
+   <details open> 让参数一屏全露，标题那行只用来分「这是哪一件」。 */
+.pflat > summary { cursor: default; pointer-events: none; }
+.pflat > summary::before { display: none; }
+.pflat > summary > b { margin-inline-start: 2px; }
 /* 服务商那张卡：地址与模型名一行一个框，下面一排候选（点一下填进模型名那个框）。 */
 .provrow {
   display: flex; flex-wrap: wrap; gap: 10px 14px; margin: 12px 14px 0;
@@ -4921,13 +4927,15 @@ function 开配置(层) {
   $('extdlgtip').textContent = (段.说明 || '')
     + (项们.length ? ' · 这一层 ' + 项们.length + ' 件的配置都在这儿' : '');
 
-  /* 把这一层各件的字段拼成一张表：每件一个分组标题（用件名），底下是它的字段。
-     平铺版（单组名）画不出「每件一个小标题」，所以这里自己拼 <details>，
-     复用 画字段表 那套字段控件（参数控件 / 铺下拉 / 铺滑块…）走分组版。 */
+  /* 把这一层各件的字段**全部摊开**铺进弹层（2026-11-30 用户：「我要的是所有小功能都在
+     这个页面里面」）—— 不折叠，点开卡就看见这一层各件的所有参数，不用一件件点开。
+     每件一个分节标题（件名 + N 项 + 启用/停用），底下直接是它的字段。
+     用 <details open> 而非可折叠：标题只当分节隔断，参数一屏全露。
+     复用 画字段表 那套字段控件（参数控件 / 铺下拉 / 铺滑块…）。 */
   const 片们 = [];
   项们.forEach(function (x) {
     const 字们 = x.设置 || [];
-    片们.push('<details class="pgrp"' + (x.开 ? '' : ' data-关="1"') + '>'
+    片们.push('<details class="pgrp pflat" open>'
       + '<summary><b>' + 转义(x.名) + '</b>'
       + '<span class="hint cnt">' + 字们.length + ' 项</span>'
       + '<span class="gtail"><span class="pst">'
