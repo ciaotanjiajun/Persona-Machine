@@ -73,7 +73,7 @@ REQUIRED = {
     # 出话规矩 + 平台对接（2026-11-30 用户：照 AstrBot 的 platform_settings 重组：
     # 出话是「所有插件共用的出口」，不属于任何插件；机器参数管她怎么活，这一份管她怎么开口）
     "平台配置.yaml": (
-        "出话.hard_chars", "出话.piece_chars", "出话.hard_messages", "出话.split_douyin",
+        "出话.hard_chars", "出话.piece_chars", "出话.hard_messages",
         "出话.delay.enable", "出话.delay.max",
         "出话.quote_group", "出话.quote_private", "出话.quote_streak_seconds",
         "出话.gate.private", "出话.gate.group_at", "出话.gate.group_at_soft",
@@ -86,6 +86,9 @@ REQUIRED = {
         "戳一戳.enable", "戳一戳.back_cooldown_seconds", "戳一戳.random_cooldown_minutes",
         "戳一戳.only_friends", "戳一戳.groups",
         "转发.enable", "转发.max_messages", "转发.max_chars",
+        # 平台专属：某一家独有的事（照 AstrBot 的 platform_specific）。
+        # 通用规矩不掺某家特有的，各归各（split_douyin 从 出话. 搬过来的）。
+        "平台专属.抖音.split",
     ),
     # 通用禁令：一个人格一套，跟账号无关，所以放 数据/ 外层
     "通用规则.yaml": (

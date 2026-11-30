@@ -530,6 +530,8 @@ _四字名 = {
     "reply_hard_chars": "回复总字数上限", "reply_piece_chars": "分段字数",
     "reply_hard_messages": "连发条数上限", "reply_quote_group": "群里引用回复",
     "reply_quote_private": "私聊引用回复", "reply_quote_streak_seconds": "连续引用窗口 秒",
+    # 平台专属（照 AstrBot 的 platform_specific）：某一家独有的事
+    "平台专属.抖音.split": "抖音也分条",
     "auto_accept_friend": "自动同意好友", "cooldown_minutes": "冷却 分钟",
     "burst_window_minutes": "连发窗口 分钟", "burst_limit": "窗口内最多几条",
     "mute_minutes": "静音 分钟", "nag_window_minutes": "催促窗口 分钟",
@@ -554,6 +556,8 @@ _四字名 = {
     "记忆学习": "记忆学习", "网络梗库": "网络梗库", "动作路线": "动作路线",
     "生活现场": "生活现场", "情绪引擎": "情绪引擎", "好友关系": "好友关系",
     "框架": "框架",
+    # 平台专属：某一家平台独有的事（照 AstrBot 的 platform_specific.lark/telegram/…）
+    "平台专属": "平台专属",
     "基础": "基础设置", "顶层": "其它参数", "情绪": "情绪设置", "名单": "主人与准入",
     "reply_gate": "回不回谁定",
     "超时": "超时设置", "间隔": "间隔设置", "上限": "上限设置", "生活": "生活节奏",

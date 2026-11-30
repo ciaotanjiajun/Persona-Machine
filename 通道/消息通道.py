@@ -1065,13 +1065,13 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
     all_ok = True
     chunks = split_reply(text, 0) if split else [str(text).strip()]
     if (split and len(chunks) > 1 and _平台现在() == "抖音"
-            and not cfg_get("出话.split_douyin")):
+            and not cfg_get("平台专属.抖音.split")):
         # 抖音发一条私信要**起一次无头浏览器点前端**（实测一条 20~35 秒）。
         # 分四段发就是两分钟，对方那边看到的是一句话隔半分钟冒出来 —— 不像人，像卡了。
-        # 所以这里给一颗 reply_split_douyin：默认开（用户要的就是分段），
-        # 嫌慢就关掉 —— 关了这边一次发完，分条只留给 QQ / B 站。
+        # 所以这里给一颗 平台专属.抖音.split（照 AstrBot 的 platform_specific）：
+        # 默认开（用户要的就是分段），嫌慢就关掉 —— 关了这边一次发完，分条只留给 QQ / B 站。
         chunks = ["\n".join(c for c in chunks if str(c).strip())]
-        log("[发送] 抖音不分条（reply_split_douyin 关着）：合成 1 条发")
+        log("[发送] 抖音不分条（平台专属.抖音.split 关着）：合成 1 条发")
     epoch = send_epoch(target_id)          # 这一批分片属于哪一次对话
     if len(chunks) > 1:
         log("[发送] %s %s: %d 条 | %s" % (kind, target_id, len(chunks),
