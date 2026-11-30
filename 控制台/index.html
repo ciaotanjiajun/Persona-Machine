@@ -2702,11 +2702,6 @@ main:has(> #page-chat.on) { max-width: none; }
     </header>
     <!-- 这一格是「任意 OpenAI 兼容接口」：填哪一家都行，协议只认 /v1/chat/completions。
          模型名不内置死名单 —— 按「拉模型」问接口自己要，问不到就说问不到。 -->
-    <p class="tip">
-      填哪一家都行：OpenAI、Claude 兼容层、Gemini、通义、Kimi、智谱、中转站、
-      本机 llama.cpp / vLLM。协议只认 OpenAI 兼容。改完点「测试连通」，
-      它真发一句话过去，通不通一眼看得出。
-    </p>
     <div class="provrow">
       <md-outlined-text-field id="prov_base" label="接口地址"
         placeholder="https://…/v1"></md-outlined-text-field>
@@ -2730,10 +2725,6 @@ main:has(> #page-chat.on) { max-width: none; }
     </div>
     <!-- 地址与模型名在上一张「服务商」卡里，这张表只管采样与上下文 ——
          同一个键摆两处就是两个入口，用户为这个说过好几次。 -->
-    <p class="tip">
-      这一张管她怎么说话、记得多少：采样温度、一次回几个字、等多久、要不要思考，
-      以及上下文吃到多少开始压缩。地址和模型名在上一张「服务商」里改。
-    </p>
     <div class="pform" id="model_form"><div class="empty">加载中…</div></div>
   </section>
   </div><!-- /page-model -->
@@ -2764,10 +2755,6 @@ main:has(> #page-chat.on) { max-width: none; }
     <!-- 这一页只有一份文件：人设卡片.yaml。
          「她准干什么」= 行为规则.yaml 整份归「插件扩展」—— 从前这里也摊一份，
          26 颗开关跟插件页是同一批键，看着像两套东西在管同一件事。 -->
-    <p class="tip">
-      人设是「她是谁」：名字、外貌、人设正文。
-      她穿什么（配色、服饰）归「换装皮肤」插件；她会哪些本事、开哪些开关，在左边「插件扩展」那一页，这儿不重复放。
-    </p>
     <div class="pform" id="folk_form"><div class="empty">加载中…</div></div>
   </section>
 
@@ -2807,10 +2794,6 @@ main:has(> #page-chat.on) { max-width: none; }
          本来就是对应功能下面的设置」）。
          注意这里**别再给左右内边距**：卡里的其它内容都是贴着卡的内边距走的，
          单独给这一段加 14px 就整段往右缩，看着就是「错位」（2026-11-26 截图）。 -->
-    <p class="tip" id="ext_tip">
-      一个本事就是一个插件：一张卡、一颗开关。拨完立刻写进「行为规则.yaml」，
-      她下一轮就会按新样子干活；上级关掉时，下级那些开关的值不变、只是暂时不生效。
-    </p>
     <div id="ext_list"><div class="empty">加载中…</div></div>
   </section>
   </div><!-- /page-ext -->
@@ -3089,8 +3072,6 @@ main:has(> #page-chat.on) { max-width: none; }
 <md-dialog id="newfolk">
   <div slot="headline" class="t-title-large">创建人格</div>
   <div slot="content" class="sheet">
-    <div class="tip" id="nf_tip">一个人格 = 一个「她」。建完落在两处：连接侧登记一行（怎么被连上），
-      机器人侧一份数据目录（她是谁）。号是连接的事，建完去连接控制台「配置账号」加。</div>
     <div class="nfrow">
       <md-outlined-text-field id="nf_name" label="人格名「目录名」" placeholder="伊蕾娜2" spellcheck="false"></md-outlined-text-field>
     </div>
@@ -3119,7 +3100,7 @@ main:has(> #page-chat.on) { max-width: none; }
 <md-dialog id="plugdlg">
   <div slot="headline" class="t-title-large">导入插件</div>
   <div slot="content" class="sheet">
-    <div class="tip" id="plug_hint">一个 .py 就是一个插件，都在 核心/插件/ 里，一视同仁。装好的插件在「插件扩展」页的卡片上。</div>
+    <div class="tip" id="plug_hint"></div>
     <!-- 导入三选一：文件名（可空）、粘 GitHub/文件链接、直接粘代码 -->
     <div style="display:flex;flex-direction:column;gap:10px;margin:8px 0">
       <md-outlined-text-field id="plug_name" label="文件名（可留空）" placeholder="我的插件.py"
@@ -3965,8 +3946,7 @@ async function 拉插件() {
   try {
     const d = await 取('/api/plugins');
     const n = (d && d.插件 ? d.插件.length : 0);
-    $('plug_hint').textContent = (d && d.插件目录 ? '插件目录 ' + d.插件目录 + ' · ' : '')
-      + '已装 ' + n + ' 个（在「插件扩展」页的卡片上管理）';
+    $('plug_hint').textContent = (d && d.插件目录 ? d.插件目录 + ' · ' : '') + n + ' 个';
   } catch (e) { /* 弹层里这行字读不到就算了 */ }
 }
 
@@ -4939,12 +4919,6 @@ function 扩展命中(x, 找) {
 function 画扩展() {
   if (!扩展表) return;
   组名字典 = 扩展表.组名 || 组名字典;
-  $('ext_tip').textContent =
-    '一个本事就是一个插件：一张卡、一颗开关。整页只分三段——通用是两家都照办的本事；'
-    + 'QQ 是主线聊天的地方（群、戳一戳、说说、空间、语音、主动问候）；'
-    + '哔哩哔哩是视频分享与次聊天（逛 B 站、发视频卡）。'
-    + '每件本事自己的上限、间隔、超时不铺在这一页上，点卡上的「打开配置」进弹层改，'
-    + '保存后立刻写进「行为规则.yaml」。';
   $('ext_hint').textContent = (扩展表.文件 || '行为规则.yaml') + ' | 共 '
     + 扩展表.共 + ' 项 · ' + 扩展表.开着 + ' 项开着';
 
@@ -5030,8 +5004,7 @@ function 开配置(层) {
   if (!段) return;
   const 项们 = 段.项 || [];
   $('extdlgname').textContent = 段.台;
-  $('extdlgtip').textContent = (段.说明 || '')
-    + (项们.length ? ' · 这一层 ' + 项们.length + ' 件的参数都在这儿' : '');
+  $('extdlgtip').textContent = '';
 
   /* 每件小功能一个 <details open> 分节（全摊开不折叠），标题是件名 + N 项 + 启用/停用，
      底下直接是这件的参数。复用 参数控件 / 铺下拉 / 铺滑块 那套字段控件。 */
