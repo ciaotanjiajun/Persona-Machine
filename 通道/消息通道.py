@@ -174,8 +174,8 @@ def forward_text(raw, limit_msgs=None, limit_chars=None):
     ids = collect_forwards(raw)
     if not ids:
         return ""
-    cap_msgs = int(limit_msgs or cfg_get("好友关系.forward.max_messages"))
-    cap_chars = int(limit_chars or cfg_get("好友关系.forward.max_chars"))
+    cap_msgs = int(limit_msgs or cfg_get("转发.max_messages"))
+    cap_chars = int(limit_chars or cfg_get("转发.max_chars"))
     out = []
     for fid in ids[:2]:
         resp = onebot_api("get_forward_msg", id=fid)

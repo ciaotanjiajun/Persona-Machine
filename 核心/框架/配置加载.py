@@ -310,15 +310,16 @@ def private_allowed(uid):
 def group_allowed(gid):
     """群是否放行：名单留空 = 不开放任何群。"""
     gid = str(gid)
-    black = [str(x) for x in _now().get("group_blacklist")]
+    # 名单键没配 / 为空时 `_now().get(...)` 返回 None，`for x in None` 就崩 —— 兜成空表
+    black = [str(x) for x in (_now().get("group_blacklist") or ())]
     if gid in black:
         return False
-    white = [str(x) for x in _now().get("group_whitelist")]
+    white = [str(x) for x in (_now().get("group_whitelist") or ())]
     return "*" in white or gid in white
 
 
 def member_blocked(uid):
     """群成员黑名单（在群放行之后单独判断，'*' 放行时仍然生效）。"""
     uid = str(uid)
-    black = [str(x) for x in _now().get("group_blacklist")]
+    black = [str(x) for x in (_now().get("group_blacklist") or ())]
     return uid in black

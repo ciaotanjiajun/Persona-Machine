@@ -175,7 +175,7 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
     _media_ask = False        # 他"先发图/表情，再@人"：要答的是那张图
     fwd_text = ""
     try:
-        if cfg_get("好友关系.forward.enable"):
+        if cfg_get("转发.enable"):
             fwd_text = forward_text(raw)
             if fwd_text:
                 log("[转发] 收到合并转发的聊天记录 %d 行" % len(fwd_text.splitlines()))
@@ -485,7 +485,7 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
         at_follow = False
         try:
             _gid = str(gid)
-            _win = float(cfg_get("好友关系.group_interject.at_follow_seconds"))
+            _win = float(cfg_get("群聊.interject.at_follow_seconds"))
             if (at_me and not _strip_my_mentions(text, self_id)
                     and not images and not videos and not sticker_urls):
                 AT_PENDING[_gid] = (str(event.get("user_id")), time.time())

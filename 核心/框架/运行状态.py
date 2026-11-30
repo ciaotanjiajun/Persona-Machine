@@ -1339,7 +1339,7 @@ def group_too_frequent(gid):
     if gap and said and (now - said[-1]) < gap:
         return True, "距上次在群里说话才 %d 秒（要求至少 %d 秒）" % (
             int(now - said[-1]), int(gap))
-    per_hour = int(cfg_get("好友关系.group_interject.max_per_hour"))
+    per_hour = int(cfg_get("群聊.interject.max_per_hour"))
     recent = [t for t in said if now - t < 3600]
     if per_hour and len(recent) >= per_hour:
         return True, "这一小时已经在群里说了 %d 句（上限 %d）" % (len(recent), per_hour)
