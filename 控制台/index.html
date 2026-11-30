@@ -1033,46 +1033,70 @@ md-outlined-select.selbox {
 }
 .goallist s { text-decoration: none; color: var(--on-surface-variant); flex: none; }
 
-/* 插件与扩展：一层一张大卡，一张张叠下来（见下 .bigpod）。卡与卡之间留一道缝。 */
-#ext_list { display: flex; flex-direction: column; gap: 12px; }
+/* 插件与扩展按平台分段：通用 / QQ / 哔哩哔哩。
+   段头只是薄薄一行字，不套卡片 —— 外面已经是一张卡了，再套一层变套娃。 */
+.台块 { margin-top: 16px; }
+.台块:first-child { margin-top: 0; }
+.台头 {
+  display: flex; align-items: center; gap: 10px;
+  /* 左右不留内边距：段头那几个字要跟卡里的说明、组卡落在同一个左边缘上（都 357） */
+  padding: 0 0 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--outline-variant) 30%, transparent);
+  margin-bottom: 10px;
+}
+.台头 > b { font-size: 13px; font-weight: 600; }
+/* 计数靠右收尾：三段的「N 项」右边缘落在同一条竖线上 */
+.台头 > .cnt { margin-inline-start: auto; }
 
-/* ---------- 一个插件（层）一张大卡（2026-11-30 用户：「这些全部合在一个大卡片里面，
-   然后点击是这些全部的配置项，而不是现在这样」）。
-   以前是「一个本事一张小卡、各点各的打开配置」，一个插件四五张卡摊一屏。
-   现在一层就是一张大卡：卡头是层名 + 一句话 + N/M 开着，卡里平铺各件一行
-   （件名 / 一句话 / 各自一颗真开关），点整张卡进弹层改这一层的全部配置。 */
-.bigpod {
-  display: flex; flex-direction: column; gap: 8px; min-inline-size: 0;
-  padding: 13px 15px 11px; border-radius: var(--m3-r-lg);
+/* ---------- 一个本事一张卡（2026-11-26 用户：「你自己参考一下 astrbot 的 webui 是怎么样的吧」）
+   AstrBot 的插件页是两列卡片：名字 + 开关在上，一句话在下，配置点开是个弹层。
+   以前这一页是「一行一条、数值折在行下面」，二十九条一路铺到三千多像素 ——
+   卡片化之后一屏能看十几件，数值不再占版面。 */
+.podgrid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px; align-items: stretch;
+}
+@media (max-width: 1000px) { .podgrid { grid-template-columns: minmax(0, 1fr); } }
+.pod {
+  display: flex; flex-direction: column; gap: 5px; min-inline-size: 0;
+  padding: 11px 13px 9px; border-radius: var(--m3-r-lg);
   background: var(--surface-container-low);
   border: 1px solid color-mix(in srgb, var(--outline-variant) 45%, transparent);
-  cursor: pointer; transition: var(--过);
+  transition: var(--过);
 }
-.bigpod:hover, .bigpod:focus-visible {
-  border-color: color-mix(in srgb, var(--primary) 40%, var(--outline-variant));
-  outline: none;
+.pod:hover { border-color: color-mix(in srgb, var(--primary) 32%, var(--outline-variant)); }
+.pod > .podhead { display: flex; align-items: center; gap: 8px; min-inline-size: 0; }
+.pod > .podhead > b { font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+/* 开关（含「开 / 关」那两个字）一律靠右收在同一根竖线上 */
+.pod > .podhead > .sw {
+  display: flex; align-items: center; gap: 6px;
+  margin-inline-start: auto; flex: 0 0 auto;
 }
-.bigpod:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 32%, transparent); }
-.bigpod > .bighead { display: flex; align-items: baseline; gap: 10px; min-inline-size: 0; }
-.bigpod > .bighead > b { font-size: 15px; font-weight: 600; white-space: nowrap; }
-.bigpod > .bighead > .cnt { margin-inline-start: auto; flex: 0 0 auto; }
-/* 卡里各件一行一条：件名 / 一句话 / 开关靠右收在一根竖线上 */
-.browlist { display: flex; flex-direction: column; gap: 2px; }
-.brow {
-  display: flex; align-items: center; gap: 10px; min-inline-size: 0;
-  padding: 5px 0; border-top: 1px solid color-mix(in srgb, var(--outline-variant) 22%, transparent);
-}
-.brow:first-child { border-top: 0; }
-.brow > .browname { flex: 0 0 auto; font-size: 13px; font-weight: 500; white-space: nowrap; }
-.brow > .browone {
-  flex: 1 1 auto; min-inline-size: 0; font-size: 12px; color: var(--on-surface-variant);
+.pod > .podhead > .sw > .txt { font-size: 11.5px; color: var(--on-surface-variant); }
+.pod > .podone {
+  font-size: 12.5px; line-height: 1.45; color: var(--on-surface);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.brow > .sw { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
-.brow > .sw > .txt { font-size: 11.5px; color: var(--on-surface-variant); }
-.bigpod > .bigfoot { margin-top: 2px; }
-.bigpod > .bigfoot > .pnone {
-  font-size: 11.5px; color: var(--on-surface-variant);
+.pod > .podwhy {
+  font-size: 11.5px; line-height: 1.5; color: var(--on-surface-variant);
+  display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2;
+  -webkit-box-orient: vertical; overflow: hidden;
+}
+/* 卡片底：左边是它落盘的键，右边一颗「打开配置」——底边永远对齐（margin-top:auto） */
+.pod > .podfoot {
+  display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 4px;
+  min-inline-size: 0;
+}
+.pod > .podfoot > .rawkey {
+  flex: 1 1 auto; min-inline-size: 0; font-family: ui-monospace, "JetBrains Mono", Consolas, monospace;
+  font-size: 11px; line-height: 1.4; color: var(--on-surface-variant);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pod > .podfoot > .pcfg { flex: 0 0 auto; margin-inline-start: auto; }
+/* 「没有可改的数值」那半句：靠右收，跟「打开配置」那颗钮同一个位置 */
+.pod > .podfoot > .pnone {
+  flex: 0 0 auto; margin-inline-start: auto; font-size: 11.5px;
+  color: var(--on-surface-variant);
 }
 /* 只有数值、没有开关的那几件：左上角点一颗小芯片说清「它没有开关」 */
 .pchip {
@@ -4841,34 +4865,39 @@ function 画扩展() {
   if (!扩展表) return;
   组名字典 = 扩展表.组名 || 组名字典;
   $('ext_tip').textContent =
-    '一个插件一张大卡：卡里是它那几件的开关，点整张卡进弹层改这一层的全部配置。'
-    + '记忆学习管记着谁、怎么学、日记；网络梗库管表情包、看图生图、天气；'
-    + '动作路线管多步自主、终端、桌面；生活现场管一天里她自己安排的事；情绪引擎管心情与说话节奏。'
-    + '各件的上限、间隔、超时不铺在这一页上，进弹层改，保存后立刻写进「行为规则.yaml」。';
+    '一个本事就是一个插件：一张卡、一颗开关。整页只分三段——通用是两家都照办的本事；'
+    + 'QQ 是主线聊天的地方（群、戳一戳、说说、空间、语音、主动问候）；'
+    + '哔哩哔哩是视频分享与次聊天（逛 B 站、发视频卡）。'
+    + '每件本事自己的上限、间隔、超时不铺在这一页上，点卡上的「打开配置」进弹层改，'
+    + '保存后立刻写进「行为规则.yaml」。';
   $('ext_hint').textContent = (扩展表.文件 || '行为规则.yaml') + ' | 共 '
     + 扩展表.共 + ' 项 · ' + 扩展表.开着 + ' 项开着';
 
-  /* 一个插件（层）一张**大卡**（2026-11-30 用户：「这些全部合在一个大卡片里面，
-     然后点击是这些全部的配置项，而不是现在这样」）。
-     以前是一件本事一张小卡、各点各的「打开配置」，一个插件四五张卡摊一屏。
-     现在一个插件层（记忆学习 / 网络梗库 / …）就是一张大卡：卡里平铺它那几件的名字、
-     各自一颗真开关、一句话；点卡（点开关那一下除外）进弹层，弹层里是**这一层各件的全部配置**。
-     开关是**真的**那颗：文件里找不到 enable 时点不动（在=false，宁可点不动，
-     也不让它拨完不落盘）。没有开关的那几件摆一颗「只设置」芯片。 */
-  const 画行 = function (x) {
+  /* 一张卡。开关是**真的**那颗：文件里找不到 enable 时点不动（在=false，
+     宁可点不动，也不让它拨完不落盘）。没有开关的那几件摆一颗「只设置」芯片。 */
+  const 画卡 = function (x) {
+    const 设 = (x.设置 || []).length;
     const 头右 = x.只设置
       ? '<span class="pchip">只设置</span>'
       : '<md-switch data-扩展="' + 转义(x.键) + '"'
         + (x.开 ? ' selected' : '') + (x.在 ? '' : ' disabled')
         + ' aria-label="' + 转义(x.名 + ' 开关') + '"></md-switch>'
-      + '<span class="txt">' + (x.在 ? (x.开 ? '开' : '关') : '文件里没有') + '</span>';
-    return '<div class="brow" data-键="' + 转义(x.键) + '">'
-      + '<b class="browname">' + 转义(x.名) + '</b>'
-      + '<span class="browone">' + 转义(x.一句话) + '</span>'
-      + '<span class="sw">' + 头右 + '</span></div>';
+        + '<span class="txt">' + (x.在 ? (x.开 ? '开' : '关') : '文件里没有') + '</span>';
+    const 键 = x.只设置 ? ''
+      : '<code class="rawkey">' + 转义(x.开关 || (x.键 + '.enable')) + '</code>';
+    const 配置 = 设
+      ? '<md-outlined-button class="pcfg" data-配置="' + 转义(x.键) + '">打开配置</md-outlined-button>'
+      : '<span class="pnone">没有可改的数值</span>';
+    return '<div class="pod" data-键="' + 转义(x.键) + '">'
+      + '<div class="podhead"><b>' + 转义(x.名) + '</b>'
+      + '<span class="sw">' + 头右 + '</span></div>'
+      + '<div class="podone">' + 转义(x.一句话) + '</div>'
+      + (x.影响 ? '<div class="podwhy">' + 转义(x.影响) + '</div>' : '')
+      + '<div class="podfoot">' + 键 + 配置 + '</div></div>';
   };
 
-  /* 一层一张大卡。搜出来的字不命中就整卡不画；命中的卡里只画命中的行。 */
+  /* 一段一台：段头写清这是哪一家的本事，底下就是卡片网格。
+     搜出来的字不命中就整段不画；命中的段里只画命中的卡。 */
   const 片们 = [];
   (扩展表.段 || []).forEach(function (段) {
     const 命中 = 段.项.filter(function (x) { return 扩展命中(x, 扩展搜); });
@@ -4877,14 +4906,11 @@ function 画扩展() {
     const 开数 = 可拨.filter(function (x) { return x.开; }).length;
     const 计 = 可拨.length ? (开数 + ' / ' + 可拨.length + ' 开着')
       : (段.项.length + ' 项设置');
-    片们.push('<div class="bigpod" data-层="' + 转义(段.台) + '" tabindex="0"'
-      + ' role="button" aria-label="' + 转义(段.台 + ' 配置') + '">'
-      + '<div class="bighead"><b>' + 转义(段.台) + '</b>'
+    片们.push('<div class="台块" data-台="' + 转义(段.台) + '">'
+      + '<div class="台头"><b>' + 转义(段.台) + '</b>'
       + (段.说明 ? '<span class="hint">' + 转义(段.说明) + '</span>' : '')
       + '<span class="hint cnt">' + 计 + '</span></div>'
-      + '<div class="browlist">' + 命中.map(画行).join('') + '</div>'
-      + '<div class="bigfoot"><span class="pnone">点这张卡改这一层的全部配置</span></div>'
-      + '</div>');
+      + '<div class="podgrid">' + 命中.map(画卡).join('') + '</div></div>');
   });
   const 片 = 片们.join('') || '<div class="empty">'
     + (扩展搜 ? '没搜到「' + 转义(扩展搜) + '」' : '这个人格没有可拨的扩展') + '</div>';
@@ -4907,59 +4933,18 @@ function 搬状态区(块, 区) {
   else 拉情绪();
 }
 
-/* 打开一层（记忆学习 / 网络梗库 / …）的配置：把这一层各件的字段拼进同一个弹层，
-   每件的字段上头带一行这件的名字当小标题 —— 「点击是这些全部的配置项」。 */
-function 开配置(层) {
-  const 段们 = (扩展表 && 扩展表.段) || [];
-  let 段 = null;
-  for (let i = 0; i < 段们.length; i++) {
-    if (段们[i].台 === 层) { 段 = 段们[i]; break; }
-  }
-  if (!段) return;
-  const 项们 = 段.项 || [];
-  $('extdlgname').textContent = 段.台;
-  $('extdlgtip').textContent = (段.说明 || '')
-    + (项们.length ? ' · 这一层 ' + 项们.length + ' 件的配置都在这儿' : '');
-
-  /* 把这一层各件的字段拼成一张表：每件一个分组标题（用件名），底下是它的字段。
-     平铺版（单组名）画不出「每件一个小标题」，所以这里自己拼 <details>，
-     复用 画字段表 那套字段控件（参数控件 / 铺下拉 / 铺滑块…）走分组版。 */
-  const 片们 = [];
-  项们.forEach(function (x) {
-    const 字们 = x.设置 || [];
-    片们.push('<details class="pgrp"' + (x.开 ? '' : ' data-关="1"') + '>'
-      + '<summary><b>' + 转义(x.名) + '</b>'
-      + '<span class="hint cnt">' + 字们.length + ' 项</span>'
-      + '<span class="gtail"><span class="pst">'
-      + (x.只设置 ? '只设置' : (x.开 ? '启用' : '停用')) + '</span></span></summary>'
-      + (字们.length
-          ? 字们.map(function (字) {
-              return '<div class="pitem"><div class="lbl"><b>' + 转义(参数显示名(字)) + '</b>'
-                + (参数显示名(字) === 字.路径 ? '' : '<code class="rawkey">' + 转义(字.路径) + '</code>')
-                + '</div>' + 参数控件(字) + '</div>';
-            }).join('')
-          : '<div class="pdim">这一件没有可改的数值</div>')
-      + '</details>');
-  });
-  $('extdlgform').innerHTML = 片们.join('') || '<div class="empty">这一层没有可改的数值</div>';
-  铺滑块($('extdlgform'));
-  铺自适应($('extdlgform'));
-  铺下拉($('extdlgform'));
-
-  /* 记忆 / 情绪两块「现在的样子」：这一层里有这件才露出来。 */
-  const 含 = function (名) { return 项们.some(function (x) { return x.名 === 名; }); };
-  const 块 = 含('记忆') ? '记忆' : (含('情绪') ? '情绪' : '');
+function 开配置(键) {
+  const x = 扩展项(键);
+  if (!x) return;
+  $('extdlgname').textContent = x.名;
+  $('extdlgtip').textContent = x.一句话 + (x.影响 ? ' | ' + x.影响 : '');
+  画字段表('extdlgform', x.设置 || [], 'ext', {}, '', true);
+  const 块 = x.名 === '记忆' ? '记忆' : (x.名 === '情绪' ? '情绪' : '');
   const 记忆区 = $('blk_mem'), 情绪区 = $('blk_mood');
   记忆区.hidden = 块 !== '记忆';
   情绪区.hidden = 块 !== '情绪';
   if (块) 搬状态区(块, 块 === '记忆' ? 记忆区 : 情绪区);
   开弹层('extdlg');
-}
-
-/* 兼容旧签名（单件键 → 层）：只剩拨扩展 / 旧调用点还在用键名。 */
-function 开配置项(键) {
-  const x = 扩展项(键);
-  if (x) 开配置(x.层 || x.台);
 }
 
 async function 拨扩展(键, 开) {
@@ -4988,20 +4973,15 @@ $('ext_search').addEventListener('input', function () {
   画扩展();
 });
 
-/* 点一整张大卡（点开关那一下除外）就进弹层 —— 弹层里是这一层各件的全部配置。 */
+/* 点「打开配置」或者点整张卡（除开关）都进弹层 —— AstrBot 那边也是点卡片看细节。 */
 $('ext_list').addEventListener('click', function (e) {
+  const 钮 = e.target.closest ? e.target.closest('md-outlined-button[data-配置]') : null;
+  if (钮) { 开配置(钮.dataset.配置); return; }
   if (e.target.closest && e.target.closest('md-switch')) return;
-  const 卡 = e.target.closest ? e.target.closest('.bigpod') : null;
+  const 卡 = e.target.closest ? e.target.closest('.pod') : null;
   if (!卡) return;
-  开配置(卡.dataset.层);
-});
-/* 键盘：大卡给了 tabindex/role，回车或空格也当点开。 */
-$('ext_list').addEventListener('keydown', function (e) {
-  if (e.key !== 'Enter' && e.key !== ' ') return;
-  const 卡 = e.target.closest ? e.target.closest('.bigpod') : null;
-  if (!卡 || e.target !== 卡) return;
-  e.preventDefault();
-  开配置(卡.dataset.层);
+  const x = 扩展项(卡.dataset.键);
+  if (x && (x.设置 || []).length) 开配置(x.键);
 });
 
 /* 弹层里那两颗：保存走跟其它字段表同一条 POST /api/params（逐行替换、注释留原样），
