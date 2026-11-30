@@ -944,7 +944,7 @@ def check_backlog():
     if not chat:
         return
     if kind == "group":
-        if not cfg_get("好友关系.group_enable") or not group_allowed(chat):
+        if not cfg_get("群聊.enable") or not group_allowed(chat):
             log("[补看] 群 %s 现在不该说话，这条算了" % chat)
             return
         # 接不接只看读空气（跟平时群里接话同一个判断），不再有秒数/次数硬拦

@@ -195,7 +195,7 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
     try:
         _arch_ok = True
         if mtype == "group":
-            _arch_ok = (cfg_get("好友关系.group_enable")
+            _arch_ok = (cfg_get("群聊.enable")
                         and group_allowed(event.get("group_id"))
                         and not member_blocked(event.get("user_id")))
         if _arch_ok:
@@ -274,7 +274,7 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
                 # 群不允许/没开，才退回私聊，别把这句话弄丢。
                 _gid_j = str(event.get("group_id")
                              or _GLOBAL.get("last_group_gid") or "")
-                _ok_group = (_gid_j and cfg_get("好友关系.group_enable")
+                _ok_group = (_gid_j and cfg_get("群聊.enable")
                              and group_allowed(_gid_j))
                 if _ok_group:
                     log("[仲裁] 私聊不回、群里活跃 → 群里当众抓包")
@@ -441,7 +441,7 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
 
     interject = False
     if mtype == "group":
-        if not cfg_get("好友关系.group_enable"):
+        if not cfg_get("群聊.enable"):
             SKIP_STAT["n"] += 1
             if SKIP_STAT["n"] % 50 == 0:
                 log("群聊已关闭，已忽略 %d 条群消息" % SKIP_STAT["n"])
@@ -469,7 +469,7 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
             lines = USER_LINES.setdefault(
                 uid_g, deque(maxlen=(int(cfg_get("框架.上限.跨会话发言条数")) or None)))
             lines.append(text)
-            if cfg_get("好友关系.group_memory") and len(lines) % 10 == 0:
+            if cfg_get("群聊.memory") and len(lines) % 10 == 0:
                 maybe_auto_memory("group-any:%s" % uid_g, uid_g,
                                   [{"role": "user", "content": x} for x in list(lines)])
         at_me = mentioned_me(raw, self_id)
@@ -607,7 +607,7 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
                         at_blank = False
                         _prev_ask = _prev
             log("被 @ 了（群 %s）" % gid)
-        elif cfg_get("好友关系.group_at_only"):
+        elif cfg_get("群聊.at_only"):
             if not _is_owner_command(_strip_my_mentions(text, self_id),
                                      is_admin(event.get("user_id"))):
                 return False
@@ -1440,7 +1440,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             "挑最要紧的一两句说，剩下的他要就再问。\n"
             "QQ 没有加粗和标题：别打 **、##、- 这些符号——屏幕上只会出现一堆星号。\n"
             "别先复述他问什么（「你要提示词是吧」「关于这个问题」），开口就说事。"
-            % int(cfg_get("框架.reply_hard_chars") or 120))
+            % int(cfg_get("出话.hard_chars") or 120))
         _sit = situation()
         # 日程优先：先说她在干什么、忙不忙，情绪是叠加在这之上的
         if _sit["phase"] == "busy":

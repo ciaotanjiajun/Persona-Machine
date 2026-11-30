@@ -1045,7 +1045,7 @@ def _group_member_feeds(limit=4, probe=8):
     对方设了仅好友可见或者压根没发，接口会直接返回失败，跳过就行。
     """
     me = get_self_qq()
-    skip = {str(x) for x in cfg_get("好友关系.group_blacklist")}
+    skip = {str(x) for x in cfg_get("群聊.blacklist")}
     groups = [str(g) for g in GROUP_RECENT.keys()]
     if not groups:
         gl = onebot_api("get_group_list")
@@ -1880,7 +1880,7 @@ def _like_pool(cfg):
     """名片点赞的对象：好友 + 群里的陌生人（群里谁都能点一下，不必是好友）。"""
     me = get_self_qq()
     skip = {str(x) for x in cfg["skip"]}
-    skip |= {str(x) for x in cfg_get("好友关系.group_blacklist")}
+    skip |= {str(x) for x in cfg_get("群聊.blacklist")}
     pool = []
     resp = onebot_api("get_friend_list")
     for f in (resp or {}).get("data") or []:

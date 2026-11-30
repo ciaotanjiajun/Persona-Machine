@@ -726,7 +726,7 @@ def 长度预算(incoming="", k=1.0):
     现在按他说了多长来定档，档内再随机：短的就「嗯」一声，长的、
     要他办事的才多说几句——说话的长度本来就该跟着对方走。
     """
-    base = int(cfg_get("框架.reply_hard_chars") or 120)
+    base = int(cfg_get("出话.hard_chars") or 120)
     n = len(re.sub(r"\s", "", str(incoming or "")))
     if n <= 4:
         chars, sents = base * 0.25, 1          # 「嗯」「好」「？」这种，一句打发
@@ -758,7 +758,7 @@ def trim_human(text, budget=None):
     if budget:
         max_sent, hard = int(budget[0]), int(budget[1])
     else:
-        max_sent, hard = TRIM_MAX_SENTENCES, int(cfg_get("框架.reply_hard_chars") or 120)
+        max_sent, hard = TRIM_MAX_SENTENCES, int(cfg_get("出话.hard_chars") or 120)
     keep, total, cut_here = [], 0, False
     for block in re.split(r"\n+", body):
         block = block.strip()
@@ -894,9 +894,9 @@ def split_reply(text, limit):
         return []
     if "```" in text:                 # 带代码块就整条发，拆开没法复制
         return [text]
-    hard = int(cfg_get("框架.reply_hard_chars"))
+    hard = int(cfg_get("出话.hard_chars"))
     limit = hard if limit <= 0 else min(int(limit), hard)
-    piece = int(cfg_get("框架.reply_piece_chars") or 40)     # 一条大概多长
+    piece = int(cfg_get("出话.piece_chars") or 40)     # 一条大概多长
     # 每条长度也抖一下：真人不会每条都恰好一样长
     piece = max(12, int(piece * random.uniform(0.75, 1.35)))
 
@@ -964,7 +964,7 @@ def _quote_streak(kind, target_id):
     """这条还要不要再挂引用/@：刚在同一个群里引用过，就干净发。"""
     if kind != "group":
         return False
-    streak = float(cfg_get("框架.reply_quote_streak_seconds"))
+    streak = float(cfg_get("出话.quote_streak_seconds"))
     last = float(GROUP_QUOTE_LAST.get(str(target_id)) or 0)
     return bool(last) and (time.time() - last) < streak
 
@@ -1065,7 +1065,7 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
     all_ok = True
     chunks = split_reply(text, 0) if split else [str(text).strip()]
     if (split and len(chunks) > 1 and _平台现在() == "抖音"
-            and not cfg_get("框架.reply_split_douyin")):
+            and not cfg_get("出话.split_douyin")):
         # 抖音发一条私信要**起一次无头浏览器点前端**（实测一条 20~35 秒）。
         # 分四段发就是两分钟，对方那边看到的是一句话隔半分钟冒出来 —— 不像人，像卡了。
         # 所以这里给一颗 reply_split_douyin：默认开（用户要的就是分段），
@@ -1261,7 +1261,7 @@ def send_poke(group_id, user_id):
 
 def handle_poke(event):
     """有人戳机器人：让模型决定要不要戳回去。"""
-    cfg = cfg_get("好友关系.poke")
+    cfg = cfg_get("戳一戳")
     if not cfg["enable"]:
         return
     self_id = str(event.get("self_id") or "")
@@ -1328,7 +1328,7 @@ def do_random_poke():
     if not _ok:
         log("[仲裁] 戳一戳跳过：%s" % _why)
         return
-    cfg = cfg_get("好友关系.poke")
+    cfg = cfg_get("戳一戳")
     if cfg["only_friends"]:
         pool = friend_uins()
         if not pool:
@@ -1352,7 +1352,7 @@ def do_random_poke():
         log("[戳一戳] 随机戳：拿不到群 %s 的成员列表" % gid)
         return
     me = get_self_qq()
-    skip = {str(x) for x in cfg_get("好友关系.group_blacklist")}
+    skip = {str(x) for x in cfg_get("群聊.blacklist")}
     pool = [str(m.get("user_id")) for m in members
             if m.get("user_id") and str(m.get("user_id")) != me
             and str(m.get("user_id")) not in skip]
@@ -1365,7 +1365,7 @@ def do_random_poke():
 
 def maybe_random_poke(gid, uid):
     """群里说完话，偶尔反手戳一下说话的人。"""
-    cfg = cfg_get("好友关系.poke")
+    cfg = cfg_get("戳一戳")
     if not cfg["enable"] or not gid or not uid:
         return
     from 核心.框架.模型判断 import yes_no

@@ -96,7 +96,7 @@ def _owner_list():
 def _group_blocked(gid):
     """这个群在不在黑名单里。"""
     gid = str(gid or "")
-    bl = [str(x) for x in (cfg_get("好友关系.group_blacklist") or [])]
+    bl = [str(x) for x in (cfg_get("群聊.blacklist") or [])]
     return gid in bl
 
 

@@ -987,6 +987,9 @@ PERSONA_PATH = _data_path("人设卡片.yaml")
 SECRETS_PATH = _machine_path("密钥配置.yaml")
 REPLY_PATH = _data_path("模型配置.yaml")
 BEHAVIOR_PATH = _data_path("行为规则.yaml")
+# 出话规矩 + 平台对接（2026-11-30 用户：照 AstrBot 的 platform_settings 重组）：
+# 出话是所有插件共用的出口（字数/分条/引用/回不回），不属于任何插件也不属于机器参数
+PLATFORM_PATH = _data_path("平台配置.yaml")
 # 通用禁令一个人格就一套，跟账号无关：放 数据/ 外层，所有账号共用同一份。
 RULES_PATH = _machine_path("通用规则.yaml")
 PARAMS_PATH = _machine_path("参数配置.yaml")   # 只剩基础节奏（线程节拍/缓存/日志），机器级、账号通用
@@ -1001,7 +1004,7 @@ LOG_PATH = os.path.join(LOG_DIR, "bot.log")
 from 核心.框架.配置加载 import (NETWORK_KEYS, 网络缺什么, Watcher, load as _load_cfg,
                           required_missing)
 
-CFG = _load_cfg([PERSONA_PATH, REPLY_PATH, RULES_PATH, BEHAVIOR_PATH,
+CFG = _load_cfg([PERSONA_PATH, REPLY_PATH, RULES_PATH, PLATFORM_PATH, BEHAVIOR_PATH,
                  PARAMS_PATH],
                 secrets_path=SECRETS_PATH, network_path=NETWORK_PATH,
                 legacy_path=LEGACY_CONFIG_PATH)
@@ -1158,7 +1161,7 @@ def cfg_get(path):
     return node
 
 
-_CFG_WATCHER = Watcher(PERSONA_PATH, REPLY_PATH, RULES_PATH, BEHAVIOR_PATH,
+_CFG_WATCHER = Watcher(PERSONA_PATH, REPLY_PATH, RULES_PATH, PLATFORM_PATH, BEHAVIOR_PATH,
                        PARAMS_PATH, SECRETS_PATH, NETWORK_PATH, LEGACY_CONFIG_PATH)
 
 
@@ -1167,7 +1170,7 @@ def maybe_reload_config():
     changed = _CFG_WATCHER.changed()
     if not changed:
         return
-    new = _load_cfg([PERSONA_PATH, REPLY_PATH, RULES_PATH, BEHAVIOR_PATH,
+    new = _load_cfg([PERSONA_PATH, REPLY_PATH, RULES_PATH, PLATFORM_PATH, BEHAVIOR_PATH,
                      PARAMS_PATH],
                     secrets_path=SECRETS_PATH, network_path=NETWORK_PATH,
                     legacy_path=LEGACY_CONFIG_PATH)
@@ -1310,7 +1313,7 @@ def group_at_too_frequent(gid):
     群里连着 @ 好几句，真人也是等他 @ 完一并回，不是一条条追着答。
     默认 45 秒；配成 0 就关掉这道闸。
     """
-    gap = float(cfg_get("好友关系.group_interject").get(
+    gap = float(cfg_get("群聊.interject").get(
         "at_min_interval_seconds", 45) or 0)
     said = list(GROUP_SAID.get(str(gid)) or [])
     if gap and said and (time.time() - said[-1]) < gap:
@@ -1324,7 +1327,7 @@ def group_too_frequent(gid):
     "接不接"和"这会儿该不该再说一句"都交给读空气（现场里会把这几句摆给她看），
     这里只负责把事实算准。返回 (是不是说得多?, 一句说明)。
     """
-    cfg = cfg_get("好友关系.group_interject")
+    cfg = cfg_get("群聊.interject")
     key = str(gid)
     now = time.time()
     said = list(GROUP_SAID.get(key) or [])
@@ -1345,7 +1348,7 @@ def _just_spoke(gid):
     last = GROUP_SPOKE.get(key)
     if not last:
         return False
-    cfg = cfg_get("好友关系.group_interject")
+    cfg = cfg_get("群聊.interject")
     since_msgs = int(GROUP_SEEN.get(key, 0)) - int(last[1])
     since_secs = time.time() - float(last[0])
     msgs = int(cfg["quiet_messages"] or 0)
@@ -1636,7 +1639,7 @@ def looks_reply_to_me(text):
 
 def reply_gate(哪类="private"):
     """这一类回复由谁定：必回 / 模型判断 / 预设概率。没写或写错都按必回。"""
-    表 = cfg_get("框架.reply_gate")
+    表 = cfg_get("出话.gate")
     档 = str((表 or {}).get(哪类) or "").strip() if isinstance(表, dict) else ""
     return 档 if 档 in ("必回", "模型判断", "预设概率") else "必回"
 
@@ -1659,7 +1662,7 @@ def 过闸(哪类):
 
 def chance_pass(where=""):
     """预设概率档：掷一次。reply_chance = 1.0 时每次都过。"""
-    概 = cfg_get("框架.reply_chance")
+    概 = cfg_get("出话.chance")
     概 = 1.0 if 概 is None else max(0.0, min(1.0, float(概)))
     if 概 < 1.0 and random.random() >= 概:
         log("[节奏] %s没轮到（预设概率 %d%%），不回" % (where or "", round(概 * 100)))
@@ -1680,7 +1683,7 @@ def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
     "主动搭话概率高"就是模型看 pace_note 当耳旁风、照接不误）。addressed=True
     （这条是冲她来的）不走闸：该回的还是得回。
     """
-    cfg = cfg_get("好友关系.group_interject")
+    cfg = cfg_get("群聊.interject")
     if not cfg["enable"]:
         return False                     # 关掉插话就是真的不插，不再去问模型
     # 这一句要不要接，按「群里插话」那档定（必回 / 模型判断 → 往下读空气 / 预设概率）。

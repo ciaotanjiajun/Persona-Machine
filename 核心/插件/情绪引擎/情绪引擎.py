@@ -415,7 +415,7 @@ def reply_delay_seconds(reply, incoming=""):
     模型不可用时按字数做确定性估算（读 0.05 秒/字、敲 3 字/秒），
     不加任何随机，保证同一条输入得到同一个结果。
     """
-    cfg = cfg_get("情绪引擎.reply_delay")
+    cfg = cfg_get("出话.delay")
     cap = float(cfg["max"] or 0)
 
     try:
