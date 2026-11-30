@@ -417,15 +417,36 @@ def memory_prompt(qq, query=""):
     _n = int(cfg_get("记忆学习.记忆.检索条数"))
     limit = _n if _n > 0 else 10 ** 9        # 0 = 不限：命中多少给多少
     texts = [str(it.get("text") or "") for it in items]
-    ranked = semantic_rank(query, texts, limit)
-    if not ranked:                                # 语义不可用：退回关键词打分
-        df = {}
-        for it in items:
-            for w in set(_tokenize(str(it.get("text") or ""))):
-                df[w] = df.get(w, 0) + 1
-        scored = [(i, _mem_score(it, query, df, len(items))) for i, it in enumerate(items)]
-        scored.sort(key=lambda x: -x[1])
-        ranked = scored[:limit]
+
+    # 两路一起排，再用 RRF 融合（2026-11-30 用户：照 TencentDB-Agent-Memory 的
+    # BM25+向量+RRF，向量已经在 记忆向量.json 落盘，别只拿词频匹配）：
+    #   · 语义路：向量余弦（懂「同义不同词」，词频抓不到）
+    #   · 词频路：TF-IDF（懂「点名词」，向量对冷门专有名词有时反而钝）
+    # 任一路缺席就退化成单路（向量模型没装 = 只剩词频；query 空 = 只剩热层）。
+    # RRF：每条按「在两路里的名次」倒数加权求和 —— 两路都排得靠前的最实，
+    # 只在一路靠前的也带得出来，比「二选一」稳。
+    df = {}
+    for it in items:
+        for w in set(_tokenize(str(it.get("text") or ""))):
+            df[w] = df.get(w, 0) + 1
+    kw = [(i, _mem_score(it, query, df, len(items))) for i, it in enumerate(items)]
+    kw.sort(key=lambda x: -x[1])
+    sem = semantic_rank(query, texts, len(items)) if query else []
+
+    if sem and kw:
+        # 融合的是「相关度」不是「名次」：把两路各自归一到 0~1 再加权求和，
+        # 这样下面的 floor（相关阈值 0.4）还照样是「相关度低于它就不带」的意思。
+        # 纯 RRF 按名次倒数（1/(K+名次)）量级只有 0.003~0.03，全会被 floor 挡掉，
+        # 所以这里换成归一化加权（两路都靠前的最实，只在一路靠前的也带得出来）。
+        kw_max = max((s for _i, s in kw), default=0.0) or 1.0
+        kw_n = {i: max(0.0, s) / kw_max for i, s in kw}
+        sem_n = {i: max(0.0, s) for i, s in sem}       # 余弦本就 0~1
+        fused = {}
+        for i in set(kw_n) | set(sem_n):
+            fused[i] = 0.5 * sem_n.get(i, 0.0) + 0.5 * kw_n.get(i, 0.0)
+        ranked = sorted(fused.items(), key=lambda x: -x[1])[:limit]
+    else:                                     # 只剩一路：谁有谁上
+        ranked = (sem or kw)[:limit]
 
     # 图扩散：命中一条，把它「内容上相邻」的几条一起带出来。
     # 两条记忆共享两个以上实词就算相邻（想起磨坊，顺带想起除锈油和那笔欠账）。
