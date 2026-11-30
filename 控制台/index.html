@@ -1208,6 +1208,12 @@ md-outlined-select.selbox {
 }
 .pgrp[data-关="1"] > .pitem { opacity: .55; }
 .pgrp[data-关="1"] > summary > b { color: var(--on-surface-variant); }
+/* 平铺版（配置弹层里「各件小功能的参数都露出来」，2026-11-30 用户）：
+   不折叠 —— 去掉折叠箭头、标题不可点，只当「这是哪一件」的分节隔断。
+   <details open> 让各件参数一屏全露，不用一件件点开。 */
+.pflat > summary { cursor: default; pointer-events: none; }
+.pflat > summary::before { display: none; }
+.pflat > summary > b { margin-inline-start: 2px; }
 /* 服务商那张卡：地址与模型名一行一个框，下面一排候选（点一下填进模型名那个框）。 */
 .provrow {
   display: flex; flex-wrap: wrap; gap: 10px 14px; margin: 12px 14px 0;
@@ -4875,45 +4881,38 @@ function 画扩展() {
 
   /* 一张卡。开关是**真的**那颗：文件里找不到 enable 时点不动（在=false，
      宁可点不动，也不让它拨完不落盘）。没有开关的那几件摆一颗「只设置」芯片。 */
-  const 画卡 = function (x) {
-    const 设 = (x.设置 || []).length;
-    const 头右 = x.只设置
-      ? '<span class="pchip">只设置</span>'
-      : '<md-switch data-扩展="' + 转义(x.键) + '"'
-        + (x.开 ? ' selected' : '') + (x.在 ? '' : ' disabled')
-        + ' aria-label="' + 转义(x.名 + ' 开关') + '"></md-switch>'
-        + '<span class="txt">' + (x.在 ? (x.开 ? '开' : '关') : '文件里没有') + '</span>';
-    const 键 = x.只设置 ? ''
-      : '<code class="rawkey">' + 转义(x.开关 || (x.键 + '.enable')) + '</code>';
-    const 配置 = 设
-      ? '<md-outlined-button class="pcfg" data-配置="' + 转义(x.键) + '">打开配置</md-outlined-button>'
-      : '<span class="pnone">没有可改的数值</span>';
-    return '<div class="pod" data-键="' + 转义(x.键) + '">'
-      + '<div class="podhead"><b>' + 转义(x.名) + '</b>'
-      + '<span class="sw">' + 头右 + '</span></div>'
-      + '<div class="podone">' + 转义(x.一句话) + '</div>'
-      + (x.影响 ? '<div class="podwhy">' + 转义(x.影响) + '</div>' : '')
-      + '<div class="podfoot">' + 键 + 配置 + '</div></div>';
+  /* 一个插件（层）一张大卡（2026-11-30 用户：「一个插件是这样的样式，然后点开配置是
+     全部功能小卡片功能的参数」）—— 大卡**就是这张小卡的样子**（名字 / 开关 / 一句话 /
+     键名 / 打开配置按钮），只是它代表整个插件（记忆学习 / 网络梗库 / …）。
+     卡上写这一层的小功能清单 + 「N/M 开着」；点「打开配置」弹出这一层**各件小功能各自的参数**。 */
+  const 画卡 = function (段) {
+    const 项们 = 段.项 || [];
+    const 可拨 = 项们.filter(function (x) { return !x.只设置; });
+    const 开数 = 可拨.filter(function (x) { return x.开; }).length;
+    const 计 = 可拨.length ? (开数 + ' / ' + 可拨.length + ' 开着')
+      : (项们.length + ' 项设置');
+    const 名单 = 项们.map(function (x) { return x.名; }).join('、');
+    return '<div class="pod podplug" data-层="' + 转义(段.台) + '">'
+      + '<div class="podhead"><b>' + 转义(段.台) + '</b>'
+      + '<span class="sw"><span class="txt">' + 转义(计) + '</span></span></div>'
+      + '<div class="podone">' + 转义(段.说明 || '') + '</div>'
+      + '<div class="podwhy">这一层：' + 转义(名单) + '</div>'
+      + '<div class="podfoot"><code class="rawkey">' + 转义(段.台) + '</code>'
+      + '<md-outlined-button class="pcfg" data-配置层="' + 转义(段.台) + '">打开配置</md-outlined-button>'
+      + '</div></div>';
   };
 
-  /* 一段一台：段头写清这是哪一家的本事，底下就是卡片网格。
-     搜出来的字不命中就整段不画；命中的段里只画命中的卡。 */
+  /* 一插件一张大卡，两列网格。搜出来的字不命中就整卡不画。 */
   const 片们 = [];
   (扩展表.段 || []).forEach(function (段) {
     const 命中 = 段.项.filter(function (x) { return 扩展命中(x, 扩展搜); });
     if (!命中.length) return;
-    const 可拨 = 段.项.filter(function (x) { return !x.只设置; });
-    const 开数 = 可拨.filter(function (x) { return x.开; }).length;
-    const 计 = 可拨.length ? (开数 + ' / ' + 可拨.length + ' 开着')
-      : (段.项.length + ' 项设置');
-    片们.push('<div class="台块" data-台="' + 转义(段.台) + '">'
-      + '<div class="台头"><b>' + 转义(段.台) + '</b>'
-      + (段.说明 ? '<span class="hint">' + 转义(段.说明) + '</span>' : '')
-      + '<span class="hint cnt">' + 计 + '</span></div>'
-      + '<div class="podgrid">' + 命中.map(画卡).join('') + '</div></div>');
+    片们.push(画卡(段));
   });
-  const 片 = 片们.join('') || '<div class="empty">'
-    + (扩展搜 ? '没搜到「' + 转义(扩展搜) + '」' : '这个人格没有可拨的扩展') + '</div>';
+  const 片 = 片们.length
+    ? '<div class="podgrid">' + 片们.join('') + '</div>'
+    : '<div class="empty">'
+      + (扩展搜 ? '没搜到「' + 转义(扩展搜) + '」' : '这个人格没有可拨的扩展') + '</div>';
   换内容('ext_list', 片);
   铺滑块($('ext_list'));
 }
@@ -4933,18 +4932,58 @@ function 搬状态区(块, 区) {
   else 拉情绪();
 }
 
-function 开配置(键) {
-  const x = 扩展项(键);
-  if (!x) return;
-  $('extdlgname').textContent = x.名;
-  $('extdlgtip').textContent = x.一句话 + (x.影响 ? ' | ' + x.影响 : '');
-  画字段表('extdlgform', x.设置 || [], 'ext', {}, '', true);
-  const 块 = x.名 === '记忆' ? '记忆' : (x.名 === '情绪' ? '情绪' : '');
+/* 打开一层（记忆学习 / 网络梗库 / …）的配置：把这一层各件小功能的参数全摊进弹层，
+   每件一个分节标题（件名），底下是它自己的参数 —— 「点开配置是全部功能的参数」。 */
+function 开配置(层) {
+  const 段们 = (扩展表 && 扩展表.段) || [];
+  let 段 = null;
+  for (let i = 0; i < 段们.length; i++) {
+    if (段们[i].台 === 层) { 段 = 段们[i]; break; }
+  }
+  if (!段) return;
+  const 项们 = 段.项 || [];
+  $('extdlgname').textContent = 段.台;
+  $('extdlgtip').textContent = (段.说明 || '')
+    + (项们.length ? ' · 这一层 ' + 项们.length + ' 件的参数都在这儿' : '');
+
+  /* 每件小功能一个 <details open> 分节（全摊开不折叠），标题是件名 + N 项 + 启用/停用，
+     底下直接是这件的参数。复用 参数控件 / 铺下拉 / 铺滑块 那套字段控件。 */
+  const 片们 = [];
+  项们.forEach(function (x) {
+    const 字们 = x.设置 || [];
+    片们.push('<details class="pgrp pflat" open>'
+      + '<summary><b>' + 转义(x.名) + '</b>'
+      + '<span class="hint cnt">' + 字们.length + ' 项</span>'
+      + '<span class="gtail"><span class="pst">'
+      + (x.只设置 ? '只设置' : (x.开 ? '启用' : '停用')) + '</span></span></summary>'
+      + (字们.length
+          ? 字们.map(function (字) {
+              return '<div class="pitem"><div class="lbl"><b>' + 转义(参数显示名(字)) + '</b>'
+                + (参数显示名(字) === 字.路径 ? '' : '<code class="rawkey">' + 转义(字.路径) + '</code>')
+                + '</div>' + 参数控件(字) + '</div>';
+            }).join('')
+          : '<div class="pdim">这一件没有可改的数值</div>')
+      + '</details>');
+  });
+  $('extdlgform').innerHTML = 片们.join('') || '<div class="empty">这一层没有可改的参数</div>';
+  铺滑块($('extdlgform'));
+  铺自适应($('extdlgform'));
+  铺下拉($('extdlgform'));
+
+  /* 记忆 / 情绪两块「现在的样子」：这一层里含这件才露出来。 */
+  const 含 = function (名) { return 项们.some(function (x) { return x.名 === 名; }); };
+  const 块 = 含('记忆') ? '记忆' : (含('情绪') ? '情绪' : '');
   const 记忆区 = $('blk_mem'), 情绪区 = $('blk_mood');
   记忆区.hidden = 块 !== '记忆';
   情绪区.hidden = 块 !== '情绪';
   if (块) 搬状态区(块, 块 === '记忆' ? 记忆区 : 情绪区);
   开弹层('extdlg');
+}
+
+/* 兼容旧签名（单件键 → 层）：拨扩展还在用键名。 */
+function 开配置项(键) {
+  const x = 扩展项(键);
+  if (x) 开配置(x.层 || x.台);
 }
 
 async function 拨扩展(键, 开) {
@@ -4973,15 +5012,14 @@ $('ext_search').addEventListener('input', function () {
   画扩展();
 });
 
-/* 点「打开配置」或者点整张卡（除开关）都进弹层 —— AstrBot 那边也是点卡片看细节。 */
+/* 点「打开配置」或点整张大卡（除开关）都进弹层 —— 弹层里是这一层各件小功能的参数。 */
 $('ext_list').addEventListener('click', function (e) {
-  const 钮 = e.target.closest ? e.target.closest('md-outlined-button[data-配置]') : null;
-  if (钮) { 开配置(钮.dataset.配置); return; }
+  const 钮 = e.target.closest ? e.target.closest('md-outlined-button[data-配置层]') : null;
+  if (钮) { 开配置(钮.dataset.配置层); return; }
   if (e.target.closest && e.target.closest('md-switch')) return;
-  const 卡 = e.target.closest ? e.target.closest('.pod') : null;
+  const 卡 = e.target.closest ? e.target.closest('.pod[data-层]') : null;
   if (!卡) return;
-  const x = 扩展项(卡.dataset.键);
-  if (x && (x.设置 || []).length) 开配置(x.键);
+  开配置(卡.dataset.层);
 });
 
 /* 弹层里那两颗：保存走跟其它字段表同一条 POST /api/params（逐行替换、注释留原样），
