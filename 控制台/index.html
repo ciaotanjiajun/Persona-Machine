@@ -1176,6 +1176,9 @@ md-outlined-select.selbox {
    中线对齐，不是顶对齐 —— 顶对齐时 56 高的框配 40 高的图标按钮，
    按钮中心比框中心高 8px，一眼就是「控件和文字错位」（2026-11-24 量出来的）。 */
 .param-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+/* 认人条目：号 + 平台下拉 一行，删除钮在右（号吃满、下拉定宽） */
+.param-row.认人row { grid-template-columns: minmax(0, 1fr) 118px auto; }
+.param-row.认人row > .认人台 { min-inline-size: 0; }
 .param-object { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
 .param-list > md-outlined-button { justify-self: start; }
 .param-row md-outlined-text-field { min-inline-size: 0; inline-size: 100%; }
@@ -4570,16 +4573,45 @@ const 条目标签 = {name:'名称', exec:'启动命令', desktop:'桌面入口'
 const 列表模板 = {配色:{名称:'', 斗篷:'', 斗篷英文:'', 领结:'', 领结英文:'', 帽子:'', 帽子英文:'', 裙:'', 裙英文:''},
   服饰:{名称:'', 描述:'', 描述英文:''}, apps:{name:'', exec:'', desktop:'', desc:'', cats:[]}};
 
-function 列表控件(值, 模板, 标签, 属性 = '') {
+// 认人名单（主人/私聊准入禁入/群名单）：同一个人在 QQ/B站/抖音是不同号，
+// 条目要能标平台 —— 每条是「号 + 平台下拉」，存成 号@平台（号@空 = 任意平台）。
+const 认人名单 = new Set(['owners', 'private_whitelist', 'private_blacklist',
+  'group_whitelist', 'group_blacklist']);
+function 是认人键(键) {
+  return 认人名单.has(String(键 || '')) || /(^|\.)名单\./.test(String(键 || ''));
+}
+const 平台选项 = ['', 'QQ', '哔哩哔哩', '抖音'];   // 空 = 任意平台（不标，跨平台认）
+
+function 认人行(值) {
+  // 值形如 '2135498758@qq' 或纯号；拆成 号 + 平台 两个控件。
+  // 平台归一（qq/bili/douyin → QQ/哔哩哔哩/抖音），下拉才选得中。
+  let 号 = String(值 ?? ''), 台 = '';
+  const i = 号.lastIndexOf('@');
+  if (i > 0) { 台 = 号.slice(i + 1); 号 = 号.slice(0, i); }
+  const 台归一 = {'qq': 'QQ', 'bili': '哔哩哔哩', 'bilibili': '哔哩哔哩', '哔哩': '哔哩哔哩',
+    '哔哩哔哩': '哔哩哔哩', 'douyin': '抖音', '抖音': '抖音', 'tiktok': '抖音'};
+  if (台 && 台 !== 'QQ' && 台 !== '哔哩哔哩' && 台 !== '抖音') 台 = 台归一[台.toLowerCase()] || 台;
+  return '<div class="param-row 认人row" data-kind="认人">'
+    + '<md-outlined-text-field class="认人号" data-kind="text" label="号" value="' + 转义(号) + '"></md-outlined-text-field>'
+    + '<select class="psel 认人台" aria-label="平台">'
+    + 平台选项.map(function (p) {
+        return '<option value="' + 转义(p) + '"' + (p === 台 ? ' selected' : '') + '>'
+          + (p || '任意平台') + '</option>';
+      }).join('')
+    + '</select></div>';
+}
+
+function 列表控件(值, 模板, 标签, 属性 = '', 认人 = false) {
   const 名 = 转义(标签);
   if (Array.isArray(值)) {
-    return '<div class="param-list" data-kind="list" data-template="' + 转义(JSON.stringify(模板)) + '"' + 属性 + '>'
-      + '<div class="param-items">' + 值.map(x => 列表行(x, 模板)).join('') + '</div>'
+    return '<div class="param-list" data-kind="list"' + (认人 ? ' data-认人="1"' : '')
+      + ' data-template="' + 转义(JSON.stringify(模板)) + '"' + 属性 + '>'
+      + '<div class="param-items">' + 值.map(x => 认人 ? 认人行(x) : 列表行(x, 模板)).join('') + '</div>'
       + '<md-outlined-button data-list-add>添加条目</md-outlined-button></div>';
   }
   if (值 && typeof 值 === 'object') {
     return '<div class="param-object" data-kind="object"' + 属性 + '>' + Object.entries(值).map(([键, v]) =>
-      列表控件(v, '', 条目标签[键] || 键, ' data-prop="' + 转义(键) + '"')).join('') + '</div>';
+      列表控件(v, '', 条目标签[键] || 键, ' data-prop="' + 转义(键) + '"', 认人)).join('') + '</div>';
   }
   const 类 = 值 === null ? 'null' : typeof 值;
   return '<md-outlined-text-field data-kind="' + 类 + '"' + 属性 + ' label="' + 名 + '" value="'
@@ -4593,8 +4625,13 @@ function 列表行(值, 模板) {
 
 function 读列表控件(el) {
   switch (el.dataset.kind) {
-    case 'list': return Array.from(el.firstElementChild.children, 行 => 读列表控件(行.firstElementChild));
+    case 'list': return Array.from(el.firstElementChild.children, 行 => {
+      // 认人条目整行读（号 + 平台下拉 拼成 号@平台）；普通条目读第一个控件
+      if (行.dataset.kind === '认人') return 读认人(行);
+      return 读列表控件(行.firstElementChild);
+    });
     case 'object': return Object.fromEntries(Array.from(el.children, 字 => [字.dataset.prop, 读列表控件(字)]));
+    case '认人': return 读认人(el);
     case 'number': {
       const 值 = el.value.trim();
       if (!值 || !Number.isFinite(Number(值))) throw new Error('请填写有效数字');
@@ -4608,13 +4645,20 @@ function 读列表控件(el) {
   }
 }
 
+function 读认人(row) {
+  const 号 = (row.querySelector('.认人号')?.value || '').trim();
+  const 台 = (row.querySelector('.认人台')?.value || '').trim();
+  return 号 ? (台 ? 号 + '@' + 台 : 号) : '';
+}
+
 document.addEventListener('click', e => {
   const 钮 = e.target.closest?.('[data-list-add],[data-list-del]');
   if (!钮) return;
   if (钮.hasAttribute('data-list-del')) { 钮.closest('.param-row').remove(); return; }
   const 列 = 钮.closest('.param-list');
   const 模板 = JSON.parse(列.dataset.template);
-  列.firstElementChild.insertAdjacentHTML('beforeend', 列表行(模板, 模板));
+  列.firstElementChild.insertAdjacentHTML('beforeend',
+    列.dataset.认人 ? 认人行('') : 列表行(模板, 模板));
 });
 
 function 参数控件(字) {
@@ -4640,7 +4684,8 @@ function 参数控件(字) {
   }
   if (字.类型 === '列表' && Array.isArray(字.条目)) {
     return 列表控件(字.条目, 列表模板[字.键] ?? 字.条目[0] ?? '', 参数显示名(字),
-      ' data-k="' + 键 + '" data-old="' + 转义(JSON.stringify(字.条目)) + '"');
+      ' data-k="' + 键 + '" data-old="' + 转义(JSON.stringify(字.条目)) + '"',
+      是认人键(字.键) || 是认人键(字.路径));
   }
   if (字.类型 === '多行' || 字.类型 === '长文本' || 字.类型 === '列表') {
     return '<textarea class="ptext" data-k="' + 键 + '" data-old="' + 旧值
