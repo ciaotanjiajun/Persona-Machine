@@ -14,6 +14,7 @@ import os
 import sqlite3
 import random
 import threading
+from 核心.框架.密钥 import 取密钥
 from 核心.框架.运行状态 import CFG, log, 机器根, _data_path, yaml_dump, yaml_load, APPS, AUTO_LIKE_HIST, GLOBAL, GROUP_RECENT, HELP_STATE, SESSIONS, SESS_LOCK, _find_card, cfg_get, check_can_trigger, rules_prompt, set_active_lock, touch_qzone
 from 系统 import 桌面能力 as gui
 from 核心.框架.指令解析 import find_app, gui_action, gui_help, is_browser_intent, local_client_for
@@ -52,7 +53,7 @@ CACHE_TTL = 600
 
 
 def _has_key():
-    return bool(str(CFG.get("search_key") or "").strip())
+    return bool(取密钥("搜索"))
 
 
 #### 抓网页 ####
@@ -120,7 +121,7 @@ def fetch(url, timeout=25, max_chars=4000):
     u = str(url or "").strip()
     if not u.startswith("http"):
         return ""
-    key = str(CFG.get("search_key") or "").strip()
+    key = 取密钥("搜索")
     if key:
         try:
             req = urllib.request.Request(
@@ -141,7 +142,7 @@ def fetch(url, timeout=25, max_chars=4000):
 #### 搜索 ####
 
 def _official_search(q, count, need_content, ori_question, timeout=20):
-    key = str(CFG.get("search_key") or "").strip()
+    key = 取密钥("搜索")
     if not key:
         return []
     payload = {"query": q[:128], "count": max(1, min(50, int(count or 5))),

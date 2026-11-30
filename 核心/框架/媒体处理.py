@@ -191,10 +191,11 @@ def draw_enabled():
 
 
 def _draw_key():
-    gen = cfg_get("网络梗库.image_gen")
-    key = str(gen["api_key"] or "").strip()
-    if not key:                                    # 没单独配就退回对话那把
-        key = str(CFG.get("deepseek").get("api_key") or "").strip()
+    # 生图的 key 走密钥钩子（按功能名取，不用管它存哪）；没单独配就退回对话那把。
+    from 核心.框架.密钥 import 取密钥
+    key = 取密钥("生图")
+    if not key:
+        key = 取密钥("对话")
     return key
 
 
@@ -256,7 +257,7 @@ def draw_generate(prompt, size=None, timeout=None):
         return "", "生图没开（行为规则.yaml → image_gen.enable）"
     key = _draw_key()
     if not key:
-        return "", "没配生图 key（数据/密钥配置.yaml 里 Bot生图 那段）"
+        return "", "没配生图 key（数据/密钥配置.yaml 的 Bot生图 那段）"
 
     url = str(_draw_cfg("base_url", "https://sub.xkzil.cn/v1")).rstrip("/") + "/images/generations"
     payload = {
