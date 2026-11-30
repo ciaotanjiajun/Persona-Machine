@@ -1107,6 +1107,30 @@ md-outlined-select.selbox {
   border-radius: var(--m3-r-full); color: var(--on-surface-variant);
   border: 1px solid color-mix(in srgb, var(--outline-variant) 70%, transparent);
 }
+/* 卡片里的插件文件清单：一行一个 .py（文件名 · 大小 · 热重载 · 删除）。
+   热重载/删除 是插件的功能，摆在卡片上（2026-11-30 用户），不塞进插件管理弹层。 */
+.pod > .podfiles {
+  display: grid; gap: 4px; margin-top: 8px; padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--outline-variant) 30%, transparent);
+}
+.pod > .podfiles > .pfile {
+  display: flex; align-items: center; gap: 8px; min-inline-size: 0;
+}
+.pod > .podfiles > .pfile > .fname {
+  flex: 1 1 auto; min-inline-size: 0;
+  font-family: ui-monospace, "JetBrains Mono", Consolas, monospace;
+  font-size: 11px; color: var(--on-surface-variant);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pod > .podfiles > .pfile > .fsize {
+  flex: none; font-size: 11px; color: var(--on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+.pod > .podfiles > .pfile > .pfr,
+.pod > .podfiles > .pfile > .pfd {
+  flex: none; --md-outlined-button-container-height: 28px;
+  --md-outlined-button-label-text-size: 11px; padding-inline: 8px;
+}
 /* 卡头的搜索框：跟人格下拉同一个高度（56），不然卡头一列控件上下不齐 */
 #ext_search { inline-size: 216px; min-inline-size: 0; }
 @media (max-width: 1100px) { #ext_search { inline-size: 168px; } }
@@ -3087,13 +3111,15 @@ main:has(> #page-chat.on) { max-width: none; }
   </div>
 </md-dialog>
 
-<!-- 插件管理弹层：导入（粘代码 / 粘链接）+ 列表 + 热重载 + 删除。
+<!-- 插件管理弹层：只剩**导入**（粘代码 / 粘链接）。
      2026-11-27 用户：「你这不就是一个导入功能，类似外观一样，点击弹出，设置在扩展插件页其中一个地方不就好了」——
-     不再单独占一张大卡，插件扩展页顶上一颗按钮点开就是。 -->
+     不再单独占一张大卡，插件扩展页顶上一颗按钮点开就是。
+     2026-11-30 用户：「（热重载/删除/文件名）这是一个插件的功能，应该加到卡片啊」——
+     这里的插件清单删了，热重载/删除/文件名 都挪到插件扩展页的卡片上。 -->
 <md-dialog id="plugdlg">
-  <div slot="headline" class="t-title-large">插件管理</div>
+  <div slot="headline" class="t-title-large">导入插件</div>
   <div slot="content" class="sheet">
-    <div class="tip" id="plug_hint">一个 .py 就是一个插件，都在 核心/插件/ 里，一视同仁。</div>
+    <div class="tip" id="plug_hint">一个 .py 就是一个插件，都在 核心/插件/ 里，一视同仁。装好的插件在「插件扩展」页的卡片上。</div>
     <!-- 导入三选一：文件名（可空）、粘 GitHub/文件链接、直接粘代码 -->
     <div style="display:flex;flex-direction:column;gap:10px;margin:8px 0">
       <md-outlined-text-field id="plug_name" label="文件名（可留空）" placeholder="我的插件.py"
@@ -3105,10 +3131,8 @@ main:has(> #page-chat.on) { max-width: none; }
         spellcheck="false"></md-outlined-text-field>
       <md-filled-button id="plug_import">导入</md-filled-button>
     </div>
-    <div id="plug_list"><div class="empty">加载中…</div></div>
   </div>
   <div slot="actions">
-    <md-outlined-button id="plug_refresh">刷新列表</md-outlined-button>
     <md-filled-button id="plug_close">完成</md-filled-button>
   </div>
 </md-dialog>
@@ -3935,25 +3959,15 @@ async function 重启机器人() {
 }
 
 // ---------------- 插件管理 ----------------
+/* 插件清单挪到插件扩展页的卡片上了（热重载/删除/文件名都在卡上），
+   这个弹层只剩导入，所以不再画清单 —— 拉插件 只交代一句「插件放哪」。 */
 async function 拉插件() {
   try {
     const d = await 取('/api/plugins');
-    if (!d.ok) { $('plug_list').innerHTML = '<div class="empty">' + 转义(d.message || '读不出') + '</div>'; return; }
-    $('plug_hint').textContent = (d.插件目录 ? '插件目录 ' + d.插件目录 : '');
-    const 插 = d.插件 || [];
-    if (!插.length) { $('plug_list').innerHTML = '<div class="empty">还没有插件</div>'; return; }
-    $('plug_list').innerHTML = 插.map(p => {
-      return '<div class="row" style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--线,#333)">'
-        + '<div style="flex:1"><div>' + 转义(p.名) + '</div>'
-        + '<div class="hint" style="font-size:11px">' + 转义(p.文件)
-        + ' · ' + Math.round((p.大小||0)/1024*10)/10 + 'KB</div></div>'
-        + '<md-outlined-button dense onclick="插件重载(\'' + 转义(p.名) + '\')">热重载</md-outlined-button>'
-        + '<md-outlined-button dense onclick="插件删(\'' + 转义(p.路径) + '\')">删除</md-outlined-button>'
-        + '</div>';
-    }).join('');
-  } catch (e) {
-    $('plug_list').innerHTML = '<div class="empty">读不出：' + 转义(String(e)) + '</div>';
-  }
+    const n = (d && d.插件 ? d.插件.length : 0);
+    $('plug_hint').textContent = (d && d.插件目录 ? '插件目录 ' + d.插件目录 + ' · ' : '')
+      + '已装 ' + n + ' 个（在「插件扩展」页的卡片上管理）';
+  } catch (e) { /* 弹层里这行字读不到就算了 */ }
 }
 
 async function 插件导入() {
@@ -3967,6 +3981,7 @@ async function 插件导入() {
     if (d.ok) {
       $('plug_name').value = ''; $('plug_link').value = ''; $('plug_code').value = '';
       拉插件();
+      拉扩展();        // 新插件的文件要落到卡片上
     }
   } catch (e) {
     提示('导入没发出去：' + e, true);
@@ -3979,7 +3994,8 @@ async function 插件删(路径) {
   try {
     const d = await 发('/api/plugins/delete', {路径});
     提示(d.输出 || d.message || '', !d.ok);
-    if (d.ok) 拉插件();
+    // 删的入口在卡片上 → 刷卡片（拉扩展 会重拉 /api/plugins 让文件清单跟着变）
+    if (d.ok) 拉扩展();
   } catch (e) {
     提示('删除没发出去：' + e, true);
   }
@@ -4856,7 +4872,6 @@ function 刷页(位, 强) {
   else if (位 === 'model') 拉模型();
   else if (位 === 'folk') 拉人格();
   else if (位 === 'ext') 拉扩展();
-  else if (位 === 'plugins') 拉插件();
   else 拉参数();
 }
 
@@ -4867,6 +4882,7 @@ function 刷页(位, 强) {
    清单里哪一项的 enable 在文件里找不到（在=false），这颗开关就是 disabled：
    宁可点不动，也不让它拨完不落盘。 */
 let 扩展表 = null;
+let 插件表 = [];          // /api/plugins 的文件清单：卡片上显示「这层的 .py · 大小 + 热重载/删除」
 async function 拉扩展() {
   try {
     const d = await 取('/api/ext?人格=' + encodeURIComponent(看的 || ''));
@@ -4874,6 +4890,12 @@ async function 拉扩展() {
     if (!d.ok) { 提示(d.message || '读不到', true); return; }
     扩展表 = d;
     同步人格(d.人格们, d.看的);
+    // 插件文件清单（每层的 .py / 大小 / 路径）跟卡片层对上：层名 = 插件目录名。
+    // 热重载/删除 是插件的功能，摆在卡片上，不塞进插件管理弹层的清单。
+    try {
+      const p = await 取('/api/plugins');
+      插件表 = (p && p.ok && p.插件) ? p.插件 : [];
+    } catch (e) { 插件表 = []; }
     画扩展();
   } catch (e) {
     提示('扩展页拉不到：' + e, true);
@@ -4939,11 +4961,28 @@ function 画扩展() {
     const 计 = 可拨.length ? (开数 + ' / ' + 可拨.length + ' 开着')
       : (项们.length + ' 项设置');
     const 名单 = 项们.map(function (x) { return x.名; }).join('、');
+    // 这一层的插件文件（.py）：热重载 / 删除 是插件的功能，摆在卡片上
+    // （2026-11-30 用户：「这是一个插件的功能，应该加到卡片啊」）。
+    // 层名 = 插件目录名（记忆学习/记忆学习.py 归「记忆学习」这张卡）。
+    const 文件们 = (插件表 || []).filter(function (p) {
+      return String(p.名 || '').split('/')[0] === 段.台;
+    });
+    const 文件片 = 文件们.length
+      ? '<div class="podfiles">' + 文件们.map(function (p) {
+          return '<div class="pfile">'
+            + '<code class="fname">' + 转义((p.文件 || '').split('/').pop()) + '</code>'
+            + '<span class="fsize">' + 大小(p.大小 || 0) + '</span>'
+            + '<md-outlined-button dense class="pfr" data-重载="' + 转义(p.名) + '">热重载</md-outlined-button>'
+            + '<md-outlined-button dense class="pfd" data-删除="' + 转义(p.路径) + '">删除</md-outlined-button>'
+            + '</div>';
+        }).join('') + '</div>'
+      : '';
     return '<div class="pod podplug" data-层="' + 转义(段.台) + '">'
       + '<div class="podhead"><b>' + 转义(段.台) + '</b>'
       + '<span class="sw"><span class="txt">' + 转义(计) + '</span></span></div>'
       + '<div class="podone">' + 转义(段.说明 || '') + '</div>'
       + '<div class="podwhy">这一层：' + 转义(名单) + '</div>'
+      + 文件片
       + '<div class="podfoot"><code class="rawkey">' + 转义(段.台) + '</code>'
       + '<md-outlined-button class="pinfo" data-信息层="' + 转义(段.台) + '">查看信息</md-outlined-button>'
       + '<md-outlined-button class="pcfg" data-配置层="' + 转义(段.台) + '">打开配置</md-outlined-button>'
@@ -5125,8 +5164,13 @@ $('ext_search').addEventListener('input', function () {
   画扩展();
 });
 
-/* 点「查看信息」弹信息层（只看不改）；点「打开配置」或点整张大卡（除开关）进配置弹层。 */
+/* 点「查看信息」弹信息层（只看不改）；点「打开配置」或点整张大卡（除开关）进配置弹层；
+   卡片里插件文件那两颗钮：热重载 / 删除（插件的功能，摆在卡片上）。 */
 $('ext_list').addEventListener('click', function (e) {
+  const 重载钮 = e.target.closest ? e.target.closest('md-outlined-button[data-重载]') : null;
+  if (重载钮) { 插件重载(重载钮.dataset.重载); return; }
+  const 删除钮 = e.target.closest ? e.target.closest('md-outlined-button[data-删除]') : null;
+  if (删除钮) { 插件删(删除钮.dataset.删除); return; }
   const 信息钮 = e.target.closest ? e.target.closest('md-outlined-button[data-信息层]') : null;
   if (信息钮) { 开信息(信息钮.dataset.信息层); return; }
   const 钮 = e.target.closest ? e.target.closest('md-outlined-button[data-配置层]') : null;
@@ -5327,7 +5371,6 @@ function 刷当前页(强) {
   else if (当前页 === 'page-model') 拉模型(强);
   else if (当前页 === 'page-folk') 拉人格(强);
   else if (当前页 === 'page-ext') 拉扩展();
-  else if (当前页 === 'page-plugins') 拉插件();
   else if (当前页 === 'page-chat') 拉对话();
   else if (当前页 === 'page-cfg') 拉参数();
   else if (当前页 === 'page-log') 拉日志();
@@ -5624,7 +5667,6 @@ $('restart').addEventListener('click', 重启机器人);
 $('plug_open').addEventListener('click', function () { 开弹层('plugdlg'); 拉插件(); });
 $('plug_close').addEventListener('click', function () { 收弹层('plugdlg'); });
 $('plug_import').addEventListener('click', 插件导入);
-$('plug_refresh').addEventListener('click', 拉插件);
 
 $('plat_save').addEventListener('click', function () { 存表('plat'); });
 $('plat_back').addEventListener('click', function () { 刷页('plat', true); });
