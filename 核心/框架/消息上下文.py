@@ -94,6 +94,7 @@ class 消息上下文:
     def 从事件(cls, 事件, 信号量=None):
         """从 OneBot 事件粗解析出上下文骨架（细节由各阶段补）。"""
         from .对话大脑 import segments_text        # 复用现有解析
+        from .配置加载 import is_admin
         ctx = cls()
         ctx.事件 = 事件 or {}
         ctx.信号量 = 信号量
@@ -108,4 +109,7 @@ class 消息上下文:
         ctx.quote_id = str(事件.get("message_id") or "")
         ctx.nickname = ((事件.get("sender") or {}).get("card")
                         or (事件.get("sender") or {}).get("nickname") or "")
+        # 主人判定必须从 owners 名单来（2026-11-30 用户：「我发菜单说我没权限」——
+        # ctx.is_owner 永远是默认 False，插件里那句 if ctx.is_owner 永远走 else）
+        ctx.is_owner = is_admin(ctx.uid) if ctx.uid else False
         return ctx
