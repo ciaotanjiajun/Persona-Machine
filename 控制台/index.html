@@ -1082,21 +1082,21 @@ md-outlined-select.selbox {
   display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2;
   -webkit-box-orient: vertical; overflow: hidden;
 }
-/* 卡片底：左边是它落盘的键，右边两颗钮（查看信息 / 打开配置）——底边永远对齐（margin-top:auto）。
-   两颗钮靠右收成一坨：键名吃掉左边剩下的宽度，钮组整体推到右边缘。 */
+/* 卡片底：一行四颗钮按顺序排（热重载 / 删除 / 查看信息 / 打开配置）——
+   底边永远对齐（margin-top:auto）。等分一行，窄了就换行（2026-11-30 用户：「四个按钮按顺序排」）。 */
 .pod > .podfoot {
-  display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 4px;
-  min-inline-size: 0;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin-top: auto; padding-top: 8px; min-inline-size: 0;
 }
-.pod > .podfoot > .rawkey {
-  flex: 1 1 auto; min-inline-size: 0; margin-inline-end: auto;
-  font-family: ui-monospace, "JetBrains Mono", Consolas, monospace;
-  font-size: 11px; line-height: 1.4; color: var(--on-surface-variant);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
+.pod > .podfoot > .pfr,
+.pod > .podfoot > .pfd,
 .pod > .podfoot > .pinfo,
-.pod > .podfoot > .pcfg { flex: 0 0 auto; }
-/* 「没有可改的数值」那半句：靠右收，跟那两颗钮同一个位置 */
+.pod > .podfoot > .pcfg {
+  flex: 1 1 0; min-inline-size: 0;
+  --md-outlined-button-container-height: 30px;
+  --md-outlined-button-label-text-size: 11.5px;
+}
+/* 「没有可改的数值」那半句：靠右收 */
 .pod > .podfoot > .pnone {
   flex: 0 0 auto; margin-inline-start: auto; font-size: 11.5px;
   color: var(--on-surface-variant);
@@ -1107,8 +1107,7 @@ md-outlined-select.selbox {
   border-radius: var(--m3-r-full); color: var(--on-surface-variant);
   border: 1px solid color-mix(in srgb, var(--outline-variant) 70%, transparent);
 }
-/* 卡片里的插件文件清单：一行一个 .py（文件名 · 大小 · 热重载 · 删除）。
-   热重载/删除 是插件的功能，摆在卡片上（2026-11-30 用户），不塞进插件管理弹层。 */
+/* 卡片里的插件文件清单：一行一个 .py（文件名 · 大小）。热重载/删除 那两颗钮在 foot。 */
 .pod > .podfiles {
   display: grid; gap: 4px; margin-top: 8px; padding-top: 8px;
   border-top: 1px solid color-mix(in srgb, var(--outline-variant) 30%, transparent);
@@ -1125,11 +1124,6 @@ md-outlined-select.selbox {
 .pod > .podfiles > .pfile > .fsize {
   flex: none; font-size: 11px; color: var(--on-surface-variant);
   font-variant-numeric: tabular-nums;
-}
-.pod > .podfiles > .pfile > .pfr,
-.pod > .podfiles > .pfile > .pfd {
-  flex: none; --md-outlined-button-container-height: 28px;
-  --md-outlined-button-label-text-size: 11px; padding-inline: 8px;
 }
 /* 卡头的搜索框：跟人格下拉同一个高度（56），不然卡头一列控件上下不齐 */
 #ext_search { inline-size: 216px; min-inline-size: 0; }
@@ -4941,23 +4935,26 @@ function 画扩展() {
     const 文件们 = (插件表 || []).filter(function (p) {
       return String(p.名 || '').split('/')[0] === 段.台;
     });
+    // 文件信息一行（文件名 · 大小）；热重载/删除 那两颗钮挪到 foot，跟
+    // 查看信息/打开配置 排成一行四钮（2026-11-30 用户：「四个按钮按顺序排」）。
     const 文件片 = 文件们.length
       ? '<div class="podfiles">' + 文件们.map(function (p) {
           return '<div class="pfile">'
             + '<code class="fname">' + 转义((p.文件 || '').split('/').pop()) + '</code>'
             + '<span class="fsize">' + 大小(p.大小 || 0) + '</span>'
-            + '<md-outlined-button dense class="pfr" data-重载="' + 转义(p.名) + '">热重载</md-outlined-button>'
-            + '<md-outlined-button dense class="pfd" data-删除="' + 转义(p.路径) + '">删除</md-outlined-button>'
             + '</div>';
         }).join('') + '</div>'
       : '';
+    const 主文件 = 文件们[0] || null;
     return '<div class="pod podplug" data-层="' + 转义(段.台) + '">'
       + '<div class="podhead"><b>' + 转义(段.台) + '</b>'
       + '<span class="sw"><span class="txt">' + 转义(计) + '</span></span></div>'
       + '<div class="podone">' + 转义(段.说明 || '') + '</div>'
       + '<div class="podwhy">这一层：' + 转义(名单) + '</div>'
       + 文件片
-      + '<div class="podfoot"><code class="rawkey">' + 转义(段.台) + '</code>'
+      + '<div class="podfoot">'
+      + (主文件 ? '<md-outlined-button class="pfr" data-重载="' + 转义(主文件.名) + '">热重载</md-outlined-button>'
+        + '<md-outlined-button class="pfd" data-删除="' + 转义(主文件.路径) + '">删除</md-outlined-button>' : '')
       + '<md-outlined-button class="pinfo" data-信息层="' + 转义(段.台) + '">查看信息</md-outlined-button>'
       + '<md-outlined-button class="pcfg" data-配置层="' + 转义(段.台) + '">打开配置</md-outlined-button>'
       + '</div></div>';
