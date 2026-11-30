@@ -602,7 +602,10 @@ def check_daily_greet():
     cfg = cfg_get("生活现场.auto.daily_greet")
     if not cfg["enable"]:
         return
-    targets = [str(x) for x in (cfg["targets"] or CFG.get("owners"))]
+    from 核心.框架.配置加载 import 主人号 as _主号
+    from 通道.消息通道 import 平台 as _当前台
+    _默认 = _主号(_当前台()) or str((CFG.get("owners") or [""])[0])
+    targets = [str(x) for x in (cfg["targets"] or [_默认])]
     if not targets:
         return
     now = time.time()

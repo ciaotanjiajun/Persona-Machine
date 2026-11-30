@@ -38,14 +38,16 @@ def _auto_ok():
     return bool((cfg_get("情绪引擎.interaction") or {}).get("auto_accept_friend"))
 
 
-def _notify_owner(line):
-    owners = CFG.get("owners") or []
-    for o in owners:
+def _notify_owner(line, 平台=None):
+    from 核心.框架.配置加载 import 主人号
+    from 通道.消息通道 import 平台 as 当前台
+    # 按平台挑主人号（同一个人在 QQ/B站/抖音是不同号），只报给那一位
+    号 = 主人号(平台 or 当前台())
+    if 号:
         try:
-            send_text("private", str(o), line)
+            send_text("private", 号, line)
         except Exception as e:                        # noqa: BLE001
             log("[好友] 通知主人失败: %s" % e)
-        break                     # 只报给第一个主人，别挨个打扰
 
 
 def _resp_ok(resp):

@@ -239,12 +239,15 @@ def add_memory(qq, text, cap=None, tags=None, hits=None):
         tags = list(tags or [])
         if not tags and looks_important(text):
             tags = ["keep"]                       # 约定/雷区/称呼：时间冲不掉
-        # 记来源：主人亲口说的更该被想起来，召回时加权；别人说的照原样
+        # 记来源：主人亲口说的更该被想起来，召回时加权；别人说的照原样。
+        # 这里只是给记忆打个「这是主人」的标，手头没 event/平台，跨平台认一下没大碍
+        # （真人判定在对话主线里是 is_admin 带平台锁定的）。
         try:
-            owners = [str(x) for x in (cfg_get("owners") or [])]
+            from 核心.框架.配置加载 import is_admin as _认主
+            is_own = _认主(qq)
         except Exception:                         # noqa: BLE001
-            owners = []
-        if str(qq) in owners and "owner" not in tags:
+            is_own = False
+        if is_own and "owner" not in tags:
             tags.append("owner")
         if tags:
             entry["tags"] = tags

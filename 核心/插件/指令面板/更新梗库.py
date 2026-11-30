@@ -43,7 +43,9 @@ class 更新梗库(插件):
             try:
                 from 核心.插件.网络梗库.网络梗库 import update_db
                 ok, msg = update_db()
-                脑.send_text("private", str((脑.CFG.get("owners") or [""])[0]),
+                from 核心.框架.配置加载 import 主人号 as _主号
+                号 = _主号(脑.平台() if callable(getattr(脑, "平台", None)) else "")
+                脑.send_text("private", 号 or str((脑.CFG.get("owners") or [""])[0]),
                           ("📚 " if ok else "📚 没成：") + msg)
             except Exception as e:
                 log("[梗百科] 更新失败: %s" % e)

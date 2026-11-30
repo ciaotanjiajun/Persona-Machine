@@ -73,7 +73,7 @@ def record_expectation(text, extra=None):
 def record_sample(kind, text, extra=None):
     f = _lc("学习.record")
     return f(kind, text, extra=extra) if f else None
-from 核心.框架.配置加载 import (group_allowed, is_admin, member_blocked,
+from 核心.框架.配置加载 import (_事件台, group_allowed, is_admin, member_blocked,
                            private_allowed)
 
 from 核心.框架.运行状态 import look_text as _look_text
@@ -447,8 +447,9 @@ def maybe_auto_memory(key, uid, hist):
 
 def _summarize_memory(uid, hist):
     existing = [it["text"] for it in (_lc("记忆.MEMORY", {}).get(str(uid)) or [])]
-    owners = [str(x) for x in CFG.get("owners")]
-    who = "老主顾" if str(uid) in owners else "群友 %s" % uid
+    # 这里在后台线程、手头没有 event（不知道平台）；只是给记忆摘要挑个称呼，
+    # 跨平台认一下主人没大碍（真人判定在对话主线里是带平台锁定的）。
+    who = "老主顾" if is_admin(uid) else "群友 %s" % uid
     convo = "\n".join("%s: %s" % (m.get("role"), str(m.get("content"))) for m in hist)
     prompt = (
         "下面是一段聊天记录，说话的人是「%s」（QQ %s）。\n"
@@ -2116,7 +2117,7 @@ def handle_message(event, sem):
                 # 照旧进档留证，但打上 sys，派生会话历史时跳过——
                 # 不然她下一轮会以为"上下文"是他发来的一句话（真发生过）。
                 _sys = bool(_is_owner_command(_strip_my_mentions(_arch_text, self_id),
-                                              is_admin(event.get("user_id"))))
+                                              is_admin(event.get("user_id"), _事件台(event))))
                 _archive(mtype, nickname or str(event.get("user_id")), _arch_text,
                          me=False, sys=_sys,
                          chat=str(event.get("group_id") if mtype == "group"
@@ -2166,7 +2167,7 @@ def handle_message(event, sem):
             my_epoch = send_epoch(_ep_key)
 
         # ---- 跨频道感知：先记账，再做任何"要不要回"的判断 ----
-        if is_admin(event.get("user_id")):
+        if is_admin(event.get("user_id"), _事件台(event)):
             if mtype == "private":
                 touch_private()
             elif mtype == "group":
@@ -2304,7 +2305,7 @@ def handle_message(event, sem):
             _st = _sit_fn()
             _ph = _st.get("phase")
             _is_cmd = _is_owner_command(_strip_my_mentions(text, self_id),
-                                        is_admin(event.get("user_id")))
+                                        is_admin(event.get("user_id"), _事件台(event)))
             # 忙、睡、收尾的时候，读空气照走（跟闲时同一个判据），
             # 只是判成"该接"的先记下来，等她闲了再回。
             _busy_now = bool(not _is_cmd
@@ -2475,7 +2476,7 @@ def handle_message(event, sem):
             elif cfg_get("群聊.at_only"):
                 # 就算开了「只有 @ 才回」，主人的指令也照做
                 if not _is_owner_command(_strip_my_mentions(text, self_id),
-                                         is_admin(event.get("user_id"))):
+                                         is_admin(event.get("user_id"), _事件台(event))):
                     return
             else:
                 if not text and not images and not videos and not sticker_urls:
@@ -2497,7 +2498,7 @@ def handle_message(event, sem):
                                 else event.get("user_id"))
                         try:
                             from 核心.框架.指令解析 import menu_text
-                            if is_admin(event.get("user_id")):
+                            if is_admin(event.get("user_id"), _事件台(event)):
                                 send_notice(mtype, _tid, menu_text())
                             else:
                                 send_notice(mtype, _tid, "🎀 我只听主人的，指令表不外借。")
@@ -2507,7 +2508,7 @@ def handle_message(event, sem):
                 if quote_me:
                     log("[引用] 有人引用了她的话，交给读空气判断")
                 # 主人说的话一律交给读空气判断要不要接，不用代码猜"这算不算问事"。
-                addressed = bool(is_admin(event.get("user_id")))
+                addressed = bool(is_admin(event.get("user_id"), _事件台(event)))
                 _hint = ""
                 _words = re.sub(r"\[(图片|表情包|视频|语音|@)\]", "",
                                 _strip_my_mentions(text, self_id)).strip()
@@ -2592,7 +2593,7 @@ def handle_message(event, sem):
                 _feel("闷", -40, "他来了")
             except Exception:        # noqa: BLE001
                 pass
-            if str(uid) in [str(x) for x in CFG.get("owners")] and HELP_STATE.get("suspended"):
+            if is_admin(uid, _事件台(event)) and HELP_STATE.get("suspended"):
                 HELP_STATE.update(suspended=False, ts=time.time())
                 log("[求助] 主人回话了，解除挂起，继续")
             # 私聊：黑名单优先，再看白名单
@@ -2609,7 +2610,7 @@ def handle_message(event, sem):
                 _ph_priv = str(_sit_p().get("phase") or "")
             except Exception:        # noqa: BLE001
                 _ph_priv = ""
-            _is_cmd_priv = _is_owner_command(str(text or ""), is_admin(uid))
+            _is_cmd_priv = _is_owner_command(str(text or ""), is_admin(uid, _事件台(event)))
             if _ph_priv == "sleep" and not _is_cmd_priv:
                 try:
                     from 核心.框架.能力 import 取能力
@@ -2643,7 +2644,7 @@ def handle_message(event, sem):
 
         key = "%s:%s" % (mtype, event.get("group_id") if mtype == "group" else event.get("user_id"))
         nickname = (event.get("sender") or {}).get("card") or (event.get("sender") or {}).get("nickname") or ""
-        is_owner = is_admin(event.get("user_id"))
+        is_owner = is_admin(event.get("user_id"), _事件台(event))
 
 
         # 群里 @ 她的时候，正文前面会挂着「@机器人QQ」；指令要按剥掉它的文本认，

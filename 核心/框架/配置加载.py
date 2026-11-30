@@ -289,33 +289,126 @@ def _now():
     return CFG
 
 
-def is_admin(uid):
-    """是不是管理员（owners 列表里第一个之外也都算）。"""
-    owners = [str(x) for x in _now().get("owners")]
-    return str(uid) in owners
+# ---------------------------------------------------------------- 名单认人
+# 同一个人在 QQ / 哔哩哔哩 / 抖音是不同的号。名单里给号标上平台（`号@平台`），
+# 认人时**按 (平台, 号) 锁定** —— 不标平台就跨平台认，容易把别人的号当成主人
+# （QQ 的 123 在抖音是另一个人）。平台写法认 中文/英文 都行，归一到这三家。
+_台名 = {
+    "qq": "QQ", "QQ": "QQ",
+    "bili": "哔哩哔哩", "bilibili": "哔哩哔哩", "哔哩": "哔哩哔哩", "哔哩哔哩": "哔哩哔哩",
+    "douyin": "抖音", "抖音": "抖音", "tiktok": "抖音",
+}
 
 
-def private_allowed(uid):
-    """私聊是否放行：黑名单优先，白名单留空表示所有人。"""
-    uid = str(uid)
-    black = [str(x) for x in _now().get("private_blacklist")]
-    if "*" in black or uid in black:
+def 认台(名):
+    """平台名归一（qq/bilibili/抖音/… → QQ/哔哩哔哩/抖音）。认不出原样返回。"""
+    s = str(名 or "").strip()
+    return _台名.get(s, _台名.get(s.lower(), s))
+
+
+def _认号(条目):
+    """名单里的一条 → (号, 平台)。平台为空表示「任意平台都算」。
+
+    认三种写法：
+      · `号`              → (号, "")       老写法，任意平台
+      · `号@平台`          → (号, 平台)     带平台，按平台锁定
+      · {号/uid, 平台}    → (号, 平台)     对象写法
+    """
+    if isinstance(条目, dict):
+        号 = str(条目.get("号") or 条目.get("uid") or 条目.get("id") or "").strip()
+        return 号, 认台(条目.get("平台") or 条目.get("platform") or "")
+    s = str(条目 or "").strip()
+    if "@" in s:
+        号, _, 台 = s.partition("@")
+        return 号.strip(), 认台(台)
+    return s, ""
+
+
+def _名单命中(名单, uid, 平台=None):
+    """uid 在不在名单里。平台锁定：条目标了平台就得平台也对上才认；
+    条目没标平台（老写法）则任意平台都认。`*` 通配。"""
+    uid = str(uid or "").strip()
+    台 = 认台(平台) if 平台 else ""
+    for 条 in (名单 or ()):
+        号, 条台 = _认号(条)
+        if 号 == "*":
+            return True
+        if 号 != uid:
+            continue
+        # 条目没标平台 → 跨平台认；标了 → 平台得对上
+        if not 条台 or not 台 or 条台 == 台:
+            return True
+    return False
+
+
+def 名单条目(名单):
+    """把名单摊成 [(号, 平台)]，给需要「按平台挑号」的地方用。"""
+    return [_认号(条) for 条 in (名单 or ())]
+
+
+def 主人号(平台=None):
+    """主人在这个平台上的号（发消息给主人用）。平台不指定取第一个。
+
+    标了平台的条目优先按平台挑；没有标平台的就退回第一个号。
+    """
+    表 = 名单条目(_now().get("owners"))
+    if not 表:
+        return ""
+    if 平台:
+        台 = 认台(平台)
+        for 号, 条台 in 表:
+            if 条台 == 台:
+                return 号
+    return 表[0][0]
+
+
+def is_admin(uid, 平台=None):
+    """是不是主人（owners 里认）。按 (平台, 号) 锁定；条目没标平台的跨平台认。"""
+    return _名单命中(_now().get("owners"), uid, 平台)
+
+
+def _事件台(事件):
+    """从 OneBot 事件认出这条消息来自哪个平台（QQ/哔哩哔哩/抖音）。
+
+    认 self.platform（协议端报的），认不出退回 QQ —— 跟 通道/协议适配.事件平台
+    同一套口径，但这层不能 import 通道（配置加载是最底层），所以自带一份精简版。
+    """
+    if not isinstance(事件, dict):
+        return "QQ"
+    自己 = 事件.get("self")
+    if isinstance(自己, dict):
+        名 = 认台(自己.get("platform"))
+        if 名 in ("QQ", "哔哩哔哩", "抖音"):
+            return 名
+    名 = 认台(事件.get("平台"))
+    return 名 if 名 in ("QQ", "哔哩哔哩", "抖音") else "QQ"
+
+
+def 事件认主(事件):
+    """这条事件的发送者是不是主人（认 (平台, 号)）。对话大脑等直接拿事件来判。"""
+    if not isinstance(事件, dict):
         return False
-    white = [str(x) for x in _now().get("private_whitelist")]
+    uid = 事件.get("user_id") or (事件.get("sender") or {}).get("user_id")
+    return is_admin(uid, _事件台(事件))
+
+
+def private_allowed(uid, 平台=None):
+    """私聊是否放行：黑名单优先，白名单留空表示所有人。"""
+    cfg = _now()
+    if _名单命中(cfg.get("private_blacklist"), uid, 平台):
+        return False
+    white = cfg.get("private_whitelist") or ()
     if not white:
         return True
-    return "*" in white or uid in white
+    return _名单命中(white, uid, 平台)
 
 
-def group_allowed(gid):
+def group_allowed(gid, 平台=None):
     """群是否放行：名单留空 = 不开放任何群。"""
-    gid = str(gid)
-    # 名单键没配 / 为空时 `_now().get(...)` 返回 None，`for x in None` 就崩 —— 兜成空表
-    black = [str(x) for x in (_now().get("group_blacklist") or ())]
-    if gid in black:
+    cfg = _now()
+    if _名单命中(cfg.get("group_blacklist"), gid, 平台):
         return False
-    white = [str(x) for x in (_now().get("group_whitelist") or ())]
-    return "*" in white or gid in white
+    return _名单命中(cfg.get("group_whitelist") or (), gid, 平台)
 
 
 def member_blocked(uid):

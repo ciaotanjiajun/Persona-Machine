@@ -201,11 +201,12 @@ def run_once(force=False):
 
 def _tell_owner(text):
     try:
-        from 核心.框架.运行状态 import CFG
-        from 通道.消息通道 import send_text
-        for o in (CFG.get("owners") or []):
-            send_text("private", str(o), text)
-            break
+        from 核心.框架.配置加载 import 主人号
+        from 通道.消息通道 import send_text, 平台 as 当前台
+        # 按当前平台挑主人号：同一个人在 QQ/B站/抖音是不同号，发错平台就发给别人了
+        号 = 主人号(当前台())
+        if 号:
+            send_text("private", 号, text)
     except Exception as e:                             # noqa: BLE001
         log("[维护] 通知主人失败: %s" % e)
 

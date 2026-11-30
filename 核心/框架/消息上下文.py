@@ -152,6 +152,8 @@ class 消息上下文:
         ctx.nickname = ((事件.get("sender") or {}).get("card")
                         or (事件.get("sender") or {}).get("nickname") or "")
         # 主人判定必须从 owners 名单来（2026-11-30 用户：「我发菜单说我没权限」——
-        # ctx.is_owner 永远是默认 False，插件里那句 if ctx.is_owner 永远走 else）
-        ctx.is_owner = is_admin(ctx.uid) if ctx.uid else False
+        # ctx.is_owner 永远是默认 False，插件里那句 if ctx.is_owner 永远走 else）。
+        # 按 (平台, 号) 锁定：同一个人在 QQ/B站/抖音是不同号，不标平台会认错人。
+        from .配置加载 import _事件台
+        ctx.is_owner = is_admin(ctx.uid, _事件台(事件)) if ctx.uid else False
         return ctx
