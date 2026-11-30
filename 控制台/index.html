@@ -3114,15 +3114,13 @@ main:has(> #page-chat.on) { max-width: none; }
 </md-dialog>
 
 <!-- 一件本事的配置弹层（照 AstrBot 的插件页：配置不在列表里铺开，点开是个弹层）。
-     里面就是这件本事自己的那几张字段；记忆 / 情绪这两件还多一块「现在的样子」——
-     原来那两页的卡片第一次点开时搬进来（id 不变，拉记忆() / 拉情绪() 照旧按 id 填）。 -->
+     里面就是这件本事自己那几张字段（参数）。记忆 / 情绪的**状态**（学到的、心情）
+     不在这儿 —— 那是「她现在攒下什么 / 什么滋味」，归「查看信息」弹层（blk_mem/blk_mood）。 -->
 <md-dialog id="extdlg">
   <div slot="headline" class="t-title-large" id="extdlgname">打开配置</div>
   <div slot="content" class="sheet">
     <div class="tip extdlgtip" id="extdlgtip"></div>
     <div class="psetform" id="extdlgform"></div>
-    <div class="块状态" id="blk_mem" hidden></div>
-    <div class="块状态" id="blk_mood" hidden></div>
   </div>
   <div slot="actions">
     <md-outlined-button id="extdlgback">撤销改动</md-outlined-button>
@@ -3130,12 +3128,17 @@ main:has(> #page-chat.on) { max-width: none; }
   </div>
 </md-dialog>
 
-<!-- 插件信息弹层：只看不改 —— 这件本事是什么、干什么、关了会怎样、开关现在什么状态。
-     参数不在这儿（那些在「打开配置」弹层里），这里只摊「它是谁」。 -->
+<!-- 插件信息弹层：只看不改。分两种——
+     · 一般插件：显示它是什么（名称/说明/平台/开关/各件小功能）。
+     · 记忆学习 / 情绪引擎：**这两个有实时状态**（学到的 lesson、心情/感觉值），
+       多一块「现在的样子」（blk_mem / blk_mood，从隐藏源容器搬进来）——
+       状态是「她现在攒下了什么、心里什么滋味」，归信息不归配置（配置只放参数）。 -->
 <md-dialog id="infodlg">
   <div slot="headline" class="t-title-large" id="infoname">插件信息</div>
   <div slot="content" class="sheet">
     <div class="infogrid" id="infobody"></div>
+    <div class="块状态" id="blk_mem" hidden></div>
+    <div class="块状态" id="blk_mood" hidden></div>
   </div>
   <div slot="actions">
     <md-filled-button id="infoclose">知道了</md-filled-button>
@@ -4962,10 +4965,10 @@ function 画扩展() {
   铺滑块($('ext_list'));
 }
 
-/* 打开一件本事的配置：弹层里就是它自己那几张字段。
-   记忆 / 情绪这两个块除了参数，还要把它**现在的样子**摆出来（用户 2026-11-26：
-   「记忆管理和情绪状态也迁移进扩展里面啊」）—— 原来那两页的卡片搁在隐藏的源容器里，
-   点开这两个块时搬进弹层里的状态区（只搬一次，id 不变，拉记忆() / 拉情绪() 照旧按 id 填）。 */
+/* 记忆 / 情绪这两个块的「现在的样子」：从隐藏源容器搬进**信息弹层**的状态区
+   （只搬一次，id 不变，拉记忆() / 拉情绪() 照旧按 id 填）。
+   状态（学到的 lesson、心情/感觉值）是「她现在攒下什么、什么滋味」，
+   归「查看信息」不归「打开配置」（配置只放参数）。 */
 function 搬状态区(块, 区) {
   if (!块 || !区) return;
   const 源 = $(块 === '记忆' ? 'src_mem' : 'src_mood');
@@ -5014,14 +5017,6 @@ function 开配置(层) {
   铺滑块($('extdlgform'));
   铺自适应($('extdlgform'));
   铺下拉($('extdlgform'));
-
-  /* 记忆 / 情绪两块「现在的样子」：这一层里含这件才露出来。 */
-  const 含 = function (名) { return 项们.some(function (x) { return x.名 === 名; }); };
-  const 块 = 含('记忆') ? '记忆' : (含('情绪') ? '情绪' : '');
-  const 记忆区 = $('blk_mem'), 情绪区 = $('blk_mood');
-  记忆区.hidden = 块 !== '记忆';
-  情绪区.hidden = 块 !== '情绪';
-  if (块) 搬状态区(块, 块 === '记忆' ? 记忆区 : 情绪区);
   开弹层('extdlg');
 }
 
@@ -5090,6 +5085,17 @@ function 开信息(层) {
     行.push('</div>');
   }
   $('infobody').innerHTML = 行.join('') || '<div class="empty">没有信息</div>';
+
+  /* 记忆学习 / 情绪引擎这两个有**实时状态**（学到的 lesson、心情/感觉值），
+     「现在的样子」从隐藏源容器搬进信息弹层（只搬一次，id 不变，
+     拉记忆() / 拉情绪() 照旧按 id 填）。别的插件没有这一块。 */
+  const 含 = function (名) { return 项们.some(function (x) { return x.名 === 名; }); };
+  const 块 = 含('记忆') ? '记忆' : (含('情绪') ? '情绪' : '');
+  const 记忆区 = $('blk_mem'), 情绪区 = $('blk_mood');
+  if (记忆区) 记忆区.hidden = 块 !== '记忆';
+  if (情绪区) 情绪区.hidden = 块 !== '情绪';
+  if (块) 搬状态区(块, 块 === '记忆' ? 记忆区 : 情绪区);
+
   开弹层('infodlg');
 }
 
