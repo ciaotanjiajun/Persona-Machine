@@ -38,3 +38,4 @@ __pycache__/
 .DS_Store
 .venv/
 venv/
+数据/插件状态.json

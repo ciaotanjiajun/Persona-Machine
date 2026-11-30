@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import importlib
+import json
 import os
 import pkgutil
 import sys
@@ -27,6 +28,38 @@ from .钩子 import 收钩子
 
 # 基础对话最末（没有插件接才轮到它）
 基础对话优先级 = 100
+
+
+# ---------------------------------------------------------------- 启停落盘
+# 插件的启用/停用要跨进程记住：控制台改的是盘上的这份，机器人这边读它恢复。
+# 默认全启用，所以文件里大多是「停用的那几个」；没记的按默认（启用）走。
+def _状态路径():
+    try:
+        from .运行状态 import _machine_path
+        return _machine_path("插件状态.json")
+    except Exception:                      # noqa: BLE001
+        return os.path.join("数据", "插件状态.json")
+
+
+def _读状态() -> dict:
+    """读启停状态 {插件名: bool}。坏文件当空。"""
+    try:
+        with open(_状态路径(), encoding="utf-8") as f:
+            书 = json.load(f)
+        return 书 if isinstance(书, dict) else {}
+    except Exception:                      # noqa: BLE001
+        return {}
+
+
+def _写状态(书: dict):
+    """把 {插件名: bool} 落盘。坏盘/权限错也不拖垮调用。"""
+    try:
+        路 = _状态路径()
+        os.makedirs(os.path.dirname(路), exist_ok=True)
+        with open(路, "w", encoding="utf-8") as f:
+            json.dump(书, f, ensure_ascii=False, indent=2)
+    except Exception:                      # noqa: BLE001
+        pass
 
 
 class 插件加载器:
@@ -71,7 +104,14 @@ class 插件加载器:
         print("[插件] " + 文本, file=sys.stderr)
 
     def _实例化(self, 模, 模块路径):
-        """把模块里刚登记（且还没实例化）的插件类实例化、注入 API、收钩子。"""
+        """把模块里刚登记（且还没实例化）的插件类实例化、注入 API、收钩子。
+
+        实例化后按盘上的「插件状态.json」恢复启停 —— 控制台改的那份，这里读回来。
+        """
+        状态 = getattr(self, "_启停", None)
+        if 状态 is None:
+            状态 = _读状态()
+            self._启停 = 状态
         for 元 in 插件注册表:
             if 元.模块路径 != 模块路径 or 元.实例 is None:
                 continue
@@ -84,6 +124,9 @@ class 插件加载器:
                     continue
                 实例.元数据 = 元
                 实例.API = self.API
+                # 恢复启停：盘上记了就按盘上的来，没记就用默认（注册时的 元.启用）
+                if 元.名 in 状态:
+                    元.启用 = bool(状态[元.名])
                 try:
                     实例.当载入()
                 except Exception as e:      # noqa: BLE001
@@ -172,6 +215,7 @@ class 插件加载器:
         for x in self.实例们:
             if x["元"].名 == 名:
                 x["元"].启用 = False
+                self._存启停(名, False)
                 return True
         return False
 
@@ -179,8 +223,16 @@ class 插件加载器:
         for x in self.实例们:
             if x["元"].名 == 名:
                 x["元"].启用 = True
+                self._存启停(名, True)
                 return True
         return False
+
+    def _存启停(self, 名, 开):
+        """把一个插件的启停落盘（跨进程：控制台也写同一份）。"""
+        书 = _读状态()
+        书[名] = bool(开)
+        _写状态(书)
+        self._启停 = 书
 
     # ------------------------------------------------------------ 热重载
     def _卸载模块(self, 模块路径):
@@ -203,6 +255,7 @@ class 插件加载器:
 
     def 重载(self, 名) -> bool:
         """热重载一个插件（按插件名或模块路径）。卸旧 → reload 模块 → 重新实例化。"""
+        self._启停 = None       # 重载前重读盘上的启停（控制台可能刚改）
         # 先定位模块路径
         模块路径 = None
         for x in self.实例们:
