@@ -20,7 +20,7 @@ from 核心.框架.运行状态 import (CFG, GLOBAL, _data_path, cfg_get, log,
 def _档(键, 默认):
     """情绪这几档可调的数 | 读不到就用默认值，不让面板少了某个键就崩。"""
     try:
-        return float(cfg_get("情绪." + 键))
+        return float(cfg_get("情绪引擎.情绪." + 键))
     except Exception:                     # noqa: BLE001
         return float(默认)
 
@@ -372,7 +372,7 @@ def situation():
             log("[未读] 触发读消息失败: %s" % e)
 
     now = time.time()
-    acfg = CFG.get("arbiter")
+    acfg = cfg_get("情绪引擎.arbiter")
     last_private = (GLOBAL.get("last_private") or 0.0)
     last_group = (GLOBAL.get("last_group") or 0.0)
     lock_until = (GLOBAL.get("lock_until") or 0.0)
@@ -415,7 +415,7 @@ def reply_delay_seconds(reply, incoming=""):
     模型不可用时按字数做确定性估算（读 0.05 秒/字、敲 3 字/秒），
     不加任何随机，保证同一条输入得到同一个结果。
     """
-    cfg = CFG.get("reply_delay")
+    cfg = cfg_get("情绪引擎.reply_delay")
     cap = float(cfg["max"] or 0)
 
     try:
@@ -430,7 +430,7 @@ def reply_delay_seconds(reply, incoming=""):
 
 def human_pause(reply, incoming=""):
     """真的 sleep 一会儿，模拟打字。"""
-    if not cfg_get("reply_delay.enable"):
+    if not cfg_get("情绪引擎.reply_delay.enable"):
         return
     time.sleep(reply_delay_seconds(reply, incoming))
 

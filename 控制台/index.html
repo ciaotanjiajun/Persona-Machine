@@ -2478,7 +2478,6 @@ main:has(> #page-chat.on) { max-width: none; }
       <md-item type="button" data-to="page-log" data-名="运行日志"><md-icon slot="start">description</md-icon><div slot="headline">运行日志</div></md-item>
       <md-item type="button" data-to="page-folk" data-名="人格设定"><md-icon slot="start">face</md-icon><div slot="headline">人格设定</div></md-item>
       <md-item type="button" data-to="page-ext" data-名="插件扩展"><md-icon slot="start">extension</md-icon><div slot="headline">插件扩展</div></md-item>
-      <md-item type="button" data-to="page-plugins" data-名="插件管理"><md-icon slot="start">add_circle</md-icon><div slot="headline">插件管理</div></md-item>
       <md-item type="button" data-to="page-model" data-名="模型配置"><md-icon slot="start">neurology</md-icon><div slot="headline">模型配置</div></md-item>
       <md-item type="button" data-to="page-cfg" data-名="机器参数"><md-icon slot="start">tune</md-icon><div slot="headline">机器参数</div></md-item>
       <md-item type="button" data-to="page-panel" data-名="面板设置"><md-icon slot="start">settings</md-icon><div slot="headline">面板设置</div></md-item>
@@ -2728,6 +2727,9 @@ main:has(> #page-chat.on) { max-width: none; }
       <h2>插件扩展</h2>
       <span class="hint" id="ext_hint"></span>
       <div class="spacer"></div>
+      <!-- 插件管理就一个入口，点了弹窗（导入/列表/重载/删除）。
+           2026-11-27 用户：「你这不就是一个导入功能，类似外观一样，点击弹出，设置在扩展插件页其中一个地方不就好了」。 -->
+      <md-outlined-button id="plug_open">插件管理</md-outlined-button>
       <!-- 搜本事：本事一多就靠这颗挑（AstrBot 的插件页顶上也是这么一颗），空的就全列。
            数值类设置的保存不在这儿 —— 它们在每张卡的「打开配置」弹层里落盘。 -->
       <md-outlined-text-field id="ext_search" label="搜本事" placeholder="名字或键"
@@ -2745,43 +2747,6 @@ main:has(> #page-chat.on) { max-width: none; }
     <div id="ext_list"><div class="empty">加载中…</div></div>
   </section>
   </div><!-- /page-ext -->
-
-  <!-- 插件管理：导入外部插件（粘代码 / 粘 GitHub 链接）、列表、启停、热重载、删除。
-       一个 .py 就是一个插件，丢进外部目录即生效，不碰框架仓库。 -->
-  <div class="tabpage" id="page-plugins">
-  <section class="card">
-    <header>
-      <h2>插件管理</h2>
-      <span class="hint" id="plug_hint"></span>
-      <div class="spacer"></div>
-    </header>
-    <p class="tip">
-      一个 .py 就是一个插件。粘代码或粘 GitHub 链接导入到外部插件目录，装好就能用；
-      改完用「热重载」让它生效，不用重启。外部插件能删，内置插件（随框架）只能看。
-    </p>
-
-    <!-- 导入区：粘代码 / 粘链接 二选一 -->
-    <div class="card" style="margin:12px 0">
-      <header><h2>导入插件</h2></header>
-      <div style="display:flex;flex-direction:column;gap:10px;padding:4px 0">
-        <md-outlined-text-field id="plug_name" label="文件名（可留空）" placeholder="我的插件.py"
-          spellcheck="false"></md-outlined-text-field>
-        <md-outlined-text-field id="plug_link" label="或粘 GitHub / 文件链接" placeholder="https://github.com/xxx/xxx/blob/main/xx.py"
-          spellcheck="false"></md-outlined-text-field>
-        <md-outlined-text-field id="plug_code" type="textarea" label="或直接粘插件代码" rows="6"
-          placeholder="照 示范插件/插件模板.py 写，要有 @注册插件"
-          spellcheck="false"></md-outlined-text-field>
-        <div style="display:flex;gap:8px">
-          <md-filled-button id="plug_import">导入</md-filled-button>
-          <md-outlined-button id="plug_refresh">刷新列表</md-outlined-button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 插件列表 -->
-    <div id="plug_list"><div class="empty">加载中…</div></div>
-  </section>
-  </div><!-- /page-plugins -->
 
 
   <!-- 记忆那几张卡原来自己占一页；2026-11-26 起挂在「插件扩展 → 记忆」那个块里，
@@ -3076,6 +3041,32 @@ main:has(> #page-chat.on) { max-width: none; }
   <div slot="actions">
     <md-outlined-button id="nf_no">取消返回</md-outlined-button>
     <md-filled-button id="nf_ok">建好人格</md-filled-button>
+  </div>
+</md-dialog>
+
+<!-- 插件管理弹层：导入（粘代码 / 粘链接）+ 列表 + 热重载 + 删除。
+     2026-11-27 用户：「你这不就是一个导入功能，类似外观一样，点击弹出，设置在扩展插件页其中一个地方不就好了」——
+     不再单独占一张大卡，插件扩展页顶上一颗按钮点开就是。 -->
+<md-dialog id="plugdlg">
+  <div slot="headline" class="t-title-large">插件管理</div>
+  <div slot="content" class="sheet">
+    <div class="tip" id="plug_hint">一个 .py 就是一个插件，都在 核心/插件/ 里，一视同仁。</div>
+    <!-- 导入三选一：文件名（可空）、粘 GitHub/文件链接、直接粘代码 -->
+    <div style="display:flex;flex-direction:column;gap:10px;margin:8px 0">
+      <md-outlined-text-field id="plug_name" label="文件名（可留空）" placeholder="我的插件.py"
+        spellcheck="false"></md-outlined-text-field>
+      <md-outlined-text-field id="plug_link" label="或粘 GitHub / 文件链接" placeholder="https://github.com/xxx/xxx/blob/main/xx.py"
+        spellcheck="false"></md-outlined-text-field>
+      <md-outlined-text-field id="plug_code" type="textarea" label="或直接粘插件代码" rows="5"
+        placeholder="照 示范插件/插件模板.py 写，要有 @注册插件"
+        spellcheck="false"></md-outlined-text-field>
+      <md-filled-button id="plug_import">导入</md-filled-button>
+    </div>
+    <div id="plug_list"><div class="empty">加载中…</div></div>
+  </div>
+  <div slot="actions">
+    <md-outlined-button id="plug_refresh">刷新列表</md-outlined-button>
+    <md-filled-button id="plug_close">完成</md-filled-button>
   </div>
 </md-dialog>
 
@@ -3882,21 +3873,16 @@ async function 拉插件() {
   try {
     const d = await 取('/api/plugins');
     if (!d.ok) { $('plug_list').innerHTML = '<div class="empty">' + 转义(d.message || '读不出') + '</div>'; return; }
-    $('plug_hint').textContent = (d.外部目录 ? '外部目录 ' + d.外部目录 : '');
+    $('plug_hint').textContent = (d.插件目录 ? '插件目录 ' + d.插件目录 : '');
     const 插 = d.插件 || [];
     if (!插.length) { $('plug_list').innerHTML = '<div class="empty">还没有插件</div>'; return; }
     $('plug_list').innerHTML = 插.map(p => {
-      const 外 = p.来源 === '外部';
       return '<div class="row" style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--线,#333)">'
-        + '<span class="tag" style="min-width:36px;text-align:center">'
-        + 转义(p.来源) + '</span>'
         + '<div style="flex:1"><div>' + 转义(p.名) + '</div>'
         + '<div class="hint" style="font-size:11px">' + 转义(p.文件)
         + ' · ' + Math.round((p.大小||0)/1024*10)/10 + 'KB</div></div>'
-        + (外
-          ? '<md-outlined-button dense onclick="插件重载(\'' + 转义(p.名) + '\')">热重载</md-outlined-button>'
-            + '<md-outlined-button dense onclick="插件删(\'' + 转义(p.路径) + '\')">删除</md-outlined-button>'
-          : '<span class="hint">内置</span>')
+        + '<md-outlined-button dense onclick="插件重载(\'' + 转义(p.名) + '\')">热重载</md-outlined-button>'
+        + '<md-outlined-button dense onclick="插件删(\'' + 转义(p.路径) + '\')">删除</md-outlined-button>'
         + '</div>';
     }).join('');
   } catch (e) {
@@ -5462,6 +5448,8 @@ $('ovgo').addEventListener('click', function () { 拉概览(); 拉容量(); });
 $('cleango').addEventListener('click', 拉容量);
 $('cleanbak').addEventListener('click', 清备份);
 $('restart').addEventListener('click', 重启机器人);
+$('plug_open').addEventListener('click', function () { 开弹层('plugdlg'); 拉插件(); });
+$('plug_close').addEventListener('click', function () { 收弹层('plugdlg'); });
 $('plug_import').addEventListener('click', 插件导入);
 $('plug_refresh').addEventListener('click', 拉插件);
 

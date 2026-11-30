@@ -34,7 +34,7 @@ class 记忆(插件):
         if not items:
             send_notice(mtype, target_id, _voice("老主顾想看你对他的记忆，可你一条都没记。用一句话应一声。"))
             return {"已处理": True}
-        cap = int(cfg_get("memory_max_per_user"))
+        cap = int(cfg_get("记忆学习.memory_max_per_user"))
         recent = sorted(items, key=lambda x: float(x.get("last_used") or 0))[:]
         cap_text = ("上限 %d" % cap) if cap else "不限条数"
         lines = ["共 %d 条，%s，这里列最近提过的 %d 条：" % (len(items), cap_text, len(recent))]

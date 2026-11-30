@@ -1045,7 +1045,7 @@ def _group_member_feeds(limit=4, probe=8):
     对方设了仅好友可见或者压根没发，接口会直接返回失败，跳过就行。
     """
     me = get_self_qq()
-    skip = {str(x) for x in CFG.get("group_blacklist")}
+    skip = {str(x) for x in cfg_get("好友关系.group_blacklist")}
     groups = [str(g) for g in GROUP_RECENT.keys()]
     if not groups:
         gl = onebot_api("get_group_list")
@@ -1081,7 +1081,7 @@ def do_auto_qzone_comment():
     if not _ok:
         log("[仲裁] 动态评论 跳过：%s" % _why)
         return
-    cfg = cfg_get("auto.qzone_comment")
+    cfg = cfg_get("生活现场.auto.qzone_comment")
     if not cfg["enable"]:
         return
     # 今日评论次数不再当硬上限：写进提示词当上下文，该不该继续由模型判断
@@ -1137,7 +1137,7 @@ def do_auto_qzone_browse():
     if not _ok:
         log("[仲裁] 逛空间 跳过：%s" % _why)
         return
-    cfg = CFG.get("auto").get("qzone_browse") or {}
+    cfg = cfg_get("生活现场.auto").get("qzone_browse") or {}
     if not cfg["enable"]:
         return
     count = max(1, min(30, int(cfg["count"])))
@@ -1239,7 +1239,7 @@ def play_candidates():
     上 B 站是另一件事，走 `do_auto_bili()`（协议端，一根手指不碰键鼠）。
     """
     excl = {str(x).strip() for x in
-            cfg_get("auto.play.exclude")}
+            cfg_get("生活现场.auto.play.exclude")}
     excl |= {"小U同学"}      # AI 助手/agent 类：同行，不算玩的东西
     return [a for a in APPS
             if str(a.get("name") or "").strip()
@@ -1260,7 +1260,7 @@ def _do_bili_play(owner, used=0):
         add_explore({"ts": time.time(), "summary": "想去 B 站，接口没连上，发呆"})
         return
     # 别十分钟刷一次：B 站 首页推荐翻得太勤也会被风控
-    _gap = float(cfg_get("auto.bili.min_gap_minutes") or 45)
+    _gap = float(cfg_get("生活现场.auto.bili.min_gap_minutes") or 45)
     _since = (time.time() - float(GLOBAL.get("last_bili_play") or 0)) / 60
     if GLOBAL.get("last_bili_play") and _since < _gap:
         log("[冲浪] 距上次刷 B 站才 %d 分钟（至少隔 %d 分钟），这轮不刷"
@@ -1369,7 +1369,7 @@ def _do_bili_play(owner, used=0):
 
     # B 站上主动留痕：够有意思就发条动态（公开动作，有每日上限）
     try:
-        if 文案 and random.random() < float(cfg_get("auto.bili.post_dynamic_p") or 0.25):
+        if 文案 and random.random() < float(cfg_get("生活现场.auto.bili.post_dynamic_p") or 0.25):
             动 = deepseek_quick(
                 "把这条视频写成一条你自己的 B 站动态：两三句，口语，"
                 "带上你自己的想法，最后贴链接 %s。别用「分享」这个词、别提 AI。"
@@ -1549,7 +1549,7 @@ def _do_auto_play():
     if not _ok:
         log("[仲裁] 冲浪分享 跳过：%s" % _why)
         return
-    cfg = cfg_get("auto.play")
+    cfg = cfg_get("生活现场.auto.play")
     if not cfg["enable"]:
         return
     if HELP_STATE.get("suspended"):
@@ -1557,7 +1557,7 @@ def _do_auto_play():
         return
     # 忙就不主动玩电脑——can_do 那边已经拦了，这里再兜一层
     # 上一轮玩完还没过多久就别再开局：每 10 分钟一轮、一天十几条分享，太吵
-    _gap = float(cfg_get("auto.play.min_gap_minutes"))
+    _gap = float(cfg_get("生活现场.auto.play.min_gap_minutes"))
     if _gap:
         _since = (time.time() - (GLOBAL.get("last_play") or 0.0)) / 60
         if (GLOBAL.get("last_play") or 0.0) and _since < _gap:
@@ -1880,7 +1880,7 @@ def _like_pool(cfg):
     """名片点赞的对象：好友 + 群里的陌生人（群里谁都能点一下，不必是好友）。"""
     me = get_self_qq()
     skip = {str(x) for x in cfg["skip"]}
-    skip |= {str(x) for x in CFG.get("group_blacklist")}
+    skip |= {str(x) for x in cfg_get("好友关系.group_blacklist")}
     pool = []
     resp = onebot_api("get_friend_list")
     for f in (resp or {}).get("data") or []:
@@ -1928,7 +1928,7 @@ def do_auto_profile_like():
     if not _ok:
         log("[仲裁] 名片点赞 跳过：%s" % _why)
         return
-    cfg = cfg_get("auto.profile_like")
+    cfg = cfg_get("生活现场.auto.profile_like")
     _today = profile_like_today()                    # 协议端口径：今天已经点了几个
     if cfg["stop_on_limit"] and (_today is not None and _today >= 20):
         log("[自动] 点赞：今日已达上限（协议端 today_count=%s），今天不再尝试" % _today)

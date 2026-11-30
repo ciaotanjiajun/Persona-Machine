@@ -391,7 +391,7 @@ def _goal_judge(old_rows, new_rows):
 
 def goal_refresh(force=False):
     """提炼新的目的。同一批素材不会反复抬分（看过的不再算新证据）。"""
-    gap = float(cfg_get("间隔.目的提炼分钟"))
+    gap = float(cfg_get("框架.间隔.目的提炼分钟"))
     doc = _goal_load()
     now = time.time()
     if not force and now - float(doc.get("上次提炼") or 0) < gap * 60:
@@ -459,7 +459,7 @@ def goal_refresh(force=False):
         cur.append(item)
         added += 1
     # 过期：挂太久还没说出口的，自然凉掉
-    keep_h = float(cfg_get("目的.过期小时") or 72)
+    keep_h = float(cfg_get("生活现场.目的.过期小时") or 72)
     cur = [g for g in cur if now - float(g.get("born") or 0) < keep_h * 3600]
     doc["目的"] = cur
     doc["看过"] = list(seen)[:]
@@ -531,10 +531,10 @@ def goal_block(numbered=False):
 def goal_loop():
     """常驻：定时提炼目的，顺手把今天的事推进一格。"""
     log("[目的] 挂了事再开口：每 %.0f 分钟看一眼她心里想要什么"
-        % float(cfg_get("间隔.目的提炼分钟")))
+        % float(cfg_get("框架.间隔.目的提炼分钟")))
     while True:
         try:
-            time.sleep(float(cfg_get("间隔.目的提炼分钟")) * 60)
+            time.sleep(float(cfg_get("框架.间隔.目的提炼分钟")) * 60)
             goal_refresh()
             life_tick()
             life_seed()
@@ -1130,7 +1130,7 @@ def _life_scene():
 
 def life_seed(force=False):
     """给今天排几件具体的小事，挂到日程各段下面。一天只生成一次，除非 force。"""
-    if not cfg_get("生活.每天事件数"):
+    if not cfg_get("生活现场.生活.每天事件数"):
         return []
     if today_events() and not force:
         return today_events()
@@ -1140,7 +1140,7 @@ def life_seed(force=False):
             if isinstance(b, dict):
                 b.pop("events", None)
         save_schedule_state(st)
-    n = int(cfg_get("生活.每天事件数") or 4)
+    n = int(cfg_get("生活现场.生活.每天事件数") or 4)
     from 核心.框架.模型判断 import _query
     data = _query(
         "你是伊蕾娜（一个在外旅行的魔女）。这是你今天的现场：\n%s\n\n"

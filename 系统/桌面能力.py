@@ -730,7 +730,7 @@ def downloads_dir():
     """下载目录：配置留空就用 media/<机器人QQ>/Downloads；相对路径按项目根解析。"""
     from 核心.框架.运行状态 import media_dir
 
-    path = os.path.expanduser(str(cfg_get("paths.downloads")))
+    path = os.path.expanduser(str(cfg_get("动作路线.paths.downloads")))
     if path and not os.path.isabs(path):
         path = os.path.join(机器根, path)
     return path or media_dir("downloads")
@@ -775,7 +775,7 @@ def run_shell(cmd, timeout=60):
     先看本机有没有可接入的 MCP 平台（能在别的系统上复用现成能力），
     没有配置或调用失败就退回本地 bash。
     """
-    cap = int(cfg_get("shell.max_output"))
+    cap = int(cfg_get("动作路线.shell.max_output"))
     try:
         from 系统.能力桥接 import capability
         remote = capability("run_command", cmd=cmd)   # 先问 MCP 有没有能干这事的工具
@@ -982,7 +982,7 @@ def _keep_alive(app):
     name = str((app or {}).get("name") or "").lower()
     if not name:
         return False
-    keep = [str(x) for x in (cfg_get("desktop.keep_alive"))]
+    keep = [str(x) for x in (cfg_get("动作路线.desktop.keep_alive"))]
     if not keep:
         keep = ["QQ", "微信", "ToDesk", "向日葵"]
     for item in keep:

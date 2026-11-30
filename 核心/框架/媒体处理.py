@@ -31,7 +31,7 @@ from 核心.框架.运行状态 import CFG, VOICE_LAST, cfg_get, log, media_dir
 #### 看图 ####
 
 SHOT_CACHE = {}
-SHOT_CACHE_MAX = int(cfg_get("上限.图片描述缓存"))      # 0 = 不限（不清理）
+SHOT_CACHE_MAX = int(cfg_get("框架.上限.图片描述缓存"))      # 0 = 不限（不清理）
 SHOT_LOCK = threading.Lock()
 
 ASK_IMAGE = (
@@ -58,7 +58,7 @@ def _desc_prompt():
 
 def _shot_cfg(key, default=None):
     try:
-        img = CFG.get("image")
+        img = cfg_get("网络梗库.image")
         value = img.get(key)
         return default if value is None or value == "" else value
     except Exception:                             # noqa: BLE001
@@ -179,7 +179,7 @@ def describe_images(urls, limit=None):
 
 def _draw_cfg(key, default=None):
     try:
-        gen = CFG.get("image_gen")
+        gen = cfg_get("网络梗库.image_gen")
         value = gen.get(key)
         return default if value is None or value == "" else value
     except Exception:                             # noqa: BLE001
@@ -191,7 +191,7 @@ def draw_enabled():
 
 
 def _draw_key():
-    gen = CFG.get("image_gen")
+    gen = cfg_get("网络梗库.image_gen")
     key = str(gen["api_key"] or "").strip()
     if not key:                                    # 没单独配就退回对话那把
         key = str(CFG.get("deepseek").get("api_key") or "").strip()
@@ -271,7 +271,7 @@ def draw_generate(prompt, size=None, timeout=None):
                  "Authorization": "Bearer " + key})
     try:
         with urllib.request.urlopen(
-                req, timeout=float(timeout or cfg_get("超时.生图"))) as r:
+                req, timeout=float(timeout or cfg_get("框架.超时.生图"))) as r:
             data = json.loads(r.read())
     except urllib.error.HTTPError as e:
         body = e.read().decode("utf-8", "replace")
@@ -295,7 +295,7 @@ def draw_generate(prompt, size=None, timeout=None):
     elif item.get("url"):
         try:
             with urllib.request.urlopen(item["url"],
-                                        timeout=float(cfg_get("超时.接口长请求"))) as r:
+                                        timeout=float(cfg_get("框架.超时.接口长请求"))) as r:
                 raw = r.read()
         except Exception as e:                    # noqa: BLE001
             return "", "图下载失败：%s" % e
@@ -317,7 +317,7 @@ def draw_generate(prompt, size=None, timeout=None):
 
 FFPROBE = "ffprobe"
 FFMPEG = "ffmpeg"
-TIMEOUT = int(cfg_get("超时.视频解析"))
+TIMEOUT = int(cfg_get("框架.超时.视频解析"))
 
 
 def _run(cmd):
@@ -502,13 +502,13 @@ VOICE_DAY = {"date": "", "count": 0}
 
 def tts_binary():
     """允许用配置覆盖成别的 TTS 命令；默认就用当前解释器跑 edge_tts。"""
-    cfg = CFG.get("voice")
+    cfg = cfg_get("生活现场.voice")
     return cfg["bin"] or ""
 
 
 def tts_say(text):
     """合成一段语音，返回 mp3 路径；失败返回 None（不影响文字回复）。"""
-    cfg = CFG.get("voice")
+    cfg = cfg_get("生活现场.voice")
     out = os.path.join(media_dir("music"), "qq-voice-%d.mp3" % int(time.time() * 1000))
     voice = cfg["voice"]
 
@@ -521,7 +521,7 @@ def tts_say(text):
 
     try:
         result = subprocess.run(cmd, capture_output=True,
-                               timeout=float(cfg_get("超时.语音合成")))
+                               timeout=float(cfg_get("框架.超时.语音合成")))
     except Exception as e:                      # noqa: BLE001
         log("[语音] 调用失败: %s" % e)
         return None
@@ -545,7 +545,7 @@ def tts_say(text):
 
 def maybe_send_voice(kind, target_id, text):
     """要不要发语音由模型判断；群里默认不发（语音带不了 @）。"""
-    cfg = CFG.get("voice")
+    cfg = cfg_get("生活现场.voice")
     if not cfg["enable"]:
         return False
     if kind == "group" and not cfg["allow_group"]:

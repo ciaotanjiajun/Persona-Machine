@@ -81,9 +81,9 @@ def 可用():
 def _开(子=""):
     """这件本事开着没有：总闸 + 这一件自己的开关（配置 auto.douyin / auto.douyin.<子>）。"""
     try:
-        if not bool(cfg_get("auto.douyin.enable")):
+        if not bool(cfg_get("生活现场.auto.douyin.enable")):
             return False
-        if 子 and not bool(cfg_get("auto.douyin.%s.enable" % 子)):
+        if 子 and not bool(cfg_get("生活现场.auto.douyin.%s.enable" % 子)):
             return False
     except Exception:                                  # noqa: BLE001
         return False
@@ -138,7 +138,7 @@ def _存(文):
 def 上限(类):
     限 = dict(默认上限)
     try:
-        配 = cfg_get("auto.douyin.上限") or {}
+        配 = cfg_get("生活现场.auto.douyin.上限") or {}
     except Exception:                                  # noqa: BLE001
         配 = {}
     if isinstance(配, dict):

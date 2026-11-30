@@ -35,7 +35,7 @@ if _人格:
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from 核心.框架.运行状态 import CFG, log
+from 核心.框架.运行状态 import CFG, log, cfg_get
 from 通道.消息通道 import (Handler, heart_age_loop, )
 # 插件服务（定时任务/好友/生活/夜间/日程/学习/梗预热）走「服务表」发现并拉起，
 # 不再 from 核心.插件.X import y_loop 硬 import（彻底解耦，插件可拆仓）。
@@ -126,7 +126,7 @@ def main():
         log("动手通道探测失败: %s" % e)
     log("=" * 56)
     log("DeepSeek x QQ 机器人启动: http://%s:%s%s" % (host, port, CFG.get("listen_path")))
-    if CFG.get("group_enable"):
+    if cfg_get("好友关系.group_enable"):
         group_desc = "开启（@ 必回，其余由模型判断接不接）"
     else:
         group_desc = "关闭"
@@ -136,10 +136,10 @@ def main():
         CFG.get("private_whitelist"),
         CFG.get("private_blacklist"),
         group_desc,
-        CFG.get("group_whitelist"),
+        cfg_get("好友关系.group_whitelist"),
         "群引用: %s | 私聊引用: %s"
-        % ("开" if CFG.get("reply_quote_group") else "关",
-           "开" if CFG.get("reply_quote_private") else "关")))
+        % ("开" if cfg_get("框架.reply_quote_group") else "关",
+           "开" if cfg_get("框架.reply_quote_private") else "关")))
     log("=" * 56)
     try:                       # 群近况、会话历史都是 聊天全档 的视图：全部模块加载完之后再派生
         from 核心.框架.运行状态 import load_group_recent, rebuild_sessions
@@ -162,7 +162,7 @@ def main():
     # 备份和记忆维护都不再单独定时：她睡着以后由「夜间维护」一起做
     # （睡着的时段没人说话、磁盘闲着，正是搬几十上百兆的时候）
     log("备份排在睡眠时段：每夜一份，保留最近 %s 份（不按小时算）"
-        % CFG.get("backup", {}).get("keep", 10))
+        % cfg_get("框架.backup", {}).get("keep", 10))
     srv = ThreadingHTTPServer((host, port), Handler)
     srv.daemon_threads = True
     try:

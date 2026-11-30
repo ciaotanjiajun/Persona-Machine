@@ -559,7 +559,7 @@ def 日志清理(days=None):
     """
     import time as _t
     try:
-        keep_days = float(days if days is not None else cfg_get("记忆.一级天数"))
+        keep_days = float(days if days is not None else cfg_get("记忆学习.记忆.一级天数"))
     except Exception:                                  # noqa: BLE001
         keep_days = 20.0
     cut = _t.time() - keep_days * 86400
@@ -1310,7 +1310,7 @@ def group_at_too_frequent(gid):
     群里连着 @ 好几句，真人也是等他 @ 完一并回，不是一条条追着答。
     默认 45 秒；配成 0 就关掉这道闸。
     """
-    gap = float(CFG.get("group_interject").get(
+    gap = float(cfg_get("好友关系.group_interject").get(
         "at_min_interval_seconds", 45) or 0)
     said = list(GROUP_SAID.get(str(gid)) or [])
     if gap and said and (time.time() - said[-1]) < gap:
@@ -1324,7 +1324,7 @@ def group_too_frequent(gid):
     "接不接"和"这会儿该不该再说一句"都交给读空气（现场里会把这几句摆给她看），
     这里只负责把事实算准。返回 (是不是说得多?, 一句说明)。
     """
-    cfg = CFG.get("group_interject")
+    cfg = cfg_get("好友关系.group_interject")
     key = str(gid)
     now = time.time()
     said = list(GROUP_SAID.get(key) or [])
@@ -1332,7 +1332,7 @@ def group_too_frequent(gid):
     if gap and said and (now - said[-1]) < gap:
         return True, "距上次在群里说话才 %d 秒（要求至少 %d 秒）" % (
             int(now - said[-1]), int(gap))
-    per_hour = int(cfg_get("group_interject.max_per_hour"))
+    per_hour = int(cfg_get("好友关系.group_interject.max_per_hour"))
     recent = [t for t in said if now - t < 3600]
     if per_hour and len(recent) >= per_hour:
         return True, "这一小时已经在群里说了 %d 句（上限 %d）" % (len(recent), per_hour)
@@ -1345,7 +1345,7 @@ def _just_spoke(gid):
     last = GROUP_SPOKE.get(key)
     if not last:
         return False
-    cfg = CFG.get("group_interject")
+    cfg = cfg_get("好友关系.group_interject")
     since_msgs = int(GROUP_SEEN.get(key, 0)) - int(last[1])
     since_secs = time.time() - float(last[0])
     msgs = int(cfg["quiet_messages"] or 0)
@@ -1473,7 +1473,7 @@ def load_user_lines():
     except Exception as e:                             # noqa: BLE001
         log("回填跨会话发言失败: %s" % e)
         return
-    cap = int(cfg_get("上限.跨会话发言条数")) or None       # 0 = 不限
+    cap = int(cfg_get("框架.上限.跨会话发言条数")) or None       # 0 = 不限
     for it in rows:
         uid = str(it.get("uid") or "")
         text = str(it.get("text") or "").strip()
@@ -1636,7 +1636,7 @@ def looks_reply_to_me(text):
 
 def reply_gate(哪类="private"):
     """这一类回复由谁定：必回 / 模型判断 / 预设概率。没写或写错都按必回。"""
-    表 = CFG.get("reply_gate")
+    表 = cfg_get("框架.reply_gate")
     档 = str((表 or {}).get(哪类) or "").strip() if isinstance(表, dict) else ""
     return 档 if 档 in ("必回", "模型判断", "预设概率") else "必回"
 
@@ -1659,7 +1659,7 @@ def 过闸(哪类):
 
 def chance_pass(where=""):
     """预设概率档：掷一次。reply_chance = 1.0 时每次都过。"""
-    概 = CFG.get("reply_chance")
+    概 = cfg_get("框架.reply_chance")
     概 = 1.0 if 概 is None else max(0.0, min(1.0, float(概)))
     if 概 < 1.0 and random.random() >= 概:
         log("[节奏] %s没轮到（预设概率 %d%%），不回" % (where or "", round(概 * 100)))
@@ -1680,7 +1680,7 @@ def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
     "主动搭话概率高"就是模型看 pace_note 当耳旁风、照接不误）。addressed=True
     （这条是冲她来的）不走闸：该回的还是得回。
     """
-    cfg = CFG.get("group_interject")
+    cfg = cfg_get("好友关系.group_interject")
     if not cfg["enable"]:
         return False                     # 关掉插话就是真的不插，不再去问模型
     # 这一句要不要接，按「群里插话」那档定（必回 / 模型判断 → 往下读空气 / 预设概率）。
@@ -1907,7 +1907,7 @@ SEEN = OrderedDict()
 
 SEEN_LOCK = threading.Lock()
 
-SEM = threading.Semaphore(max(1, int(CFG.get("concurrency"))))
+SEM = threading.Semaphore(max(1, int(cfg_get("框架.concurrency"))))
 
 META_STAT = {"heart": 0, "first": True, "last": 0.0,
              # 按号记：一个号一段。多号混成一份的话，一个掉线另一个还在跳，
@@ -2017,7 +2017,7 @@ def dm(key):
 def note_user_msg(key, text):
     st = dm(key)
     now = time.time()
-    cfg = CFG.get("interaction")
+    cfg = cfg_get("情绪引擎.interaction")
     # 隔了这么久没来往，就是新的一段对话：陪聊轮数清零
     fresh = float(cfg["nag_window_minutes"] or 30) * 60
     if st.get("last_bot") and now - float(st["last_bot"]) > fresh:
@@ -2131,7 +2131,7 @@ def private_guard(key, text, mtype, target_id, quote_id):
     note_user_msg(key, text)
     clear_jealous_asked()
 
-    icfg = CFG.get("interaction")
+    icfg = cfg_get("情绪引擎.interaction")
     hints = []        # 现场情况，写进提示词交给模型判断，不再由代码一票否决
 
     # 1) 她自己收过场、本想安静一阵：把"还剩多久"告诉她，回不回由她自己定
@@ -2499,7 +2499,7 @@ def group_chatting(minutes=None):
     这种情况不能再私聊吃醋/追问——明明在群里跟他说得好好的，
     私聊再来一句「你冷落我」就成自相矛盾了。
     """
-    cfg = CFG.get("interaction")
+    cfg = cfg_get("情绪引擎.interaction")
     win = float(minutes if minutes is not None
                 else cfg["group_chat_window_minutes"] or 15) * 60
     now = time.time()
@@ -2762,7 +2762,7 @@ def jealous_message():
     # 她刚在私聊里开口（报备/追问）还在等回音这件事，不再拦她——只写进台词提示里
     # 让她自己掂量（07:50 那次报备完一分钟就在群里说"私聊就装失忆"，太怪）。
 
-    acfg = CFG.get("arbiter")
+    acfg = cfg_get("情绪引擎.arbiter")
     # 同一个"他到底理不理我"只问一遍：她上次抓包之后，只要他还没回私聊，
     # 就不能接着抓——他在群里说十句，她就连着私聊问十遍，那不叫吃醋，那叫刷屏。
     if GLOBAL.get("jealous_asked"):
@@ -2814,7 +2814,7 @@ def paused():
     return bool(GLOBAL.get("pause"))
 
 
-PANEL_MAX = int(cfg_get("self.panel_max_chars")) or 10 ** 9   # 0 = 不限
+PANEL_MAX = int(cfg_get("框架.self.panel_max_chars")) or 10 ** 9   # 0 = 不限
 
 
 def self_panel_text():
@@ -2859,7 +2859,7 @@ def self_panel_for(key):
 
     默认关（文档 P2）。开关在 行为规则.yaml 的 self.panel_inject。
     """
-    if not bool(cfg_get("self.panel_inject")):
+    if not bool(cfg_get("框架.self.panel_inject")):
         return ""
     stamp = "%s:%s" % (time.strftime("%Y-%m-%d"), key)
     if str(GLOBAL.get("panel_injected") or "") == stamp:

@@ -341,7 +341,7 @@ def capability(capability_name, value=None, **kwargs):
     """
     if not enabled():
         return None
-    conf = CFG.get("mcp")
+    conf = cfg_get("框架.mcp")
     mapping = (conf["actions"] or {}).get(capability_name)
     # 本地优先的能力：没有显式映射就别问 MCP，直接让调用方走本机实现
     if capability_name in LOCAL_FIRST and not isinstance(mapping, dict):
@@ -374,7 +374,7 @@ def capability(capability_name, value=None, **kwargs):
 
 
 def enabled():
-    return bool(cfg_get("mcp.enable"))
+    return bool(cfg_get("框架.mcp.enable"))
 
 
 def summary():

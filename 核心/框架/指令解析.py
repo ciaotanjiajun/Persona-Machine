@@ -37,7 +37,7 @@ def _voice(instruction, max_tokens=40):
 
 
 def handle_shell(text, key, mtype, target_id):
-    sh = CFG.get("shell")
+    sh = cfg_get("动作路线.shell")
     if not sh["enable"]:
         return False, None
     low = text.strip().lower()

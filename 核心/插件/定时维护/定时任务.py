@@ -432,7 +432,7 @@ def _greet_scene(uid, st, kind=None, pick=0):
     except Exception:                       # noqa: BLE001
         pass
     # 报备是要克制的：太勤就成了播报
-    gap_min = float(cfg_get("auto.daily_greet.report_min_gap_minutes") or 0)
+    gap_min = float(cfg_get("生活现场.auto.daily_greet.report_min_gap_minutes") or 0)
     last_report = float(st.get("last_report") or 0.0)
     if gap_min and last_report and (now - last_report) < gap_min * 60:
         own.append("你%s刚跟他报备过自己在干嘛，这会儿别再报备了"
@@ -599,7 +599,7 @@ def check_daily_greet():
     他多久没来说话攒成现场，交给模型判断现在想不想开口、开口说什么。
     日程优先：睡、忙的时候不打扰；心情不好时可以干脆不开口。
     """
-    cfg = cfg_get("auto.daily_greet")
+    cfg = cfg_get("生活现场.auto.daily_greet")
     if not cfg["enable"]:
         return
     targets = [str(x) for x in (cfg["targets"] or CFG.get("owners"))]
@@ -613,7 +613,7 @@ def check_daily_greet():
         save_dg_state(st)
 
     # 评估节拍：到点才看一次，省得每 30 秒问一遍模型
-    if now - (st.get("last_check") or 0.0) < float(cfg_get("间隔.问候检查分钟")) * 60:
+    if now - (st.get("last_check") or 0.0) < float(cfg_get("框架.间隔.问候检查分钟")) * 60:
         return
     st["last_check"] = now
     save_dg_state(st)
@@ -877,7 +877,7 @@ def check_backlog():
     接不接只由读空气决定（跟平时群里接话同一个判断），另外两件都交给 AI，
     代码这边只留日程一票否决。
     """
-    cfg = cfg_get("auto.backlog")
+    cfg = cfg_get("生活现场.auto.backlog")
     if not cfg["enable"]:
         return
     ok, _why = check_can_trigger("backlog")
@@ -944,7 +944,7 @@ def check_backlog():
     if not chat:
         return
     if kind == "group":
-        if not CFG.get("group_enable") or not group_allowed(chat):
+        if not cfg_get("好友关系.group_enable") or not group_allowed(chat):
             log("[补看] 群 %s 现在不该说话，这条算了" % chat)
             return
         # 接不接只看读空气（跟平时群里接话同一个判断），不再有秒数/次数硬拦
@@ -974,7 +974,7 @@ def _plan_action():
     from 核心.框架.模型判断 import _query
     from 核心.插件.情绪引擎.情绪引擎 import situation
 
-    auto = CFG.get("auto")
+    auto = cfg_get("生活现场.auto")
     enabled = [k for k in AUTO_KINDS if (auto.get(k) or {}).get("enable")]
     if not enabled:
         return ""
@@ -1121,7 +1121,7 @@ def reply_pending():
 
 def auto_loop():
     """不再按固定间隔排期：每隔几分钟问模型一次「现在想做什么」。"""
-    auto = CFG.get("auto")
+    auto = cfg_get("生活现场.auto")
     if not auto["enable"]:
         log("自动任务未开启")
         return

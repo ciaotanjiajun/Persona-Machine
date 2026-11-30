@@ -15,7 +15,7 @@ import random
 import re
 import time
 
-from 核心.框架.运行状态 import CFG, 机器根, STICKER_LAST, _data_path, log, yaml_dump, yaml_load
+from 核心.框架.运行状态 import CFG, 机器根, STICKER_LAST, _data_path, log, yaml_dump, yaml_load, cfg_get
 
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 STICKER_STATE_PATH = _data_path("表情状态.yaml")
@@ -23,12 +23,12 @@ LIB_PREFIX = "qq-"              # 她收藏的图都用这个前缀，方便和�
 
 
 def _cfg(key, default=None):
-    return CFG.get("sticker").get(key, default)
+    return cfg_get("网络梗库.sticker").get(key, default)
 
 
 def sticker_dir():
     """表情包目录：配置留空时用 <项目>/素材/表情包库，相对路径按项目根解析。"""
-    cfg = CFG.get("sticker")
+    cfg = cfg_get("网络梗库.sticker")
     path = cfg["dir"] or os.path.join("素材", "表情包库")
     if not os.path.isabs(path):
         path = os.path.join(机器根, path)

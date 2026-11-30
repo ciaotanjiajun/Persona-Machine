@@ -177,7 +177,7 @@ def auto_purge():
     """定时清理入口：读配置里的 聊天保留天数，>0 就清。"""
     try:
         from 核心.框架.配置加载 import cfg_get
-        days = int(cfg_get("聊天保留天数") or 0)
+        days = int(cfg_get("框架.聊天保留天数") or 0)
         if days > 0:
             return purge_old(days)
     except Exception:  # noqa: BLE001

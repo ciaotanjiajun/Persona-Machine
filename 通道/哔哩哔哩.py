@@ -136,7 +136,7 @@ def _存(文):
 def 上限(类):
     限 = dict(默认上限)
     try:
-        配 = cfg_get("auto.bili.上限") or {}
+        配 = cfg_get("生活现场.auto.bili.上限") or {}
     except Exception:                                  # noqa: BLE001
         配 = {}
     if isinstance(配, dict):

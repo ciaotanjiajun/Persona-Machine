@@ -29,7 +29,7 @@ from 核心.框架.运行状态 import (cfg_get, check_can_trigger, media_dir, s
 )
 from 核心.插件.生活现场.生活现场 import current_activity
 
-_T_API = float(cfg_get("超时.接口请求"))
+_T_API = float(cfg_get("框架.超时.接口请求"))
 
 # 本机直连用的 opener（不经过任何代理）：协议端在自己机器上，走代理只会 502。
 _直连 = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -89,7 +89,7 @@ def onebot_api(action, timeout=None, **params):
         try:
             这家 = str(条.get("平台") or 平台() or "")
             if 这家 == "抖音":
-                时限 = max(时限, float(cfg_get("超时.抖音发送") or 90))
+                时限 = max(时限, float(cfg_get("框架.超时.抖音发送") or 90))
         except Exception:                     # noqa: BLE001
             pass
     try:
@@ -174,8 +174,8 @@ def forward_text(raw, limit_msgs=None, limit_chars=None):
     ids = collect_forwards(raw)
     if not ids:
         return ""
-    cap_msgs = int(limit_msgs or cfg_get("forward.max_messages"))
-    cap_chars = int(limit_chars or cfg_get("forward.max_chars"))
+    cap_msgs = int(limit_msgs or cfg_get("好友关系.forward.max_messages"))
+    cap_chars = int(limit_chars or cfg_get("好友关系.forward.max_chars"))
     out = []
     for fid in ids[:2]:
         resp = onebot_api("get_forward_msg", id=fid)
@@ -295,7 +295,7 @@ def seg_is_sticker(seg):
 def collect_stickers(message):
     """这条消息里的表情包 url。"""
     out = []
-    limit = int(cfg_get("image.max_per_msg"))
+    limit = int(cfg_get("网络梗库.image.max_per_msg"))
     if isinstance(message, list):
         for seg in message:
             if seg_is_sticker(seg):
@@ -306,7 +306,7 @@ def collect_stickers(message):
 
 
 def collect_images(message):
-    limit = int(cfg_get("image.max_per_msg"))
+    limit = int(cfg_get("网络梗库.image.max_per_msg"))
     urls = []
     if isinstance(message, list):
         for seg in message:
@@ -726,7 +726,7 @@ def 长度预算(incoming="", k=1.0):
     现在按他说了多长来定档，档内再随机：短的就「嗯」一声，长的、
     要他办事的才多说几句——说话的长度本来就该跟着对方走。
     """
-    base = int(CFG.get("reply_hard_chars") or 120)
+    base = int(cfg_get("框架.reply_hard_chars") or 120)
     n = len(re.sub(r"\s", "", str(incoming or "")))
     if n <= 4:
         chars, sents = base * 0.25, 1          # 「嗯」「好」「？」这种，一句打发
@@ -758,7 +758,7 @@ def trim_human(text, budget=None):
     if budget:
         max_sent, hard = int(budget[0]), int(budget[1])
     else:
-        max_sent, hard = TRIM_MAX_SENTENCES, int(CFG.get("reply_hard_chars") or 120)
+        max_sent, hard = TRIM_MAX_SENTENCES, int(cfg_get("框架.reply_hard_chars") or 120)
     keep, total, cut_here = [], 0, False
     for block in re.split(r"\n+", body):
         block = block.strip()
@@ -894,9 +894,9 @@ def split_reply(text, limit):
         return []
     if "```" in text:                 # 带代码块就整条发，拆开没法复制
         return [text]
-    hard = int(CFG.get("reply_hard_chars"))
+    hard = int(cfg_get("框架.reply_hard_chars"))
     limit = hard if limit <= 0 else min(int(limit), hard)
-    piece = int(CFG.get("reply_piece_chars") or 40)     # 一条大概多长
+    piece = int(cfg_get("框架.reply_piece_chars") or 40)     # 一条大概多长
     # 每条长度也抖一下：真人不会每条都恰好一样长
     piece = max(12, int(piece * random.uniform(0.75, 1.35)))
 
@@ -964,7 +964,7 @@ def _quote_streak(kind, target_id):
     """这条还要不要再挂引用/@：刚在同一个群里引用过，就干净发。"""
     if kind != "group":
         return False
-    streak = float(CFG.get("reply_quote_streak_seconds"))
+    streak = float(cfg_get("框架.reply_quote_streak_seconds"))
     last = float(GROUP_QUOTE_LAST.get(str(target_id)) or 0)
     return bool(last) and (time.time() - last) < streak
 
@@ -1065,7 +1065,7 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
     all_ok = True
     chunks = split_reply(text, 0) if split else [str(text).strip()]
     if (split and len(chunks) > 1 and _平台现在() == "抖音"
-            and not CFG.get("reply_split_douyin")):
+            and not cfg_get("框架.reply_split_douyin")):
         # 抖音发一条私信要**起一次无头浏览器点前端**（实测一条 20~35 秒）。
         # 分四段发就是两分钟，对方那边看到的是一句话隔半分钟冒出来 —— 不像人，像卡了。
         # 所以这里给一颗 reply_split_douyin：默认开（用户要的就是分段），
@@ -1223,7 +1223,7 @@ def post_qzone(content, routine=None, images=None):
     if _paused():
         log("[门禁] 这条说说没发：PAUSE 在，只提议不动手")
         return False, "公共门禁拦下：PAUSE 在"
-    if not routine and bool(cfg_get("self.public_require_confirm")):
+    if not routine and bool(cfg_get("框架.self.public_require_confirm")):
         log("[门禁] 这条说说没发：新主题要先问老主顾")
         return False, "公共门禁拦下：新主题需确认"
     pics = [str(p) for p in (images or []) if p]
@@ -1261,7 +1261,7 @@ def send_poke(group_id, user_id):
 
 def handle_poke(event):
     """有人戳机器人：让模型决定要不要戳回去。"""
-    cfg = CFG.get("poke")
+    cfg = cfg_get("好友关系.poke")
     if not cfg["enable"]:
         return
     self_id = str(event.get("self_id") or "")
@@ -1328,7 +1328,7 @@ def do_random_poke():
     if not _ok:
         log("[仲裁] 戳一戳跳过：%s" % _why)
         return
-    cfg = CFG.get("poke")
+    cfg = cfg_get("好友关系.poke")
     if cfg["only_friends"]:
         pool = friend_uins()
         if not pool:
@@ -1352,7 +1352,7 @@ def do_random_poke():
         log("[戳一戳] 随机戳：拿不到群 %s 的成员列表" % gid)
         return
     me = get_self_qq()
-    skip = {str(x) for x in CFG.get("group_blacklist")}
+    skip = {str(x) for x in cfg_get("好友关系.group_blacklist")}
     pool = [str(m.get("user_id")) for m in members
             if m.get("user_id") and str(m.get("user_id")) != me
             and str(m.get("user_id")) not in skip]
@@ -1365,7 +1365,7 @@ def do_random_poke():
 
 def maybe_random_poke(gid, uid):
     """群里说完话，偶尔反手戳一下说话的人。"""
-    cfg = CFG.get("poke")
+    cfg = cfg_get("好友关系.poke")
     if not cfg["enable"] or not gid or not uid:
         return
     from 核心.框架.模型判断 import yes_no
@@ -1485,7 +1485,7 @@ def check_recv_stale(status, 号=""):
     if 记["warned"] < 3:
         记["warned"] += 1
         log("[看门狗] %s 接收通道已哑 %.0f 分钟（心跳还在，消息进不来）" % (号, silent_min))
-    limit = float(cfg_get("watchdog.quiet_minutes"))
+    limit = float(cfg_get("框架.watchdog.quiet_minutes"))
     if not limit or silent_min < limit:
         return
     if now - 记["last_fix"] < 1800:              # 半小时内只修一次，别打成死循环
@@ -1567,7 +1567,7 @@ def heart_age_loop(interval=None):
     从 07:1x 起 QQ 彻底发不出话，看门狗一条都没喊，一直到用户发现「菜单不回」。
     现在心跳里带 status.载荷（QQ 协议端才有），坏满 2 分钟就喊一次。
     """
-    limit = float(cfg_get("watchdog.quiet_minutes") or 10)
+    limit = float(cfg_get("框架.watchdog.quiet_minutes") or 10)
     喊过 = {}
     while True:
         time.sleep(60)
@@ -1755,7 +1755,7 @@ class Handler(BaseHTTPRequestHandler):
         # 两号两结论，所以先把决定权交给人，别让她在群里自说自话。
         if event.get("平台") == "抖音" and str(event.get("message_type") or "") == "group":
             try:
-                接群 = bool(cfg_get("auto.douyin.group.enable"))
+                接群 = bool(cfg_get("生活现场.auto.douyin.group.enable"))
             except Exception:                     # noqa: BLE001
                 接群 = False
             if 接群:

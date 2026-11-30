@@ -221,7 +221,7 @@ def add_memory(qq, text, cap=None, tags=None, hits=None):
         return 0
     qq = str(qq)
     if cap is None:
-        cap = int(cfg_get("memory_max_per_user"))
+        cap = int(cfg_get("记忆学习.memory_max_per_user"))
     with MEM_LOCK:
         items = MEMORY.setdefault(qq, [])
         for it in items:
@@ -414,7 +414,7 @@ def memory_prompt(qq, query=""):
     if hot:
         parts.append("【一直记得的事】\n" + hot)
 
-    _n = int(cfg_get("记忆.检索条数"))
+    _n = int(cfg_get("记忆学习.记忆.检索条数"))
     limit = _n if _n > 0 else 10 ** 9        # 0 = 不限：命中多少给多少
     texts = [str(it.get("text") or "") for it in items]
     ranked = semantic_rank(query, texts, limit)
@@ -441,10 +441,10 @@ def memory_prompt(qq, query=""):
     ranked = sorted(((i, sc * _src_w(items[i])) for i, sc in ranked),
                     key=lambda x: -x[1])
 
-    _cap = int(CFG.get("memory_max_chars") or 0)
+    _cap = int(cfg_get("记忆学习.memory_max_chars") or 0)
     cap = _cap if _cap > 0 else 10 ** 9        # 0 = 不限
     lines, used, picked = [], 0, []
-    floor = float(cfg_get("记忆.相关阈值"))
+    floor = float(cfg_get("记忆学习.记忆.相关阈值"))
     for idx, score in ranked:
         if score <= 0 or score < floor:
             continue
@@ -484,7 +484,7 @@ LEVEL_KEYS = ("一级天数", "二级天数", "三级天数")   # S0→S1→S2�
 
 
 def _days(key):
-    return float(cfg_get("记忆.%s" % key))
+    return float(cfg_get("记忆学习.记忆.%s" % key))
 
 
 def ensure_fields(item):
@@ -508,7 +508,7 @@ def _next_due(rounds):
     （ts 格式只认四位年）。这里把总间隔掐在十年——不是给她设寿命，是不让算术溢出。
     """
     base = _days("一级天数") * 86400
-    factor = float(cfg_get("记忆.间隔倍数")) ** max(0, int(rounds))
+    factor = float(cfg_get("记忆学习.记忆.间隔倍数")) ** max(0, int(rounds))
     return time.time() + min(base * factor, 3650 * 86400)
 
 
@@ -623,8 +623,8 @@ def hot_layer(memories, uid, days=None):
     长期事实 = 永久标签的 + 被提起最多的；摘要 = 最近几天新记进来的。
     每轮都注入这一段，保证她「一直记得这个人是谁、最近发生过什么」。
     """
-    cap = int(cfg_get("记忆.热层字数")) or 10 ** 9        # 0 = 不限
-    span = float(days if days is not None else cfg_get("记忆.摘要天数")) * 86400
+    cap = int(cfg_get("记忆学习.记忆.热层字数")) or 10 ** 9        # 0 = 不限
+    span = float(days if days is not None else cfg_get("记忆学习.记忆.摘要天数")) * 86400
     now = time.time()
     items = [ensure_fields(x) for x in (memories.get(str(uid)) or [])]
 
@@ -855,7 +855,7 @@ def add_self_day(lines):
     with DIARY_LOCK:
         items = DIARY.setdefault(SELF_KEY, [])
         items.append(entry)
-        keep = int(cfg_get("diary.keep") or 0)   # 0 = 一篇不删（日记是她的经验）
+        keep = int(cfg_get("记忆学习.diary.keep") or 0)   # 0 = 一篇不删（日记是她的经验）
         if keep > 0:
             del items[:-keep]
     save_diary()
@@ -1603,7 +1603,7 @@ _YAML.allow_unicode = True
 
 
 def _cfg(key, default=None):
-    node = CFG.get("learning")
+    node = cfg_get("记忆学习.learning")
     return node.get(key, default)
 
 

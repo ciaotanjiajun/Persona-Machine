@@ -162,7 +162,7 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
         if mtype == "private" and _ifn and _ifn(text):
             log("[好友] 这是加好友的系统提示，不当聊天内容：%s" % text)
             if "请求添加你为好友" in text:
-                from 核心.框架.运行状态 import reply_like_human as _rlh0
+                from 核心.框架.运行状态 import reply_like_human as _rlh0, cfg_get
                 _rlh0("private", str(event.get("user_id")),
                       "加就加，别拿验证消息当开场白。", text)
             return False
@@ -175,16 +175,16 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
     _media_ask = False        # 他"先发图/表情，再@人"：要答的是那张图
     fwd_text = ""
     try:
-        if cfg_get("forward.enable"):
+        if cfg_get("好友关系.forward.enable"):
             fwd_text = forward_text(raw)
             if fwd_text:
                 log("[转发] 收到合并转发的聊天记录 %d 行" % len(fwd_text.splitlines()))
     except Exception as e:                    # noqa: BLE001
         log("[转发] 读取失败: %s" % e)
-    images = collect_images(raw) if cfg_get("image.enable") else []
+    images = collect_images(raw) if cfg_get("网络梗库.image.enable") else []
     # 表情包单独一路：不当"发来的图"描述、不做 OCR，只可能被收进表情库
     sticker_urls = (collect_sticker_urls(raw)
-                    if cfg_get("image.enable") else [])
+                    if cfg_get("网络梗库.image.enable") else [])
     videos = collect_videos(raw)
     pre_key = "%s:%s" % (mtype, event.get("group_id") if mtype == "group"
                          else event.get("user_id"))
@@ -195,7 +195,7 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
     try:
         _arch_ok = True
         if mtype == "group":
-            _arch_ok = (CFG.get("group_enable")
+            _arch_ok = (cfg_get("好友关系.group_enable")
                         and group_allowed(event.get("group_id"))
                         and not member_blocked(event.get("user_id")))
         if _arch_ok:
@@ -274,7 +274,7 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
                 # 群不允许/没开，才退回私聊，别把这句话弄丢。
                 _gid_j = str(event.get("group_id")
                              or _GLOBAL.get("last_group_gid") or "")
-                _ok_group = (_gid_j and CFG.get("group_enable")
+                _ok_group = (_gid_j and cfg_get("好友关系.group_enable")
                              and group_allowed(_gid_j))
                 if _ok_group:
                     log("[仲裁] 私聊不回、群里活跃 → 群里当众抓包")
@@ -299,7 +299,7 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
     saved_stickers = (save_incoming_images(pre_key, sticker_urls)
                       if sticker_urls else [])
     image_text = ""
-    if saved_images and cfg_get("image.ocr"):
+    if saved_images and cfg_get("网络梗库.image.ocr"):
         image_text = _ocr_images(saved_images)
     if images:
         _media_fill(pre_key, paths=saved_images, ocr=image_text)
@@ -441,7 +441,7 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
 
     interject = False
     if mtype == "group":
-        if not CFG.get("group_enable"):
+        if not cfg_get("好友关系.group_enable"):
             SKIP_STAT["n"] += 1
             if SKIP_STAT["n"] % 50 == 0:
                 log("群聊已关闭，已忽略 %d 条群消息" % SKIP_STAT["n"])
@@ -467,9 +467,9 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
             uid_g = str(event.get("user_id"))
             from collections import deque
             lines = USER_LINES.setdefault(
-                uid_g, deque(maxlen=(int(cfg_get("上限.跨会话发言条数")) or None)))
+                uid_g, deque(maxlen=(int(cfg_get("框架.上限.跨会话发言条数")) or None)))
             lines.append(text)
-            if CFG.get("group_memory") and len(lines) % 10 == 0:
+            if cfg_get("好友关系.group_memory") and len(lines) % 10 == 0:
                 maybe_auto_memory("group-any:%s" % uid_g, uid_g,
                                   [{"role": "user", "content": x} for x in list(lines)])
         at_me = mentioned_me(raw, self_id)
@@ -485,7 +485,7 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
         at_follow = False
         try:
             _gid = str(gid)
-            _win = float(cfg_get("group_interject.at_follow_seconds"))
+            _win = float(cfg_get("好友关系.group_interject.at_follow_seconds"))
             if (at_me and not _strip_my_mentions(text, self_id)
                     and not images and not videos and not sticker_urls):
                 AT_PENDING[_gid] = (str(event.get("user_id")), time.time())
@@ -607,7 +607,7 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
                         at_blank = False
                         _prev_ask = _prev
             log("被 @ 了（群 %s）" % gid)
-        elif CFG.get("group_at_only"):
+        elif cfg_get("好友关系.group_at_only"):
             if not _is_owner_command(_strip_my_mentions(text, self_id),
                                      is_admin(event.get("user_id"))):
                 return False
@@ -1130,7 +1130,7 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
                       _voice("老主顾想看你对他的记忆，可你一条都没记。"
                              "用一句话应一声。"))
             return False
-        cap = int(cfg_get("memory_max_per_user"))
+        cap = int(cfg_get("记忆学习.memory_max_per_user"))
         recent = sorted(items, key=lambda x: float(x.get("last_used") or 0))[:]
         cap_text = ("上限 %d" % cap) if cap else "不限条数"
         lines = ["共 %d 条，%s，这里列最近提过的 %d 条："
@@ -1440,7 +1440,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             "挑最要紧的一两句说，剩下的他要就再问。\n"
             "QQ 没有加粗和标题：别打 **、##、- 这些符号——屏幕上只会出现一堆星号。\n"
             "别先复述他问什么（「你要提示词是吧」「关于这个问题」），开口就说事。"
-            % int(cfg_get("reply_hard_chars") or 120))
+            % int(cfg_get("框架.reply_hard_chars") or 120))
         _sit = situation()
         # 日程优先：先说她在干什么、忙不忙，情绪是叠加在这之上的
         if _sit["phase"] == "busy":
@@ -1498,7 +1498,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             # 私聊说的也记进 USER_LINES：群聊那边才看得见他刚在私聊里说过什么
             # 〔私聊〕这个标是给群聊那边看的：认人用，内容不许搬进群
             _ul = USER_LINES.setdefault(
-                str(event.get("user_id")), deque(maxlen=(int(cfg_get("上限.跨会话发言条数")) or None)))
+                str(event.get("user_id")), deque(maxlen=(int(cfg_get("框架.上限.跨会话发言条数")) or None)))
             _line = "〔私聊〕" + str(text)
             if not _ul or list(_ul)[-1] != _line:
                 _ul.append(_line)
@@ -1685,7 +1685,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                               "别去 .cache/thumbnails 或系统里用 ls/find 猜哪张是对方的图。")
             system_prompt += ("\n\n【对话对象】对方是你的老主顾、也是熟人，能给你结账的那种。"
                               "对他可以给折扣、可以损得更狠，也可以讨赏；他让你白干你就抱怨两句再照做。")
-            if cfg_get("agent.enable"):
+            if cfg_get("动作路线.agent.enable"):
                 system_prompt += ("\n\n【能操作这台电脑】你能直接在这台 Linux 机器上跑命令。"
                                   "对方让你开程序、搜东西、查状态、改设置、看文件时，"
                                   "先调 run_command 真的去做，拿到结果再说一句人话。"
@@ -1952,7 +1952,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         # 先亮「正在输入…」再生：真人是打着字出来的，凭空弹一整段太像机器。
         # 私聊才有这个状态；群聊接口不收群号。
         _typing(mtype, target_id, True)
-        use_agent = is_owner and cfg_get("agent.enable")
+        use_agent = is_owner and cfg_get("动作路线.agent.enable")
         # 这轮要是只甩了个链接过来，内容已经在手里了：不给她工具，
         # 免得她再去 which/xdg-open/截图，折腾半天回一句「没搞定」。
         if _bili_note and not re.sub(r"https?://\S+", "",
@@ -2034,7 +2034,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             # （日常 add_memory + 记忆卡片按期老化），上下文只是这一次能发多少。
             hist_now = get_history(key)
             # 历史不再有轮数上限，所以按「又攒了多少条」来触发写日记
-            every = max(10, int(cfg_get("diary.every_messages")))
+            every = max(10, int(cfg_get("记忆学习.diary.every_messages")))
             seen = DIARY_SEEN.get(key, 0)
             if len(hist_now) - seen >= every:
                 DIARY_SEEN[key] = len(hist_now)
@@ -2071,7 +2071,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         if not need_confirm:
             time.sleep(random.uniform(0.4, 1.0))
             maybe_send_sticker(mtype, target_id, reply)
-    if cfg_get("learning.record_own") and not need_confirm:
+    if cfg_get("记忆学习.learning.record_own") and not need_confirm:
         record_sample("own", reply)          # 默认关：自己学自己容易越走越偏
     if mtype == "group":
         LAST_GROUP_REPLY[str(event.get("group_id"))] = time.time()

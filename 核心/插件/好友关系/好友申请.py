@@ -35,7 +35,7 @@ def is_friend_note(text):
 
 
 def _auto_ok():
-    return bool((CFG.get("interaction") or {}).get("auto_accept_friend"))
+    return bool((cfg_get("情绪引擎.interaction") or {}).get("auto_accept_friend"))
 
 
 def _notify_owner(line):
@@ -96,7 +96,7 @@ def _owner_list():
 def _group_blocked(gid):
     """这个群在不在黑名单里。"""
     gid = str(gid or "")
-    bl = [str(x) for x in (CFG.get("group_blacklist") or [])]
+    bl = [str(x) for x in (cfg_get("好友关系.group_blacklist") or [])]
     return gid in bl
 
 

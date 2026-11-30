@@ -77,6 +77,7 @@ from 核心.框架.配置加载 import (group_allowed, is_admin, member_blocked,
                            private_allowed)
 
 from 核心.框架.运行状态 import look_text as _look_text
+from 核心.框架.运行状态 import cfg_get
 from 核心.框架.运行状态 import group_ctx_text as _ctx_text
 from 核心.框架.运行状态 import GLOBAL as _GLOBAL
 from 核心.框架.运行状态 import (_data_path, APPS, AUTO_MEM_COUNT, bump_epoch, drain_pending, jealous_message,
@@ -418,7 +419,7 @@ def deepseek_quick(prompt, max_tokens=8, temperature=0.2):
     if _th:
         payload["thinking"] = _th
     try:
-        data = http_json(url, payload, key, timeout=float(cfg_get("超时.接口长请求")))
+        data = http_json(url, payload, key, timeout=float(cfg_get("框架.超时.接口长请求")))
         return (data["choices"][0]["message"].get("content") or "").strip()
     except Exception as e:
         if "429" in str(e):
@@ -432,7 +433,7 @@ def deepseek_quick(prompt, max_tokens=8, temperature=0.2):
 
 def maybe_auto_memory(key, uid, hist):
     """每聊 N 轮，让模型提炼一句人话存进记忆卡片。"""
-    cfg = CFG.get("auto_memory")
+    cfg = cfg_get("记忆学习.auto_memory")
     if not cfg["enable"]:
         return
     if cfg["private_only"] and not str(key).startswith("private:"):
@@ -644,7 +645,7 @@ def _strip_my_mentions(text, self_id):
 
 
 def maybe_write_diary(key, uid, hist, reason="full", force=False):
-    cfg = CFG.get("diary")
+    cfg = cfg_get("记忆学习.diary")
     if not cfg["enable"]:
         return
     if cfg["private_only"] and not str(key).startswith("private:"):
@@ -724,16 +725,16 @@ def _write_diary(uid, hist, reason):
     with _lc("记忆.DIARY_LOCK", _NoLock()):
         items = _lc("记忆.DIARY", {}).setdefault(str(uid), [])
         items.append(entry)
-        keep = int(cfg_get("diary.keep"))
+        keep = int(cfg_get("记忆学习.diary.keep"))
         del items[:-keep]
     save_diary()
     log("[日记] 写入 %s（%s，%d 字）：%s" % (uid, reason, len(text), text.replace("\n", " ")))
 
 def _ocr_images(paths):
     """对刚收到的图做 OCR，把认出来的字拼成一句话给模型（认字慢，限张数限字数）。"""
-    limit = max(1, int(cfg_get("image.ocr_max_per_msg")))
-    max_chars = int(cfg_get("image.ocr_max_chars"))
-    max_kb = float(cfg_get("image.ocr_max_kb"))
+    limit = max(1, int(cfg_get("网络梗库.image.ocr_max_per_msg")))
+    max_chars = int(cfg_get("网络梗库.image.ocr_max_chars"))
+    max_kb = float(cfg_get("网络梗库.image.ocr_max_kb"))
     got = []
     for path in list(paths)[:limit]:
         try:
@@ -1325,7 +1326,7 @@ def web_search_tool_run(query):
     if time.time() - SEARCH_GATE["ts"] < 60:
         return "魔力还没恢复（60 秒内只能查一次），这次别查了，直接凭你已知的答"
     if "天气" in q:
-        city = CFG.get("weather_city")
+        city = cfg_get("网络梗库.weather_city")
         m = re.search(r"(北京|上海|广州|深圳|杭州|南京|成都|武汉|西安|重庆|天津|苏州|长沙|"
                       r"青岛|大连|厦门|昆明|哈尔滨|沈阳|郑州|济南|合肥|福州|南昌|太原|"
                       r"石家庄|贵阳|南宁|兰州|乌鲁木齐|呼和浩特|拉萨|银川|西宁|海口|三亚)", q)
@@ -1594,7 +1595,7 @@ def _route_result(goal, used, content):
 
 
 def agent_turn(messages, key, mtype, target_id, uid="", goal=""):
-    cfg = CFG.get("agent")
+    cfg = cfg_get("动作路线.agent")
     rounds = int(cfg["max_rounds"] or 3)
     used = []                       # 这一轮走过哪几步：成功就记成路线
     for _ in range(rounds + 1):
@@ -2077,16 +2078,16 @@ def handle_message(event, sem):
         _media_ask = False        # 他"先发图/表情，再@人"：要答的是那张图
         fwd_text = ""
         try:
-            if cfg_get("forward.enable"):
+            if cfg_get("好友关系.forward.enable"):
                 fwd_text = forward_text(raw)
                 if fwd_text:
                     log("[转发] 收到合并转发的聊天记录 %d 行" % len(fwd_text.splitlines()))
         except Exception as e:                    # noqa: BLE001
             log("[转发] 读取失败: %s" % e)
-        images = collect_images(raw) if cfg_get("image.enable") else []
+        images = collect_images(raw) if cfg_get("网络梗库.image.enable") else []
         # 表情包单独一路：不当"发来的图"描述、不做 OCR，只可能被收进表情库
         sticker_urls = (collect_sticker_urls(raw)
-                        if cfg_get("image.enable") else [])
+                        if cfg_get("网络梗库.image.enable") else [])
         videos = collect_videos(raw)
         pre_key = "%s:%s" % (mtype, event.get("group_id") if mtype == "group"
                              else event.get("user_id"))
@@ -2097,7 +2098,7 @@ def handle_message(event, sem):
         try:
             _arch_ok = True
             if mtype == "group":
-                _arch_ok = (CFG.get("group_enable")
+                _arch_ok = (cfg_get("好友关系.group_enable")
                             and group_allowed(event.get("group_id"))
                             and not member_blocked(event.get("user_id")))
             if _arch_ok:
@@ -2176,7 +2177,7 @@ def handle_message(event, sem):
                     # 群不允许/没开，才退回私聊，别把这句话弄丢。
                     _gid_j = str(event.get("group_id")
                                  or _GLOBAL.get("last_group_gid") or "")
-                    _ok_group = (_gid_j and CFG.get("group_enable")
+                    _ok_group = (_gid_j and cfg_get("好友关系.group_enable")
                                  and group_allowed(_gid_j))
                     if _ok_group:
                         log("[仲裁] 私聊不回、群里活跃 → 群里当众抓包")
@@ -2201,7 +2202,7 @@ def handle_message(event, sem):
         saved_stickers = (save_incoming_images(pre_key, sticker_urls)
                           if sticker_urls else [])
         image_text = ""
-        if saved_images and cfg_get("image.ocr"):
+        if saved_images and cfg_get("网络梗库.image.ocr"):
             image_text = _ocr_images(saved_images)
         if images:
             _media_fill(pre_key, paths=saved_images, ocr=image_text)
@@ -2257,7 +2258,7 @@ def handle_message(event, sem):
         interject = False
         quote_me = False
         if mtype == "group":
-            if not CFG.get("group_enable"):
+            if not cfg_get("好友关系.group_enable"):
                 SKIP_STAT["n"] += 1
                 if SKIP_STAT["n"] % 50 == 0:
                     log("群聊已关闭，已忽略 %d 条群消息" % SKIP_STAT["n"])
@@ -2285,10 +2286,10 @@ def handle_message(event, sem):
             if text:
                 uid_g = str(event.get("user_id"))
                 lines = USER_LINES.setdefault(
-                    uid_g, deque(maxlen=(int(cfg_get("上限.跨会话发言条数")) or None)))
+                    uid_g, deque(maxlen=(int(cfg_get("框架.上限.跨会话发言条数")) or None)))
                 lines.append(text)
                 # 群聊也长记忆：按账号算，每 10 条提炼一次
-                if CFG.get("group_memory") and len(lines) % 10 == 0:
+                if cfg_get("好友关系.group_memory") and len(lines) % 10 == 0:
                     maybe_auto_memory("group-any:%s" % uid_g, uid_g,
                                       [{"role": "user", "content": x} for x in list(lines)])
             at_me = mentioned_me(raw, self_id)
@@ -2318,7 +2319,7 @@ def handle_message(event, sem):
             # 于是她连着插进别人正聊的别的事——群里看着就是乱回。
             try:
                 _gid = str(gid)
-                _win = float(cfg_get("group_interject.at_follow_seconds"))
+                _win = float(cfg_get("好友关系.group_interject.at_follow_seconds"))
                 if (at_me and not _strip_my_mentions(text, self_id)
                         and not images and not videos and not sticker_urls):
                     AT_PENDING[_gid] = (str(event.get("user_id")), time.time())
@@ -2471,7 +2472,7 @@ def handle_message(event, sem):
                             _prev_ask = _prev
                             log("[@] 他只@了一下，接的是他刚才那句：%s" % _prev)
                 log("被 @ 了（群 %s）" % gid)
-            elif CFG.get("group_at_only"):
+            elif cfg_get("好友关系.group_at_only"):
                 # 就算开了「只有 @ 才回」，主人的指令也照做
                 if not _is_owner_command(_strip_my_mentions(text, self_id),
                                          is_admin(event.get("user_id"))):
@@ -2941,7 +2942,7 @@ def handle_message(event, sem):
                           _voice("老主顾想看你对他的记忆，可你一条都没记。"
                                  "用一句话应一声。"))
                 return
-            cap = int(cfg_get("memory_max_per_user"))
+            cap = int(cfg_get("记忆学习.memory_max_per_user"))
             recent = sorted(items, key=lambda x: float(x.get("last_used") or 0))[:]
             cap_text = ("上限 %d" % cap) if cap else "不限条数"
             lines = ["共 %d 条，%s，这里列最近提过的 %d 条："
@@ -3146,7 +3147,7 @@ def handle_message(event, sem):
                 "挑最要紧的一两句说，剩下的他要就再问。\n"
                 "QQ 没有加粗和标题：别打 **、##、- 这些符号——屏幕上只会出现一堆星号。\n"
                 "别先复述他问什么（「你要提示词是吧」「关于这个问题」），开口就说事。"
-                % int(cfg_get("reply_hard_chars") or 120))
+                % int(cfg_get("框架.reply_hard_chars") or 120))
             _sit = situation()
             # 日程优先：先说她在干什么、忙不忙，情绪是叠加在这之上的
             if _sit["phase"] == "busy":
@@ -3204,7 +3205,7 @@ def handle_message(event, sem):
                 # 私聊说的也记进 USER_LINES：群聊那边才看得见他刚在私聊里说过什么
                 # 〔私聊〕这个标是给群聊那边看的：认人用，内容不许搬进群
                 _ul = USER_LINES.setdefault(
-                    str(event.get("user_id")), deque(maxlen=(int(cfg_get("上限.跨会话发言条数")) or None)))
+                    str(event.get("user_id")), deque(maxlen=(int(cfg_get("框架.上限.跨会话发言条数")) or None)))
                 _line = "〔私聊〕" + str(text)
                 if not _ul or list(_ul)[-1] != _line:
                     _ul.append(_line)
@@ -3390,7 +3391,7 @@ def handle_message(event, sem):
                                   "别去 .cache/thumbnails 或系统里用 ls/find 猜哪张是对方的图。")
                 system_prompt += ("\n\n【对话对象】对方是你的老主顾、也是熟人，能给你结账的那种。"
                                   "对他可以给折扣、可以损得更狠，也可以讨赏；他让你白干你就抱怨两句再照做。")
-                if cfg_get("agent.enable"):
+                if cfg_get("动作路线.agent.enable"):
                     system_prompt += ("\n\n【能操作这台电脑】你能直接在这台 Linux 机器上跑命令。"
                                       "对方让你开程序、搜东西、查状态、改设置、看文件时，"
                                       "先调 run_command 真的去做，拿到结果再说一句人话。"
@@ -3654,7 +3655,7 @@ def handle_message(event, sem):
             # 先亮「正在输入…」再生：真人是打着字出来的，凭空弹一整段太像机器。
             # 私聊才有这个状态；群聊接口不收群号。
             _typing(mtype, target_id, True)
-            use_agent = is_owner and cfg_get("agent.enable")
+            use_agent = is_owner and cfg_get("动作路线.agent.enable")
             # 这轮要是只甩了个链接过来，内容已经在手里了：不给她工具，
             # 免得她再去 which/xdg-open/截图，折腾半天回一句「没搞定」。
             if _bili_note and not re.sub(r"https?://\S+", "",
@@ -3736,7 +3737,7 @@ def handle_message(event, sem):
                 # （日常 add_memory + 记忆卡片按期老化），上下文只是这一次能发多少。
                 hist_now = get_history(key)
                 # 历史不再有轮数上限，所以按「又攒了多少条」来触发写日记
-                every = max(10, int(cfg_get("diary.every_messages")))
+                every = max(10, int(cfg_get("记忆学习.diary.every_messages")))
                 seen = DIARY_SEEN.get(key, 0)
                 if len(hist_now) - seen >= every:
                     DIARY_SEEN[key] = len(hist_now)
@@ -3773,7 +3774,7 @@ def handle_message(event, sem):
             if not need_confirm:
                 time.sleep(random.uniform(0.4, 1.0))
                 maybe_send_sticker(mtype, target_id, reply)
-        if cfg_get("learning.record_own") and not need_confirm:
+        if cfg_get("记忆学习.learning.record_own") and not need_confirm:
             record_sample("own", reply)          # 默认关：自己学自己容易越走越偏
         if mtype == "group":
             LAST_GROUP_REPLY[str(event.get("group_id"))] = time.time()
