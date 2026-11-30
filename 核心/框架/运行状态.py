@@ -990,6 +990,9 @@ BEHAVIOR_PATH = _data_path("行为规则.yaml")
 # 出话规矩 + 平台对接（2026-11-30 用户：照 AstrBot 的 platform_settings 重组）：
 # 出话是所有插件共用的出口（字数/分条/引用/回不回），不属于任何插件也不属于机器参数
 PLATFORM_PATH = _data_path("平台配置.yaml")
+# 换装皮肤（2026-11-30 用户：「说了换装是插件了，怎么还在人设里面有服饰」）：
+# 配色 + 服饰 是「她穿什么」（可换、可插件），不该在 人设卡片.yaml 里
+OUTFIT_PATH = _data_path("换装皮肤.yaml")
 # 通用禁令一个人格就一套，跟账号无关：放 数据/ 外层，所有账号共用同一份。
 RULES_PATH = _machine_path("通用规则.yaml")
 PARAMS_PATH = _machine_path("参数配置.yaml")   # 只剩基础节奏（线程节拍/缓存/日志），机器级、账号通用
@@ -1004,8 +1007,8 @@ LOG_PATH = os.path.join(LOG_DIR, "bot.log")
 from 核心.框架.配置加载 import (NETWORK_KEYS, 网络缺什么, Watcher, load as _load_cfg,
                           required_missing)
 
-CFG = _load_cfg([PERSONA_PATH, REPLY_PATH, RULES_PATH, PLATFORM_PATH, BEHAVIOR_PATH,
-                 PARAMS_PATH],
+CFG = _load_cfg([PERSONA_PATH, REPLY_PATH, RULES_PATH, PLATFORM_PATH, OUTFIT_PATH,
+                 BEHAVIOR_PATH, PARAMS_PATH],
                 secrets_path=SECRETS_PATH, network_path=NETWORK_PATH,
                 legacy_path=LEGACY_CONFIG_PATH)
 
@@ -1161,8 +1164,9 @@ def cfg_get(path):
     return node
 
 
-_CFG_WATCHER = Watcher(PERSONA_PATH, REPLY_PATH, RULES_PATH, PLATFORM_PATH, BEHAVIOR_PATH,
-                       PARAMS_PATH, SECRETS_PATH, NETWORK_PATH, LEGACY_CONFIG_PATH)
+_CFG_WATCHER = Watcher(PERSONA_PATH, REPLY_PATH, RULES_PATH, PLATFORM_PATH, OUTFIT_PATH,
+                       BEHAVIOR_PATH, PARAMS_PATH, SECRETS_PATH, NETWORK_PATH,
+                       LEGACY_CONFIG_PATH)
 
 
 def maybe_reload_config():
@@ -1170,8 +1174,8 @@ def maybe_reload_config():
     changed = _CFG_WATCHER.changed()
     if not changed:
         return
-    new = _load_cfg([PERSONA_PATH, REPLY_PATH, RULES_PATH, PLATFORM_PATH, BEHAVIOR_PATH,
-                     PARAMS_PATH],
+    new = _load_cfg([PERSONA_PATH, REPLY_PATH, RULES_PATH, PLATFORM_PATH, OUTFIT_PATH,
+                     BEHAVIOR_PATH, PARAMS_PATH],
                     secrets_path=SECRETS_PATH, network_path=NETWORK_PATH,
                     legacy_path=LEGACY_CONFIG_PATH)
     miss = required_missing(new)

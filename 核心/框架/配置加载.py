@@ -31,7 +31,12 @@ NETWORK_REQUIRED = ("listen_host", "listen_port", "listen_path")
 # 少任何一项，启动入口逐条报出来并退出：宁可开不起来，也不要带着默认值跑。
 REQUIRED = {
     "人设卡片.yaml": (
-        "persona", "名字", "外貌", "配色", "服饰",
+        "persona", "名字", "外貌",
+    ),
+    # 换装皮肤（2026-11-30 用户：「说了换装是插件了，怎么还在人设里面有服饰」）：
+    # 配色 + 服饰 是「她穿什么」（可换、可插件），不该在 人设卡片.yaml 里
+    "换装皮肤.yaml": (
+        "配色", "服饰",
     ),
     "模型配置.yaml": (
         "context_forget", "context_messages", "context_min_keep",
