@@ -1917,6 +1917,120 @@ def 拨扩展(键, 开, 要求人格=""):
     return 扩展页(看)
 
 
+# ---------------------------------------------------------------- 插件管理
+def _外部插件目录():
+    """外部插件目录：配置里 外部插件目录 指定，默认 ~/.persona-plugins/。"""
+    try:
+        import yaml as _y
+        路 = os.path.join(数据根, "参数配置.yaml")
+        with open(路, encoding="utf-8") as f:
+            配 = _y.safe_load(f) or {}
+        return os.path.expanduser(配.get("外部插件目录") or "~/.persona-plugins")
+    except Exception:                      # noqa: BLE001
+        return os.path.expanduser("~/.persona-plugins")
+
+
+def _内置插件目录():
+    return os.path.join(机器根, "核心", "插件")
+
+
+def _扫插件目录(根, 来源):
+    """扫一个插件根目录，返回 [{名,文件,来源,路径,大小,时间}]。不解析内容。"""
+    出 = []
+    if not 根 or not os.path.isdir(根):
+        return 出
+    for 条目 in sorted(os.listdir(根)):
+        if 条目.startswith(("_", ".")):
+            continue
+        全 = os.path.join(根, 条目)
+        收 = []
+        if os.path.isfile(全) and 条目.endswith(".py"):
+            收.append((条目, 全))
+        elif os.path.isdir(全):
+            for 子 in sorted(os.listdir(全)):
+                子路 = os.path.join(全, 子)
+                if 子.startswith(("_", ".")) or not 子.endswith(".py"):
+                    continue
+                if os.path.isfile(子路):
+                    收.append((条目 + "/" + 子, 子路))
+        for 显示, 路 in 收:
+            try:
+                st = os.stat(路)
+                出.append({
+                    "名": 显示[:-3] if 显示.endswith(".py") else 显示,
+                    "文件": 显示, "来源": 来源, "路径": 路,
+                    "大小": st.st_size, "时间": int(st.st_mtime),
+                })
+            except Exception:              # noqa: BLE001
+                pass
+    return 出
+
+
+def 插件们():
+    """插件列表：外部（可导入/删/重载）+ 内置（随框架）。"""
+    出 = _扫插件目录(_外部插件目录(), "外部")
+    出 += _扫插件目录(_内置插件目录(), "内置")
+    return {"ok": True, "外部目录": _外部插件目录(), "插件": 出}
+
+
+def _安全文件名(名):
+    import re as _re
+    名 = os.path.basename(str(名 or "").strip())
+    名 = _re.sub(r'[\\/:*?"<>|\s]', "_", 名)
+    if not 名.endswith(".py"):
+        名 += ".py"
+    if 名.startswith("_"):
+        名 = "插件" + 名
+    return 名[:80]
+
+
+def 导入插件(内容=None, 链接=None, 文件名=""):
+    """导入一个插件到外部目录。内容=文本 / 链接=URL 拉取。返回落盘路径。"""
+    目录 = _外部插件目录()
+    os.makedirs(目录, exist_ok=True)
+    名 = _安全文件名(文件名)
+    if 链接:
+        链 = str(链接).strip()
+        # GitHub 网页链接 → raw 直链
+        if "github.com" in 链 and "/blob/" in 链:
+            链 = 链.replace("github.com", "raw.githubusercontent.com").replace("/blob/", "/")
+        try:
+            import urllib.request as _u
+            req = _u.Request(链, headers={"User-Agent": "persona-machine"})
+            with _u.urlopen(req, timeout=20) as r:
+                内容 = r.read().decode("utf-8", "replace")
+            if not 文件名:
+                名 = _安全文件名(链.rstrip("/").rsplit("/", 1)[-1])
+        except Exception as e:             # noqa: BLE001
+            raise ValueError("链接拉取失败：%s" % e)
+    if not 内容 or not str(内容).strip():
+        raise ValueError("没有内容（要么粘代码，要么给链接）")
+    内容 = str(内容)
+    # 基本体检：得像 python、得有 @注册插件（否则装了也不生效）
+    if "@注册插件" not in 内容:
+        raise ValueError("这不是一个插件：里面没有 @注册插件（照 插件模板.py 写）")
+    路 = os.path.join(目录, 名)
+    i = 1
+    while os.path.exists(路):              # 重名加序号
+        路 = os.path.join(目录, "%s_%d.py" % (名[:-3], i))
+        i += 1
+    with open(路, "w", encoding="utf-8") as f:
+        f.write(内容)
+    return {"ok": True, "输出": "已导入：%s" % os.path.basename(路), "路径": 路}
+
+
+def 删除插件(路径):
+    """删一个外部插件（只准删外部目录里的，内置不给删）。"""
+    路 = os.path.realpath(str(路径 or ""))
+    外 = os.path.realpath(_外部插件目录())
+    if not 路.startswith(外 + os.sep):
+        raise ValueError("只能删外部插件（%s）里的" % os.path.basename(外))
+    if not os.path.isfile(路):
+        raise ValueError("没这个文件")
+    os.remove(路)
+    return {"ok": True, "输出": "已删除：%s" % os.path.basename(路)}
+
+
 # ---------------------------------------------------------------- 容量
 def _备份目录们():
     """备份/ 下那些「20261120_002821」形式的目录，按时间新到旧。"""
@@ -2429,6 +2543,8 @@ def 网页(端口=0, 地址="", 开浏览器=True):
                                   "日志读不出来")
             if 路 == "/api/clean":
                 return self._安全(容量页, "容量算不出来")
+            if 路 == "/api/plugins":
+                return self._安全(插件们, "插件列表读不出")
             if 路 == "/favicon.ico":
                 # 浏览器一定会来要一次图标，没有就吃一个 404 —— 干脆给个空 204，
                 # 控制台不该在 console 里留红字
@@ -2546,6 +2662,57 @@ def 网页(端口=0, 地址="", 开浏览器=True):
                     return self._回(json.dumps(
                         {"ok": False, "message": "%s: %s" % (type(e).__name__, e)},
                         ensure_ascii=False))
+                return self._回(json.dumps(出, ensure_ascii=False, default=str))
+            if 路 == "/api/plugins/import":
+                try:
+                    出 = 导入插件(体.get("内容"), 体.get("链接"), 体.get("文件名") or "")
+                except Exception as e:  # noqa: BLE001
+                    return self._回(json.dumps(
+                        {"ok": False, "message": "%s: %s" % (type(e).__name__, e)},
+                        ensure_ascii=False))
+                return self._回(json.dumps(出, ensure_ascii=False, default=str))
+            if 路 == "/api/plugins/delete":
+                try:
+                    出 = 删除插件(体.get("路径") or "")
+                except Exception as e:  # noqa: BLE001
+                    return self._回(json.dumps(
+                        {"ok": False, "message": "%s: %s" % (type(e).__name__, e)},
+                        ensure_ascii=False))
+                return self._回(json.dumps(出, ensure_ascii=False, default=str))
+            if 路 == "/api/plugins/reload":
+                # 热重载一个插件：走机器人进程里那个加载器（改完文件不用重启整机）
+                try:
+                    import importlib.util as _ilu
+                    名 = 体.get("名") or ""
+                    # 控制台是另一进程，重载要机器人那边做：发一个「内部信号」最稳的是
+                    # 写插件状态 + 让机器人自己 reload。这里退一步：把文件重写时间戳摸一下
+                    # 不够，就直接告诉用户「重启生效」，热重载由机器人「插件」指令做。
+                    # 为不骗人，能真重载就真重载：如果控制台和机器人同进程（少见）才直接 reload。
+                    from 核心.框架.插件加载器 import 取加载器
+                    加载 = 取加载器(None)
+                    完 = 加载.重载(名)
+                    出 = {"ok": bool(完), "输出": ("已重载：%s" % 名) if 完 else ("没找到或重载失败：%s" % 名)}
+                except Exception as e:  # noqa: BLE001
+                    出 = {"ok": False, "message": "热重载要在机器人进程里做，请用机器人「插件 重载 名字」或重启：%s" % e}
+                return self._回(json.dumps(出, ensure_ascii=False, default=str))
+            if 路 == "/api/plugins/toggle":
+                try:
+                    import json as _j
+                    状态路 = os.path.join(数据根, "插件状态.json")
+                    try:
+                        with open(状态路, encoding="utf-8") as f:
+                            状态 = _j.load(f) or {}
+                    except Exception:      # noqa: BLE001
+                        状态 = {}
+                    名 = 体.get("名") or ""
+                    if not 名:
+                        raise ValueError("没给插件名")
+                    状态[名] = bool(体.get("开"))
+                    with open(状态路, "w", encoding="utf-8") as f:
+                        _j.dump(状态, f, ensure_ascii=False, indent=2)
+                    出 = {"ok": True, "输出": "%s 已设为 %s（重启或热重载后生效）" % (名, "启用" if 状态[名] else "停用")}
+                except Exception as e:  # noqa: BLE001
+                    出 = {"ok": False, "message": "%s: %s" % (type(e).__name__, e)}
                 return self._回(json.dumps(出, ensure_ascii=False, default=str))
             if 路 == "/api/params":
                 档 = 体.get("档") or "机器"

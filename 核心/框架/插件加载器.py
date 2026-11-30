@@ -93,6 +93,51 @@ class 插件加载器:
         self._排序()
         return self.已载
 
+    def 载入外部(self, 目录) -> list:
+        """扫外部插件目录里每个 .py，按文件路径 import（不依赖 核心.插件 包）。
+
+        别人写插件：把 .py 丢进外部目录（默认 ~/.persona-plugins/）即生效，
+        不用碰主仓库、不用管包路径。每个 .py 顶层 @注册插件 自动登记。
+        支持二级子目录（按类分组），也支持直接平铺 .py。
+        """
+        import importlib.util
+        if not 目录 or not os.path.isdir(目录):
+            return []
+        外部前缀 = "外部插件"
+        已载 = []
+        # 收集要加载的 .py：平铺的 + 二级子目录里的
+        待载 = []   # (显示名, 文件路径)
+        for 条目 in sorted(os.listdir(目录)):
+            全 = os.path.join(目录, 条目)
+            if 条目.startswith(("_", ".")):
+                continue
+            if os.path.isfile(全) and 条目.endswith(".py"):
+                待载.append((os.path.splitext(条目)[0], 全))
+            elif os.path.isdir(全):
+                for 子 in sorted(os.listdir(全)):
+                    子路 = os.path.join(全, 子)
+                    if 子.startswith(("_", ".")) or not os.path.isfile(子路) or not 子.endswith(".py"):
+                        continue
+                    待载.append(("%s.%s" % (条目, os.path.splitext(子)[0]), 子路))
+        for 显示名, 文件路 in 待载:
+            模块路径 = "%s.%s" % (外部前缀, 显示名.replace(os.sep, "."))
+            try:
+                spec = importlib.util.spec_from_file_location(模块路径, 文件路)
+                if spec is None or spec.loader is None:
+                    continue
+                模 = importlib.util.module_from_spec(spec)
+                # 先登记进 sys.modules，插件内部互引/重载才找得到
+                sys.modules[模块路径] = 模
+                spec.loader.exec_module(模)
+                self._实例化(模, 模块路径)
+                已载.append(模块路径)
+            except Exception as e:      # noqa: BLE001 —— 单个插件坏了不拖垮整体
+                self._日志("外部插件 %s 加载失败：%s: %s" % (显示名, type(e).__name__, e), "错误")
+        self._排序()
+        return 已载
+
+    # ------------------------------------------------------------ 热重载（含外部插件）
+
     def _日志(self, 文本, 级别="常规"):
         """写日志（走 API 门面；没挂就落 stderr）。"""
         if self.API:

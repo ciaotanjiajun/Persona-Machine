@@ -69,6 +69,14 @@ def main():
             log("注入插件 API 底层失败（插件发消息不可用）: %s" % e)
         已载 = 取加载器(门面).载入全部("核心/插件")
         log("钩子插件已载入：%s" % ("、".join(已载) if 已载 else "无"))
+        # 外部插件目录：别人写插件丢进来即生效，不碰主仓库（默认 ~/.persona-plugins/）
+        try:
+            外部目录 = (脑.CFG or {}).get("外部插件目录") or os.path.expanduser("~/.persona-plugins")
+            外载 = 取加载器(门面).载入外部(外部目录)
+            if 外载:
+                log("外部插件已载入（%s）：%s" % (外部目录, "、".join(外载)))
+        except Exception as e:                       # noqa: BLE001
+            log("载入外部插件失败: %s" % e)
     except Exception as e:                       # noqa: BLE001
         log("载入钩子插件失败: %s" % e)
     port = int(CFG.get("listen_port"))
