@@ -1360,7 +1360,8 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
     # ---- 活人感：静默期 / 刷屏收尾 / 忙闲敷衍 / 睡觉装死 ----
     if mtype == "private":
         drain_pending()          # 主人来了，优先把攒着的事办了
-        verdict = private_guard(pre_key, text, mtype, target_id, quote_id)
+        verdict = private_guard(pre_key, text, mtype, target_id, quote_id,
+                                is_owner=bool(ctx.is_owner))
         if verdict in ("drop", "replied"):
             return False
 

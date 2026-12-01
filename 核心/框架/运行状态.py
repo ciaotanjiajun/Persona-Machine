@@ -1921,8 +1921,13 @@ def busy_should_reply(kind, sit, text):
     return bool(decided)
 
 
-def private_guard(key, text, mtype, target_id, quote_id):
-    """私聊的活人感闸门。返回 'drop'（不回）/ 'replied'（已经代回）/ None（交给大模型）。"""
+def private_guard(key, text, mtype, target_id, quote_id, is_owner=False):
+    """私聊的活人感闸门。返回 'drop'（不回）/ 'replied'（已经代回）/ None（交给大模型）。
+
+    is_owner：这条是不是主人发的。主人私聊**不走「忙」判定** —— 主人找她有事，
+    忙也得应一声（2026-12-01 用户：「我发了早上好还是没有回复」——
+    日程说她忙、紧张度不够，主人的消息被 drop 掉，攒进待回复等她闲了才补）。
+    """
     now = time.time()
     st = dm(key)
     note_user_msg(key, text)
@@ -1990,7 +1995,8 @@ def private_guard(key, text, mtype, target_id, quote_id):
     # 3.5) 忙：日程说她在忙，那这条就只准是一句话。
     #      「他托我办事就得办」这条不再用关键词表判断，规矩写在 rules.task_words 里，
     #      由模型自己分清「闲聊」和「正经事」。
-    if mood == "busy":
+    #      主人私聊不进这段：主人找她有事，忙也得应一声（见 is_owner）。
+    if mood == "busy" and not is_owner:
         # 忙跟睡走**同一套紧张度**（2026-11-26 用户：「忙还回的那么频繁，不是说了和睡觉
         # 一样有紧张度吗」）。以前这里只问模型「这条要不要回」，模型几乎总说"回"，
         # 于是她一天 8 小时的"忙"时段照样每条都答一句，忙成了摆设。
