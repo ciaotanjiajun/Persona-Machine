@@ -15,7 +15,7 @@ import sqlite3
 import random
 import threading
 from 核心.框架.密钥 import 取密钥
-from 核心.框架.运行状态 import CFG, log, 机器根, _data_path, yaml_dump, yaml_load, APPS, AUTO_LIKE_HIST, GLOBAL, GROUP_RECENT, HELP_STATE, SESSIONS, SESS_LOCK, _find_card, cfg_get, check_can_trigger, rules_prompt, set_active_lock, touch_qzone
+from 核心.框架.运行状态 import CFG, log, 机器根, _data_path, yaml_dump, yaml_load, APPS, AUTO_LIKE_HIST, GLOBAL, GROUP_RECENT, HELP_STATE, SESSIONS, SESS_LOCK, cfg_get, check_can_trigger, rules_prompt, set_active_lock, touch_qzone
 from 系统 import 桌面能力 as gui
 from 核心.框架.指令解析 import find_app, gui_action, gui_help, is_browser_intent, local_client_for
 from 系统.桌面能力 import app_pids, close_local_app, focus_window_of, open_local_app_ex
@@ -818,24 +818,7 @@ def _注册服务_梗():
 KEEP = 40          # 只看最近 40 条：屏幕上是"刚才看到了什么"，不翻旧账
 
 
-def _seen_migrate():
-    """老的 屏幕所见.yaml 并进 社交状态.yaml 的「屏幕」段（只做一次）。"""
-    try:
-        old = _find_card("屏幕所见.yaml")
-        if not old or not os.path.exists(old):
-            return
-        d = yaml_load(old, {}) or {}
-        rows = [r for r in (d.get("看过") or []) if isinstance(r, dict)]
-        if rows and not (_social_doc().get("屏幕") or {}).get("看过"):
-            _social_patch("屏幕", lambda _s: {"看过": rows[-KEEP:]})
-        os.remove(old)
-        log("[看过] 屏幕所见.yaml 已并进 社交状态.yaml 的「屏幕」段")
-    except Exception as e:                             # noqa: BLE001
-        log("[看过] 合并屏幕所见失败: %s" % e)
-
-
 def _seen_load():
-    _seen_migrate()
     sec = _social_doc().get("屏幕")
     return sec if isinstance(sec, dict) else {}
 

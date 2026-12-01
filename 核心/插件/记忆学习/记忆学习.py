@@ -785,8 +785,17 @@ def enforce_cap(hist, uid="", cap=None):
     """
     try:
         from 核心.框架.运行状态 import CFG
-        cap = int(cap or int(CFG["context_window_tokens"])
-                  * float(CFG.get("context_warn_ratio") or 0.8))
+        # 发送预算独立于模型窗口：context_budget_chars 配了就用它
+        # （中转站网关的实际上限常常远小于模型规格 1M——14.7 万字 × 753 条就 502），
+        # 没配才退回「模型窗口 × warn_ratio」。
+        _explicit = CFG.get("context_budget_chars")
+        if cap:
+            pass
+        elif _explicit:
+            cap = int(_explicit)
+        else:
+            cap = int(CFG["context_window_tokens"]) * float(
+                CFG.get("context_warn_ratio") or 0.8)
     except Exception:                                  # noqa: BLE001
         cap = 800000
     hist = list(hist or [])

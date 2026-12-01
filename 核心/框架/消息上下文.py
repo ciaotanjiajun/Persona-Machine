@@ -10,17 +10,8 @@ _ph/_is_cmd/quote_id…）互相交织传递。把它们收进一个 `消息上�
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field
 from typing import Any, Optional
-
-
-class _哨兵:
-    """区分「字段值为 None」和「没这个字段」。"""
-    def __repr__(self):
-        return "<MISSING>"
-
-
-_MISSING = _哨兵()
 
 
 @dataclass
@@ -90,34 +81,6 @@ class 消息上下文:
     # ---- 处理结果 ----
     需LLM: bool = False
     回复: Optional[dict] = None                   # 插件/LLM 产出的回复
-
-    # ---- 工具 ----
-    def 取(self, 键, 默认=None):
-        return getattr(self, 键, 默认)
-
-    # dict 风格取值：ctx.get("text") / ctx["uid"]。属性名直接取，取不到再从原始
-    # 事件（平台专属字段 sub_type/notice_type/…）取。规范写法是属性 ctx.text / ctx.uid。
-    def get(self, 键, 默认=None):
-        值 = getattr(self, 键, _MISSING)
-        if 值 is _MISSING:
-            值 = (self.事件 or {}).get(键, _MISSING)
-        return 默认 if 值 is _MISSING else 值
-
-    def __getitem__(self, 键):
-        值 = self.get(键, _MISSING)
-        if 值 is _MISSING:
-            raise KeyError(键)
-        return 值
-
-    def __contains__(self, 键):
-        return self.get(键, _MISSING) is not _MISSING
-
-    def keys(self):
-        return [f.name for f in fields(self)]
-
-    def 设(self, 键, 值):
-        setattr(self, 键, 值)
-        return self
 
     @classmethod
     def 从事件(cls, 事件, 信号量=None):

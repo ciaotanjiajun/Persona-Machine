@@ -1141,22 +1141,7 @@ def note_group_message(gid, nickname, text, uid=""):
     # 身份一律用 QQ 号：昵称会重名、会改、也会取不到，号码不会
     who = ("QQ%s" % uid) if (uid and nickname != "我") else nickname
     d.append("%s：%s" % (who, text))
-    GROUP_DUMP["n"] += 1
-    if GROUP_DUMP["n"] >= 5:                      # 攒够 5 条落一次盘，别每条都写
-        GROUP_DUMP["n"] = 0
-        save_group_recent()
-
-
-# 群近况不再有独立文件（它是 对话/群聊全档 的视图），这两个常量只为兼容旧引用
-GROUP_RECENT_PATH = _data_path("群聊全档.jsonl")
-GROUP_RECENT_OLD = ""
-GROUP_DUMP = {"n": 0}
-
-
-def save_group_recent():
-    """群近况不再单独落盘：它就是 对话/群聊全档 按群聚合出来的视图，
-    开机从 群聊全档 重建即可（存档只有一份，不产生第二个真相）。"""
-    return
+    # 群近况不单独落盘：它是 对话/群聊全档 按群聚合的视图，开机重建即可
 
 
 def load_group_recent():
@@ -1770,20 +1755,22 @@ def bump_epoch(key, 谁=""):
     回复不管成没成（502 / 空 / 异常 / 正常发）都得 收工() 把它清掉 ——
     不清就会留下一个永远不会结束的「正在回」，把后面的消息全锁死
     （日志里 00:02 那串「不打断她正在回 X」、X 又「正在回 Y」互相指认就是这么来的）。
+
+    owner 带认领时间，超 60 秒自动过期（谁在回() 判）—— 卡死的回复不该把全平台压死。
     """
     SEND_EPOCH[key] = SEND_EPOCH.get(key, 0) + 1
     if len(SEND_EPOCH) > 2000:
         for k in list(SEND_EPOCH)[:1000]:
             SEND_EPOCH.pop(k, None)
     if 谁:
-        EPOCH_OWNER[key] = str(谁)
+        EPOCH_OWNER[key] = (str(谁), time.time())
     return SEND_EPOCH[key]
 
 
 def 认领(key, 谁):
     """这条回复正替谁说：记下来，好让别人说话时不把它作废。"""
     if key and 谁:
-        EPOCH_OWNER[key] = str(谁)
+        EPOCH_OWNER[key] = (str(谁), time.time())
 
 
 def 收工(key, 谁=""):
@@ -1793,13 +1780,35 @@ def 收工(key, 谁=""):
     """
     if not key:
         return
-    if not 谁 or EPOCH_OWNER.get(key) == str(谁):
+    if not 谁:
+        EPOCH_OWNER.pop(key, None)
+        return
+    _cur = EPOCH_OWNER.get(key)
+    _cur_谁 = _cur[0] if isinstance(_cur, tuple) else _cur
+    if _cur_谁 == str(谁):
         EPOCH_OWNER.pop(key, None)
 
 
+# owner 超时：认领后这么久没收工，就当这条回复卡死了，自动放开
+OWNER_TTL = 60.0
+
+
 def 谁在回(key):
-    """此刻这条会话的「正在回」是谁（空串 = 没人在回）。"""
-    return str(EPOCH_OWNER.get(key) or "")
+    """此刻这条会话的「正在回」是谁（空串 = 没人在回）。
+
+    认领超 60 秒（OWNER_TTL）没收工，自动过期 —— 卡死的回复（502 循环/异常）
+    不该永远占着「正在回」把全平台的消息压死（13:30-13:33 抖音全群被锁就是这么来的）。
+    """
+    _cur = EPOCH_OWNER.get(key)
+    if not _cur:
+        return ""
+    if isinstance(_cur, tuple):
+        _谁, _ts = _cur
+        if time.time() - _ts > OWNER_TTL:
+            EPOCH_OWNER.pop(key, None)   # 过期：这条回复卡死了，放开
+            return ""
+        return str(_谁)
+    return str(_cur)
 
 
 def dm(key):

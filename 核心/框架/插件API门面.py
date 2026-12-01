@@ -55,8 +55,24 @@ class 插件API门面:
             self._日志(级别, 文本)
 
     def 存(self, 键, 值):
+        """写持久化存的值。没挂外部实现时落到 数据/插件数据.json（扁平 kv），
+        键自己带前缀（如 "api示范.次数"）就不会跟别的插件撞。"""
         if self._存:
             self._存(键, 值)
+            return
+        try:
+            import json, os
+            路 = os.path.join("数据", "插件数据.json")
+            书 = {}
+            if os.path.exists(路):
+                with open(路, "r", encoding="utf-8") as f:
+                    书 = json.load(f) or {}
+            书[str(键)] = 值
+            os.makedirs(os.path.dirname(路), exist_ok=True)
+            with open(路, "w", encoding="utf-8") as f:
+                json.dump(书, f, ensure_ascii=False, indent=2)
+        except Exception:                          # noqa: BLE001
+            pass
 
     def 发事件(self, 事件种, 载荷=None):
         if self.总线:
@@ -172,10 +188,19 @@ class 插件API门面:
 
     # ---- 存取（补「取」，存已有）----
     def 取(self, 键, 默认=None):
-        """读持久化存的值。"""
+        """读持久化存的值。没挂外部实现时从 数据/插件数据.json 读（扁平 kv）。"""
         if self._取:
             return self._取(键, 默认)
-        return 默认
+        try:
+            import json, os
+            路 = os.path.join("数据", "插件数据.json")
+            if not os.path.exists(路):
+                return 默认
+            with open(路, "r", encoding="utf-8") as f:
+                书 = json.load(f) or {}
+            return 书.get(str(键), 默认)
+        except Exception:                          # noqa: BLE001
+            return 默认
 
     def 挂取(self, 函):
         self._取 = 函

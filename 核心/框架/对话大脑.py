@@ -77,7 +77,6 @@ from 核心.框架.配置加载 import (_事件台, group_allowed, is_admin, mem
                            private_allowed)
 
 from 核心.框架.运行状态 import look_text as _look_text
-from 核心.框架.运行状态 import cfg_get
 from 核心.框架.运行状态 import group_ctx_text as _ctx_text
 from 核心.框架.运行状态 import GLOBAL as _GLOBAL
 from 核心.框架.运行状态 import (_data_path, APPS, AUTO_MEM_COUNT, bump_epoch, drain_pending, jealous_message,
@@ -1441,6 +1440,21 @@ def _调模型带重试(url, payload, key, 尝试=4):
     退避 1s / 2s / 4s —— 中转站上游抖一下通常几秒内恢复，等一下比放弃强。
     """
     import time as _t
+    # 临时：dump 实际 payload 看 502 触发点（排查完删）
+    try:
+        with open("/tmp/last_payload.json", "w") as _f:
+            json.dump(payload, _f, ensure_ascii=False)
+    except Exception:
+        pass
+    # 诊断：502 时打 payload 特征，区分「上游抖」和「payload 触发」
+    try:
+        _msgs = payload.get("messages") or []
+        _nchar = sum(len(str(m.get("content") or "")) for m in _msgs)
+        _has_img = any(isinstance(m.get("content"), list) for m in _msgs)
+        _diag = "payload：%d 条消息 / %d 字%s" % (
+            len(_msgs), _nchar, " / 带图" if _has_img else "")
+    except Exception:                            # noqa: BLE001
+        _diag = "payload：?"
     last = None
     for i in range(max(1, int(尝试))):
         try:
@@ -1460,8 +1474,8 @@ def _调模型带重试(url, payload, key, 尝试=4):
             # 中转站一抖是几十秒级（2026-12-01 08:35-08:42 连续 502），
             # 1/2/4 秒全撞同一个洞。拉长到 5/15 秒，给它恢复的时间。
             wait = (5, 15, 30)[min(i, 2)]
-            log("[生成] 接口抖了（%s），%d 秒后重试（第 %d/%d 次）"
-                % (last, wait, i + 2, 尝试))
+            log("[生成] 接口抖了（%s）%s，%d 秒后重试（第 %d/%d 次）"
+                % (last, _diag, wait, i + 2, 尝试))
             _t.sleep(wait)
     log("[生成] 重试 %d 次都不行，这条拿不到回复：%s" % (尝试, last))
     return None
@@ -1995,7 +2009,7 @@ def handle_recall(event):
     # 1) 群近况里那一行
     if gid:
         try:
-            from 核心.框架.运行状态 import GROUP_RECENT, save_group_recent
+            from 核心.框架.运行状态 import GROUP_RECENT
             d = GROUP_RECENT.get(str(gid))
             if d:
                 prefix = "我：" if mine else ("QQ%s：" % recalled)
@@ -2003,7 +2017,6 @@ def handle_recall(event):
                     if str(d[i]).startswith(prefix):
                         dropped = str(d[i])
                         del d[i]                       # deque 不支持 pop(i)
-                        save_group_recent()
                         break
         except Exception as e:                        # noqa: BLE001
             log("[撤回] 清群近况失败: %s" % e)
