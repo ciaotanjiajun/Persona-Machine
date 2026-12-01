@@ -1440,12 +1440,6 @@ def _调模型带重试(url, payload, key, 尝试=4):
     退避 1s / 2s / 4s —— 中转站上游抖一下通常几秒内恢复，等一下比放弃强。
     """
     import time as _t
-    # 临时：dump 实际 payload 看 502 触发点（排查完删）
-    try:
-        with open("/tmp/last_payload.json", "w") as _f:
-            json.dump(payload, _f, ensure_ascii=False)
-    except Exception:
-        pass
     # 诊断：502 时打 payload 特征，区分「上游抖」和「payload 触发」
     try:
         _msgs = payload.get("messages") or []
@@ -3754,21 +3748,6 @@ def handle_message(event, sem):
                 # 提示词约束不稳定，出口另行保证。
                 # 长度按他这条说了多少来定档（不是死数），再乘上此刻的情绪：
                 # 累、闷的时候话自然短，开心、好奇的时候愿意多说两句
-                # 结束前自检：跟最近三句自己说过的撞车就重要一次（别当复读机）
-                try:
-                    _mine = [str(x) for x in (_GLOBAL.get("said_recent") or [])][-3:]
-                    if _mine and reply:
-                        import difflib as _dl
-                        _worst = max(_dl.SequenceMatcher(None, reply, m).ratio() for m in _mine)
-                        if _worst >= 0.75:
-                            log("[自检] 跟上一次说的太像（%.2f），重要一句" % _worst)
-                            _again, _ = (agent_turn(messages, key, mtype, target_id,
-                                                    event.get("user_id")) if use_agent
-                                         else (light_turn(messages, event.get("user_id")), False))
-                            if str(_again or "").strip():
-                                reply = _again
-                except Exception as e:            # noqa: BLE001
-                    log("[自检] 跳过: %s" % e)
                 reply = trim_human(reply, budget=长度预算(text, k=说话系数()))
                 # 补一点人的毛刺（只加字不删字、一条最多一处，见 通道.消息通道.人味一句）
                 reply = 人味一句(reply)

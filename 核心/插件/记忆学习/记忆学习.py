@@ -1,5 +1,5 @@
 from 核心.框架.运行状态 import (CFG, TS_FMT, _data_path, cfg_get, log, yaml_dump, yaml_load,
-                           SUBDIR_STREAM, account_dir, _find_card, _machine_path,
+                           SUBDIR_STREAM, account_dir, _machine_path,
                            jsonl_read, ts_out)
 # 记忆学习 | 自动维护：否
 # 合并自：记忆卡片.py（记忆库/日志/上下文压缩/向量）+ 记忆账本.py（记忆账本 CLI）
@@ -2081,7 +2081,7 @@ def summarize(force=False):
                 add_permanent_memory("self", "【现代常识】" + x)
                 # 顺手补进她自己的梗词典：下次再遇到这个词，meme_wiki 直接查得到
                 try:
-                    from 核心.插件.网络梗库.网络梗库库 import learn as _meme_learn
+                    from 核心.插件.网络梗库.网络梗库 import learn as _meme_learn
                     word, _, meaning = x.partition("=")
                     if meaning.strip():
                         _meme_learn(word, meaning)

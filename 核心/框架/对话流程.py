@@ -1985,14 +1985,12 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             except Exception as e:               # noqa: BLE001
                 log("[生成] 补一句失败: %s" % e)
                 reply = ""
-        _兜底 = False
         if not str(reply or "").strip():
             # 还是空的：**也得说一句**。静默不回 = 他以为她压根不理人
             # （2026-12-01 私聊就是这么丢的：502 重试完还是空，整条咽回去）。
             # 这句是硬编的、不走模型 —— 接口挂了也得有回应。
             log("[生成] 两次都没拿到正文，发一句软话收场（不静默）")
             reply = "唔……我刚卡了一下，你说的我记着呢。"
-            _兜底 = True
         if not need_confirm:
             try:                 # 她有时候把「[图片]」当话写：那不是话，也发不出图
                 from 通道.消息通道 import strip_placeholders as _sp
@@ -2015,38 +2013,10 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             # 提示词约束不稳定，出口另行保证。
             # 长度按他这条说了多少来定档（不是死数），再乘上此刻的情绪：
             # 累、闷的时候话自然短，开心、好奇的时候愿意多说两句
-            # 结束前自检：跟最近三句自己说过的撞车就换一种说法（别当复读机）。
-            # 主回复也得记进 said_recent —— 以前只有 compose()（指令/兜底/日程）记，
-            # 主回复从来不记，自检拿别的场景的台词比，主回复之间反而不查重。
+            # 主回复也得记进 said_recent —— compose()（指令/兜底/日程）靠它避开重复，
+            # 以前只有 compose 记、主回复不记，两边各说各的。
             try:
                 from 核心.框架.运行状态 import GLOBAL as _G
-                _mine = [str(x) for x in (_G.get("said_recent") or [])][-3:]
-                # 硬兜底不自检：自检要调模型，接口挂了就 502，反而把这句也吞掉
-                if _兜底 or not _mine or not reply:
-                    pass
-                elif len(reply.strip()) <= 4 and reply.strip() in (
-                        "是", "对", "嗯", "哦", "好", "好呀", "好的", "好吧",
-                        "知道了", "知道啦", "知道了啦", "嗯嗯", "嗯呐", "行",
-                        "行啊", "行吧", "好嘞", "好喔", "好啊", "可以", "可以呀",
-                        "可以哦", "没问题", "没事", "在", "在呢", "在的", "来了",
-                        "来啦", "哦哦", "哦哦哦", "哈哈哈", "嘿嘿", "嘻嘻", "呜",
-                        "嗯嗯嗯", "好哒", "好滴", "OK", "ok", "嗯嗯嗯嗯"):
-                    # 短回应不查重："是""嗯""好的""知道了"这类字面容易撞，
-                    # 但它们是**回应你**、不是复读——问"在吗"我答"在"，跟上一轮
-                    # 答"在"字面一样，语义是接着你的话，不是复读机。
-                    # 复读是群聊现象（同一句反复刷屏），单聊里这些是正常对话。
-                    pass
-                else:
-                    import difflib as _dl
-                    _worst = max(_dl.SequenceMatcher(None, reply, m).ratio() for m in _mine)
-                    if _worst >= 0.75:
-                        log("[自检] 跟上一次说的太像（%.2f），换一种说法" % _worst)
-                        _again, _ = (agent_turn(messages, key, mtype, target_id,
-                                                event.get("user_id")) if use_agent
-                                     else (light_turn(messages, event.get("user_id")), False))
-                        # 换出来的也得记：不然下次还撞同一句（以前不记，自检就白跑）
-                        if str(_again or "").strip():
-                            reply = _again
                 if reply:
                     _行 = str(reply).split("\n")[0][:60]
                     _旧 = [str(x) for x in (_G.get("said_recent") or [])]

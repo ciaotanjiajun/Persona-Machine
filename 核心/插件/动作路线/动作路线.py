@@ -292,12 +292,21 @@ def tool(name, description, parameters=None, require_owner=False):
     @tool("my_action", "干某事", {"arg": {"type": "string"}})
     def my_action(args):
         return "结果"
+
+    第三个参数是**属性表**，不是完整的 JSON Schema：这里补上 type/properties。
+    以前原样透传，等于给上游递了一份假 schema —— 参数名叫 title 时正好撞上
+    JSON Schema 的关键字，中转站解析工具定义时直接崩，报 502
+    「Upstream service temporarily unavailable」，看着像上游抽风，其实是自己发的报文不合法。
     """
+    params = dict(parameters or {})
+    if "type" not in params or "properties" not in params:
+        params = {"type": "object", "properties": params}
+
     def deco(fn):
         return {
             "name": name,
             "description": description,
-            "parameters": parameters or {"type": "object", "properties": {}},
+            "parameters": params,
             "run": fn,
             "require_owner": require_owner,
         }
