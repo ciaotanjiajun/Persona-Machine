@@ -784,20 +784,12 @@ def enforce_cap(hist, uid="", cap=None):
     返回 (要发的历史, 说明文字)。
     """
     try:
-        from 核心.框架.运行状态 import CFG
-        # 发送预算独立于模型窗口：context_budget_chars 配了就用它
-        # （中转站网关的实际上限常常远小于模型规格 1M——14.7 万字 × 753 条就 502），
-        # 没配才退回「模型窗口 × warn_ratio」。
-        _explicit = CFG.get("context_budget_chars")
-        if cap:
-            pass
-        elif _explicit:
-            cap = int(_explicit)
-        else:
-            cap = int(CFG["context_window_tokens"]) * float(
-                CFG.get("context_warn_ratio") or 0.8)
+        # 一笔账：字数预算（= 模型窗口 × 1.36，见 budget_chars）× 压缩线。
+        # 窗口是唯一真相，这里不再自己乘一遍窗口或另读一个 key。
+        if not cap:
+            cap = int(budget_chars() * warn_ratio())
     except Exception:                                  # noqa: BLE001
-        cap = 800000
+        cap = 1088000
     hist = list(hist or [])
     total = sum(len(str(m.get("content") or "")) for m in hist)
     if total <= cap:
@@ -1055,12 +1047,21 @@ def budget_tokens():
     return model_window()
 
 
+# 一个字大概多少 token：2026-12-01 在 mimo-v2.6-pro 上量的，160 万字 × 11 档，
+# 从 2 千到 140 万字都稳在 0.735 token/字，反过来就是 1 token ≈ 1.36 字。
+# 同族的中文模型都在这个量级；换模型只要重量一次这个数，上限就跟着对。
+字每token = 1.36
+
+
 def budget_chars():
-    """字符预算：配了 context_budget_chars 就用它，否则直接用 token 上限（1:1 量）。"""
+    """字符预算：配了 context_budget_chars 就用它，否则由「模型窗口 × 1.36」算。
+
+    只认一个真相——模型能吃多少 token。字数是它换过来的，不再另拍一个数字。
+    """
     explicit = CFG.get("context_budget_chars")
     if explicit:
         return max(2000, int(explicit))
-    return max(2000, budget_tokens())
+    return max(2000, int(budget_tokens() * 字每token))
 
 
 def warn_ratio():

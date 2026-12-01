@@ -114,6 +114,46 @@ def 阶段_事件分流(ctx: 消息上下文) -> bool:
     return True
 
 
+def _私聊剩余额度(key, system_prompt):
+    """私聊里还能给「他说的 / 我说的」多少字。
+
+    跟群聊那边同一笔账：预算 × 压缩线，减掉历史、减掉已经拼进提示词的部分。
+    拿不到预算就退一个保守值，别让提示词无上限地长。
+    """
+    脑 = _脑()
+    try:
+        from 核心.框架.能力 import 取能力
+        _bc, _wr = 取能力("记忆.budget_chars"), 取能力("记忆.warn_ratio")
+        if not (_bc and _wr):
+            return 4000
+        _cap = int(_bc() * _wr())
+        _hist = sum(len(str(m.get("content") or "")) for m in 脑.get_history(key))
+        return max(2000, _cap - _hist - len(system_prompt))
+    except Exception as e:                        # noqa: BLE001
+        脑.log("[上下文] 算私聊剩余额度失败，按 4000 字给: %s" % e)
+        return 4000
+
+
+def _截行(rows, budget):
+    """把一串行截到预算内，只留最近的那一截（自己算，不指望能力装没装）。"""
+    rows = [str(x) for x in (rows or []) if str(x).strip()]
+    budget = max(500, int(budget))
+    total = sum(len(x) + 1 for x in rows)
+    if total <= budget:
+        return "\n".join(rows)
+    used, cut = 0, len(rows)
+    for i in range(len(rows) - 1, -1, -1):
+        used += len(rows[i]) + 1
+        if used > budget:
+            cut = i + 1
+            break
+        cut = i
+    cut = max(1, cut)
+    _脑().log("[上下文] 这几段太长（%d 行 / %d 字，预算 %d），只留最近 %d 行"
+              % (len(rows), total, budget, len(rows) - cut))
+    return "\n".join(rows[cut:])
+
+
 def 阶段_预处理(ctx: 消息上下文) -> bool:
     """handle_message 预处理段（原 1878-2118）：好友提示拦截 + 媒体落地 + 归档 +
     重复检测 + 打断 epoch + 跨频道感知 + 群记账 + @识别。
@@ -1539,27 +1579,15 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                 # 群近况没有自己的配额：它和历史、和系统提示词**共用** 1M 的 80%。
                 # 把已经占掉的（历史 + 当前提示词）扣掉，剩下多少全给群近况——
                 # 不再有"最多占两成"这种额外上限。
-                try:
-                    from 核心.框架.能力 import 取能力
-                    _clip = 取能力("记忆.clip_lines")
-                    _bc = 取能力("记忆.budget_chars")
-                    _wr = 取能力("记忆.warn_ratio")
-                    if not (_clip and _bc and _wr):
-                        raise RuntimeError("记忆裁剪能力没装")
-                    _cap = int(_bc() * _wr())
-                    _hist_chars = sum(len(str(m.get("content") or ""))
-                                      for m in get_history(key))
-                    _room = max(20000, _cap - _hist_chars - len(system_prompt))
-                    _lines = _群近况.splitlines()
-                    _ck = (str(event.get("group_id")), len(_lines), _room)
-                    _cache = GROUP_CLIP_CACHE.get(str(event.get("group_id")))
-                    if _cache and _cache[0] == _ck:
-                        _群近况 = _cache[1]                  # 同一批行数，直接复用
-                    else:
-                        _群近况 = _clip(_lines, _room)
-                        GROUP_CLIP_CACHE[str(event.get("group_id"))] = (_ck, _群近况)
-                except Exception as e:            # noqa: BLE001
-                    log("[上下文] 群近况按剩余额度截断失败，直接给全量: %s" % e)
+                _lines = _群近况.splitlines()
+                _room = _私聊剩余额度(key, system_prompt)
+                _ck = (str(event.get("group_id")), len(_lines), _room)
+                _cache = GROUP_CLIP_CACHE.get(str(event.get("group_id")))
+                if _cache and _cache[0] == _ck:
+                    _群近况 = _cache[1]                      # 同一批行数，直接复用
+                else:
+                    _群近况 = _截行(_lines, _room)
+                    GROUP_CLIP_CACHE[str(event.get("group_id"))] = (_ck, _群近况)
                 system_prompt += ("\n\n【群里最近在聊】先看懂这些再说话，别答非所问，也别重复别人说过的：\n"
                                   + _群近况)
         else:
@@ -1574,10 +1602,14 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                 if _txt == str(text):
                     continue          # 这条就是他现在说的
                 _pl.append(_txt)
+            # 这两段以前是裸奔的：谁说话多、她说得多，就一直涨（有一天单人是 8 万字，
+            # 加上她自己 3 万字，光提示词就 11 万）。现在跟群近况一个待遇 ——
+            # 按「预算 × 压缩线 - 历史 - 已经拼进去的提示词」把剩下的额度分给它们。
+            _额度 = _私聊剩余额度(key, system_prompt)
             if _pl:
                 system_prompt += ("\n\n【他最近在群里／别处说过的话】"
                                   "同一个人，不一定是跟你说的：\n"
-                                  + "\n".join("- " + x for x in _pl))
+                                  + _截行(["- " + x for x in _pl], _额度 // 2))
             _mine_in_groups = []
             for _g, _lines in GROUP_RECENT.items():
                 for _ln in list(_lines):
@@ -1585,7 +1617,8 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                         _mine_in_groups.append(str(_ln))
             if _mine_in_groups:
                 system_prompt += ("\n\n【你最近在群里说过】\n"
-                                  + "\n".join("- " + x[2:] for x in _mine_in_groups))
+                                  + _截行(["- " + x[2:] for x in _mine_in_groups],
+                                          _额度 // 2))
             # 群聊里的分寸不写死：归学习层的 lessons 管（她从那边的样本里学）
             if at_blank:
                 system_prompt += (
