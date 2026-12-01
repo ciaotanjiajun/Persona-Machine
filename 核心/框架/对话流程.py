@@ -1993,11 +1993,6 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             log("[生成] 两次都没拿到正文，发一句软话收场（不静默）")
             reply = "唔……我刚卡了一下，你说的我记着呢。"
             _兜底 = True
-        if not str(reply or "").strip():
-            # 到这里还不该是空的（上面已经兜底）；真到这儿说明兜底也坏了，直说
-            log("[生成] 连兜底都没了，这条不发")
-            _typing(mtype, target_id, False)
-            return False
         if not need_confirm:
             try:                 # 她有时候把「[图片]」当话写：那不是话，也发不出图
                 from 通道.消息通道 import strip_placeholders as _sp

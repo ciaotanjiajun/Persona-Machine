@@ -1488,13 +1488,6 @@ def deepseek_raw(messages, tools=None):
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
     try:
-        # 调试：把实际发出去的 payload 落盘（下次 502 时能看到上游到底拒了什么）
-        try:
-            import json as _j
-            with open("/tmp/last-payload.json", "w", encoding="utf-8") as _f:
-                _j.dump({"url": url, "payload": payload}, _f, ensure_ascii=False, default=str)
-        except Exception:
-            pass
         data = _调模型带重试(url, payload, key)
         return data["choices"][0]["message"] if data else None
     except urllib.error.HTTPError as e:
@@ -3721,10 +3714,10 @@ def handle_message(event, sem):
                     log("[生成] 补一句失败: %s" % e)
                     reply = ""
             if not str(reply or "").strip():
-                log("[生成] 还是空的，这条不发")
-                _typing(mtype, target_id, False)
-                _conv_done()
-                return
+                # 还是空的：**也得说一句**。静默不回 = 他以为她压根不理人。
+                # 这句是硬编的、不走模型 —— 接口挂了也得有回应。
+                log("[生成] 两次都没拿到正文，发一句软话收场（不静默）")
+                reply = "唔……我刚卡了一下，你说的我记着呢。"
             if not need_confirm:
                 try:                 # 她有时候把「[图片]」当话写：那不是话，也发不出图
                     from 通道.消息通道 import strip_placeholders as _sp
