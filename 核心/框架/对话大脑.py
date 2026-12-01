@@ -913,7 +913,7 @@ TOOLS = [{
     "type": "function",
     "function": {
         "name": "desktop_state",
-        "description": "查这台电脑现在的桌面状态：主题/深色、壁纸、字体字号、音量静音、亮度、内存占用、电池供电。问“我电脑怎么样/音量多少/内存多少”就用它。",
+        "description": "查这台电脑现在的桌面状态：主题/深色、壁纸、字体字号、音量静音、亮度、内存占用、电池供电。问「我电脑怎么样/音量多少/内存多少」就用它。",
         "parameters": {"type": "object", "properties": {}}
     }
 }, {
@@ -3369,7 +3369,7 @@ def handle_message(event, sem):
                     system_prompt += ("\n\n【能操作这台电脑】你能直接在这台 Linux 机器上跑命令。"
                                       "对方让你开程序、搜东西、查状态、改设置、看文件时，"
                                       "先调 run_command 真的去做，拿到结果再说一句人话。"
-                                      "别只说“好的我去看看”这种空话，也别凭猜测回答电脑上的事。"
+                                      "别只说「好的我去看看」这种空话，也别凭猜测回答电脑上的事。"
                                       "做不到就说做不到，不要编。"
                                       "开网页/搜索统一用 xdg-open，例如 xdg-open \"https://www.bilibili.com\"、"
                                       "xdg-open \"https://www.bing.com/search?q=关键词\"（关键词 URL 编码）。"
@@ -3385,7 +3385,7 @@ def handle_message(event, sem):
                       "别只甩一条链接；B 站上就干这个（分享视频），闲聊留给 QQ。"
                       "**别开哔哩哔哩客户端、也别用 xdg-open 打开 B 站网页**再截图认字 —— "
                       "那条路又慢又认不准，她自己的号也登录不上。\n"
-                                      "开完程序后顺手截图发给对方确认（用 screenshot 工具），别只说“打开了”。"
+                                      "开完程序后顺手截图发给对方确认（用 screenshot 工具），别只说「打开了」。"
                                       "对方追问「开了吗 / 成功了吗 / 刚才那个怎么样了」时，"
                                       "**不要搜索**：先用 run_command 查进程（pgrep）或截图确认，再回答。"
                                       "对方的文件一般放在 %s ，找文件先看这里，存文件也存这里。" % downloads_dir())
@@ -3545,7 +3545,7 @@ def handle_message(event, sem):
                     # 他说的是刚才那个文件，不是新话题：路径直接给他，别再去翻目录
                     if _at_her:
                         user_content += ("（他让你弄的就是刚才发来的那个文件，就在本机 %s；"
-                                         "直接 read_document 打开，别回“没收到文件”。"
+                                         "直接 read_document 打开，别回「没收到文件」。"
                                          "「路径」「工具」这些词不能出现在你的话里）"
                                          % "、".join(_lf))
                     else:
@@ -3712,7 +3712,7 @@ def handle_message(event, sem):
             _conv_done()
             return
 
-        # 别秒回：先“打字”一会儿再发；放在释放并发槽之后，免得占着名额
+        # 别秒回：先「打字」一会儿再发；放在释放并发槽之后，免得占着名额
         human_pause(reply, text)
         # 语音、表情都由模型判断；没换成语音就发文字
         sent_voice = False

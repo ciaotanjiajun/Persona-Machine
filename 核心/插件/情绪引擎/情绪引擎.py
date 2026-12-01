@@ -11,7 +11,7 @@
 import threading
 import time
 
-from 核心.框架.运行状态 import (CFG, GLOBAL, _data_path, cfg_get, log,
+from 核心.框架.运行状态 import ( GLOBAL, _data_path, cfg_get, log,
                            yaml_dump, yaml_load)
 
 

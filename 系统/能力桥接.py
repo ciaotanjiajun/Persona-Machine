@@ -21,7 +21,7 @@ import subprocess
 import threading
 import time
 
-from 核心.框架.运行状态 import CFG, cfg_get, log
+from 核心.框架.运行状态 import  cfg_get, log
 
 
 # 有些平台自带 node/uv 运行时，但不写进登录 shell 的 PATH（Deepin 的 uos-ai-agent 就是），

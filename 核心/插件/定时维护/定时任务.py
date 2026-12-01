@@ -20,7 +20,7 @@ from 核心.插件.网络梗库.网络梗库 import (do_auto_bili, do_auto_play,
 from 核心.插件.生活现场.生活现场 import (REMINDERS, REM_LOCK, current_activity,
                               save_reminders, )
 from 核心.框架.运行状态 import (maybe_reload_config, ago_text, _data_path,
-                           _find_card, yaml_dump, yaml_load)
+                           yaml_dump, yaml_load)
 
 
 ASK_REPORT_OK = (

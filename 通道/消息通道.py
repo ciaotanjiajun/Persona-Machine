@@ -6,7 +6,6 @@ import json
 import os
 import random
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from 核心.框架.运行状态 import 机器根
 from 核心.框架.运行状态 import (cfg_get, check_can_trigger, media_dir, set_active_lock, send_epoch,
-                           note_bot_msg, CFG, GROUP_RECENT, META_STAT, POKE_LAST, RECV_STAT, SEEN, SEEN_LOCK, SELF_QQ, 
+                           note_bot_msg, CFG, GROUP_RECENT, POKE_LAST, RECV_STAT, SEEN, SEEN_LOCK, SELF_QQ, 
                            SELF_NICK, SEM, log, remember_sent, sent_by_me, TS_FMT,
                            记心跳, 心跳们, 主号, 端点, 端点表, 端点当前, 设当前号, 当前号, 我的号,
                            设平台, 平台,

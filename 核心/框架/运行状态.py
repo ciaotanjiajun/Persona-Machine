@@ -1421,7 +1421,7 @@ def chance_pass(where=""):
 
 def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
                      addressed=False, hint="", 过闸落=True):
-    """不 @ 的时候：交给模型判断要不要接话（提示词里写明“极少主动接”）。
+    """不 @ 的时候：交给模型判断要不要接话（提示词里写明「极少主动接」）。
 
     at_follow：他刚光杆 @ 过她、中间也没别人说话，这条很可能是在接着问她。
     quote_hint：这条引用了她的话（常是顺手引用，不代表在跟她说话）。

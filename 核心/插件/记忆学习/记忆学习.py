@@ -1412,8 +1412,8 @@ def _keys_for(qq, text):
 def drop(qq, text, ledger_path=None, reason="forget"):
     """合法删除（TTL 淡忘 / 用户要求忘掉）→ 同步从账本划掉，别让 verify 误报。
 
-    这条是文档 B「账本必须可信」的另一半：只报警“说不清的丢失”，
-    不报警“她自己忘掉或用户让她忘掉”的那些。
+    这条是文档 B「账本必须可信」的另一半：只报警「说不清的丢失」，
+    不报警「她自己忘掉或用户让她忘掉」的那些。
     """
     _, default_path = _paths()
     path = ledger_path or default_path

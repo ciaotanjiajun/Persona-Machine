@@ -15,7 +15,7 @@ import random
 import re
 import time
 
-from 核心.框架.运行状态 import CFG, 机器根, STICKER_LAST, _data_path, log, yaml_dump, yaml_load, cfg_get
+from 核心.框架.运行状态 import  机器根, STICKER_LAST, _data_path, log, yaml_dump, yaml_load, cfg_get
 
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 STICKER_STATE_PATH = _data_path("表情状态.yaml")

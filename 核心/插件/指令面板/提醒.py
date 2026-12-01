@@ -19,7 +19,6 @@ class 提醒(插件):
         target_id = ctx.target_id or (ctx.gid or ctx.uid)
         uid = ctx.uid
         send_notice = 脑.send_notice
-        _voice = 脑._voice
         arg = ctx.cmd[len(指令名):].strip(" :：")
         when, rest = 脑.parse_when(arg)
         if not when or not rest:
