@@ -34,9 +34,6 @@ class 删说说(插件):
             return {"已处理": True}
         tid = ctx.cmd[len(指令名):].strip(" :：")
         ok, info = 脑.delete_qzone(tid)
-        if ok:
-            out = _voice("主人让你删一条说说，删掉了。用一句话应一声，别提编号。")
-        else:
-            out = _voice("主人让你删说说，但没删成，原因是「%s」。用一句话告诉他。" % info)
+        out = ("已删说说：%s" % info) if ok else ("说说没删掉：%s" % info)
         send_notice(mtype, target_id, out)
         return {"已处理": True}

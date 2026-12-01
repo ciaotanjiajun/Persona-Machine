@@ -38,12 +38,9 @@ class 发说说(插件):
             return {"已处理": True}
         value = ctx.cmd[len(指令名):].strip(" :：")
         if not value:
-            send_notice(mtype, target_id, _voice("主人让你发说说，但没说要写什么。用一句话让他说清楚。"))
+            send_notice(mtype, target_id, "没说要写什么。")
             return {"已处理": True}
         ok, info = 脑.post_qzone(value, routine=True)
-        if ok:
-            out = _voice("主人让你发说说，你发好了。用一句话应一声。")
-        else:
-            out = _voice("主人让你发说说，但没发成，原因是「%s」。用一句话告诉他。" % info)
+        out = ("已发说说：%s" % info) if ok else ("说说没发出去：%s" % info)
         send_notice(mtype, target_id, out)
         return {"已处理": True}

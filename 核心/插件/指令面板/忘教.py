@@ -36,12 +36,11 @@ class 忘教(插件):
         _ = (time, log, cfg_get, key, is_owner, _voice, _title)   # 模板共享解包，各指令按需用
         arg = ctx.cmd[len(指令名):].strip()
         if not arg.isdigit():
-            send_notice(mtype, target_id, _voice("老主顾想删一条经验，但没给序号。用一句话让他报个数。"))
+            send_notice(mtype, target_id, "没给序号，写法是 /忘教 序号。")
             return {"已处理": True}
         item = 脑.drop_lesson(int(arg))
         if item:
-            instr = "你按老主顾给的序号删掉了一条经验，删掉的是「%s」。用一句话应一声。" % item
+            send_notice(mtype, target_id, "删了：%s" % item)
         else:
-            instr = "老主顾想删的经验没有第 %s 条。用一句话告诉他。" % arg
-        send_notice(mtype, target_id, _voice(instr))
+            send_notice(mtype, target_id, "没有第 %s 条。" % arg)
         return {"已处理": True}

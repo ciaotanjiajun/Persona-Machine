@@ -32,7 +32,7 @@ class 记忆(插件):
         _ = (time, log, cfg_get, key, is_owner, _voice, _title)   # 模板共享解包，各指令按需用
         items = 脑.MEMORY.get(uid) or []
         if not items:
-            send_notice(mtype, target_id, _voice("老主顾想看你对他的记忆，可你一条都没记。用一句话应一声。"))
+            send_notice(mtype, target_id, "一条都没记。")
             return {"已处理": True}
         cap = int(cfg_get("记忆学习.memory_max_per_user"))
         recent = sorted(items, key=lambda x: float(x.get("last_used") or 0))[:]
@@ -42,6 +42,5 @@ class 记忆(插件):
             age = (time.time() - float(it.get("last_used") or 0)) / 86400
             lines.append("%d. %s（%.0f 天前提过）" % (i, it["text"], age))
         send_notice(mtype, target_id,
-                  _voice("老主顾要看你对他的记忆，一共 %d 条，清单附在后面。用一句话起个头。" % len(items),
-                         _title("🧠", "记忆", "%d 条" % len(items)) + "\n" + "\n".join(lines)))
+                  _voice("", _title("🧠", "记忆", "%d 条" % len(items)) + "\n" + "\n".join(lines)))
         return {"已处理": True}

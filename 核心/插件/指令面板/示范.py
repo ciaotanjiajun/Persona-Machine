@@ -36,7 +36,5 @@ class 示范(插件):
         _ = (time, log, cfg_get, key, is_owner, _voice, _title)   # 模板共享解包，各指令按需用
         body = ctx.cmd[len(指令名):].strip(" :：，,")
         ok = 脑.record_expectation(body, "来自 %s" % uid)
-        instr = ("你收下了一个例子，攒进样本里，下次总结时跟别人的话一起看，不是什么标准答案。用一句话应一声。"
-                 if ok else "老主顾发了 /示范 但没说清要示范什么。用一句话让他说明白。")
-        send_notice(mtype, target_id, _voice(instr))
+        send_notice(mtype, target_id, "收下了。" if ok else "没说清要示范什么。")
         return {"已处理": True}

@@ -31,5 +31,5 @@ class 写日记(插件):
                 return (e + " " + n + ((" · " + x) if x else "")) + "\n" + "─" * 20
         _ = (time, log, cfg_get, key, is_owner, _voice, _title)   # 模板共享解包，各指令按需用
         脑.maybe_write_diary(key, uid, list(脑.get_history(key)), "manual", force=True)
-        send_notice(mtype, target_id, _voice("老主顾让你现在写一篇日记，你已经写下去了。用一句话应一声。"))
+        send_notice(mtype, target_id, "写好了。")
         return {"已处理": True}

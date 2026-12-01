@@ -31,6 +31,6 @@ class 换日程(插件):
                 return (e + " " + n + ((" · " + x) if x else "")) + "\n" + "─" * 20
         _ = (time, log, cfg_get, key, is_owner, _voice, _title)   # 模板共享解包，各指令按需用
         send_notice(mtype, target_id,
-                 _voice("老主顾让你重排一份今天的日程，新日程附在后面。用一句话起个头。",
-                        脑.schedule_text(force_new=True)))
+                 _voice("", _title("🔄", "换日程", time.strftime("%m-%d %H:%M"))
+                        + "\n" + 脑.schedule_text(force_new=True)))
         return {"已处理": True}

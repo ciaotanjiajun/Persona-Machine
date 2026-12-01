@@ -40,10 +40,10 @@ class 看经验(插件):
         _ = (time, log, cfg_get, key, is_owner, _voice, _title)   # 模板共享解包，各指令按需用
         lessons = 脑.load_lessons()
         if not lessons:
-            send_notice(mtype, target_id, _voice("老主顾想看你还学了什么，可你现在一条经验都没有。用一句话应一声。"))
+            send_notice(mtype, target_id, "现在一条经验都没有。")
             return {"已处理": True}
         lines = ["%d. %s" % (i + 1, x) for i, x in enumerate(lessons)]
-        head = _voice("老主顾想看你现在攒下的经验，一共 %d 条，清单附在后面。用一句话起个头。" % len(lessons))
+        head = _title("📚", "经验", "%d 条" % len(lessons))
         send_notice(mtype, target_id, head)
         _buf = ""
         for ln in lines:

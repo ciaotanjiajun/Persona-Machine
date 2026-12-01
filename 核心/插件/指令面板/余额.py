@@ -33,11 +33,11 @@ class 余额(插件):
         info, err = 脑.deepseek_balance()
         if err:
             send_notice(mtype, target_id,
-                     _voice("主人想查 DeepSeek 账户余额，但查询失败了，原因是「%s」。用一句话说一声。" % err))
+                     "余额查不到：%s" % err)
         else:
             send_notice(mtype, target_id,
-                     _voice("主人想查 DeepSeek 账户余额，数字附在后面。用一句话起个头。",
-                            "余额 %s %s\n其中充值 %s，赠送 %s\n账户可用：%s"
+                     _voice("", _title("💰", "余额")
+                            + "\n余额 %s %s\n其中充值 %s，赠送 %s\n账户可用：%s"
                             % (info["total"], info["currency"], info["topped"], info["granted"],
                                "是" if info["available"] else "否（已欠费）")))
         return {"已处理": True}

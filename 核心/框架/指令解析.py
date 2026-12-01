@@ -44,8 +44,7 @@ def handle_shell(text, key, mtype, target_id):
     if low in ("y", "yes", "确认", "是") and key in SHELL_PENDING:
         entry = SHELL_PENDING.pop(key)
         if time.time() - entry["ts"] > float(sh["confirm_ttl"] or 90):
-            return True, _voice("主人刚才让你跑一条要确认的命令，但他回得太慢，"
-                                "九十秒已经过了。用一句话说这次不算、让他重说一遍。")
+            return True, "九十秒已经过了，这次不算，重说一遍。"
         return True, run_shell(entry["cmd"])
     prefix = sh["prefix"]
     cmd = None
@@ -58,26 +57,19 @@ def handle_shell(text, key, mtype, target_id):
     if cmd in SHELL_ALIASES:
         cmd = SHELL_ALIASES[cmd]
     if not cmd:
-        return True, _voice("主人发了指令但没说要跑什么。用一句话让他说清楚。")
+        return True, "没说要跑什么。"
     if cmd == "__screenshot__":
         path, err = take_screenshot()
         if err:
-            return True, _voice("你想给主人截图，但没截成，原因是「%s」。"
-                                "用一句话告诉他。" % err)
+            return True, "没截成：%s" % err
         from 通道.消息通道 import send_image              # 延迟导入，避免循环依赖
         发出, 原因 = send_image(mtype, target_id, path)
         if not 发出:
-            return True, _voice("你截了屏但**图没发出去**（%s）。"
-                                "用一句话告诉他图传不上来，别说发好了。" % 原因)
-        return True, _voice("你刚给主人截了屏，图已经发过去了。"
-                            "用一句话让他自己看。")
+            return True, "图截了但没传上去：%s" % 原因
+        return True, "截了屏，图已经发过去了。"
     if shell_needs_confirm(cmd):
         SHELL_PENDING[key] = {"cmd": cmd, "ts": time.time()}
-        line = _voice("主人让你跑的这条命令有点狠，得他本人点头你才敢跑："
-                      "要他回 y 确认，九十秒内有效。用一句话说清楚。")
-        if not line:
-            log("[指令] 确认提示没写出来，只把命令原文发出去")
-        return True, (line + "\n" + cmd) if line else cmd
+        return True, "这条命令要本人点头才敢跑，回 y 确认（九十秒内有效）：\n" + cmd
     return True, run_shell(cmd)
 
 def gui_action(fn, *args, **kwargs):

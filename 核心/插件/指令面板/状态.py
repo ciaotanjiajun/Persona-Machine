@@ -24,7 +24,7 @@ class 状态(插件):
             def _title(e, n, x=""):
                 return ("%s %s%s" % (e, n, (" · " + x) if x else "")) + "\n" + "─" * 20
         脑.send_notice(mtype, target_id,
-                      脑._voice("主人想看你的运行状态，数字附在后面。用一句话起个头。",
+                      脑._voice("",
                              _title("📊", "状态", time.strftime("%m-%d %H:%M"))
                              + "\n" + 脑.status_text()))
         return {"已处理": True}

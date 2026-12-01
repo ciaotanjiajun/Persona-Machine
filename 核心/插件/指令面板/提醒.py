@@ -24,11 +24,11 @@ class 提醒(插件):
         when, rest = 脑.parse_when(arg)
         if not when or not rest:
             send_notice(mtype, target_id,
-                      _voice("老主顾想设个提醒，但格式没写对。用一句话告诉他可以这样写："
-                             "/提醒 18:30 吃饭、/提醒 +30m 喝水、/提醒 2026-10-30 09:00 开会。"))
+                      "格式没写对。写法：/提醒 18:30 吃饭、/提醒 +30m 喝水、"
+                      "/提醒 2026-10-30 09:00 开会。")
             return {"已处理": True}
         脑.add_reminder(uid, when, rest)
         send_notice(mtype, target_id,
-                  _voice("老主顾让你在 %s 提醒他「%s」，你记下了。用一句话应一声。"
-                         % (time.strftime("%m-%d %H:%M", time.localtime(when)), rest)))
+                  "记下了：%s %s"
+                  % (time.strftime("%m-%d %H:%M", time.localtime(when)), rest))
         return {"已处理": True}
