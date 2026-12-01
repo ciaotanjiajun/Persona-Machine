@@ -1550,58 +1550,6 @@ def _save_all(doc):
         log("[学习] 写学习卡片失败")
 
 
-def _migrate_lessons_out():
-    """经验是账号通用的：老卡里压在账号目录下的，搬到 数据/学习经验.yaml。"""
-    if os.path.exists(LESSON_PATH):
-        return
-    doc = yaml_load(LEARN_PATH, {}) or {}
-    rows = list(doc.get("lessons") or []) if isinstance(doc, dict) else []
-    if not rows:
-        return
-    if _write_lessons(rows):
-        doc.pop("lessons", None)
-        yaml_dump(LEARN_PATH, doc)
-        log("[学习] %d 条经验已搬到 %s（账号通用）"
-            % (len(rows), os.path.basename(LESSON_PATH)))
-
-
-def _migrate_old_cards():
-    """老的 学习样本.yaml / 学习经验.yaml 并进 学习卡片.yaml（只做一次）。"""
-    old_s = _find_card("学习样本.yaml")
-    old_l = _find_card("学习经验.yaml")
-    if not old_s and not old_l:
-        return
-    doc = _load_all()
-    try:
-        if old_s and os.path.exists(old_s):
-            d = yaml_load(old_s, {}) or {}
-            if isinstance(d, dict) and d.get("samples"):
-                doc.setdefault("samples", [])
-                doc["samples"] = list(doc["samples"]) + [x for x in d["samples"]
-                                                        if isinstance(x, dict)]
-            os.remove(old_s)
-        if old_l and os.path.exists(old_l):
-            d = yaml_load(old_l, {}) or {}
-            if isinstance(d, dict):
-                doc.setdefault("lessons", [])
-                doc["lessons"] = list(doc["lessons"]) + [x for x in (d.get("lessons") or [])
-                                                         if x]
-                if d.get("last_summary"):
-                    doc["last_summary"] = d["last_summary"]
-            os.remove(old_l)
-        _save_all(doc)
-        log("[学习] 学习样本/学习经验 已并进 学习卡片.yaml")
-    except Exception as e:                            # noqa: BLE001
-        log("[学习] 合并学习卡片失败: %s" % e)
-
-
-_migrate_old_cards()
-_migrate_lessons_out()
-
-# 样本不设条数上限：边聊边攒，每轮总结后即清空，攒的量本来就有限。
-# 边聊边学：心跳跟「总结间隔」绑死，全项目只认 行为规则.yaml 的 learning.interval_minutes
-# 这一个旋钮，不再单独设"多久看一眼"。
-
 _YAML = YAML()
 _YAML.preserve_quotes = True
 _YAML.allow_unicode = True

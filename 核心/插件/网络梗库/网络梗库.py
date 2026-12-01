@@ -907,29 +907,6 @@ def _social_patch(section, patch=None):
         return sec
 
 
-def _migrate_social_cards():
-    """老的 点赞/空间/冲浪 三张卡并进 社交状态.yaml（只做一次）。"""
-    pairs = (("点赞状态.yaml", "点赞"), ("空间状态.yaml", "空间"), ("冲浪状态.yaml", "冲浪"))
-    for name, section in pairs:
-        old_path = _find_card(name)
-        if not old_path or not os.path.exists(old_path):
-            continue
-        try:
-            d = yaml_load(old_path, {}) or {}
-            if isinstance(d, dict) and d and not _social_doc().get(section):
-                _social_patch(section, lambda _s, _d=d: dict(_d))
-            os.remove(old_path)
-            log("[状态] %s 已并进 社交状态.yaml 的「%s」" % (name, section))
-        except Exception as e:                         # noqa: BLE001
-            log("[状态] 合并 %s 失败: %s" % (name, e))
-
-
-_migrate_social_cards()
-
-# 名片赞今天点了几个，一律问协议端（get_profile_like 的 today_count）。
-# 以前自己在「社交状态-点赞」段另记一份，跟 QQ 的统计对着干，已删。
-
-# 动态（空间说说）的状态和记录放同一张卡：like/comment 是当日计数，history 是最近互动
 def _qz_doc():
     sec = _social_doc().get("空间")
     return sec if isinstance(sec, dict) else {}

@@ -1043,51 +1043,6 @@ def _life_today():
     return time.strftime("%Y-%m-%d")
 
 
-def _migrate_life_card():
-    """老的 生活事件.yaml 并进作息卡：今天的事挂到对应段下面，欠着的抄进 carry。"""
-    try:
-        from 核心.框架.运行状态 import _find_card
-        old = _find_card("生活事件.yaml")
-    except Exception:                                  # noqa: BLE001
-        return
-    if not old or not os.path.exists(old):
-        return
-    try:
-        doc = yaml_load(old, {}) or {}
-        days = doc.get("天") if isinstance(doc.get("天"), dict) else {}
-        today = _life_today()
-        n = 0
-        for ev in (days.get(today) or []):
-            if isinstance(ev, dict) and ev.get("what"):
-                if add_event(ev.get("at") or "", ev.get("what"),
-                                   ev.get("place") or "", ev.get("follow") or "",
-                                   bool(ev.get("done"))):
-                    n += 1
-        carry = []
-        for day in sorted(days.keys()):
-            if day >= today:
-                continue
-            for ev in (days.get(day) or []):
-                if isinstance(ev, dict) and ev.get("follow") and not ev.get("done"):
-                    carry.append({"what": str(ev.get("what") or ""),
-                                  "follow": str(ev.get("follow") or ""),
-                                  "from": day})
-        if carry:
-            set_carry(carry)
-        digest = []
-        for day in sorted(days.keys()):
-            if day >= today:
-                continue
-            digest += [str(ev.get("what")) for ev in (days.get(day) or [])
-                       if isinstance(ev, dict) and ev.get("what")]
-        if digest:
-            set_yesterday_digest(digest[-8:])
-        os.remove(old)
-        log("[生活] 生活事件.yaml 已并进 作息卡（今天 %d 件，欠着 %d 件）" % (n, len(carry)))
-    except Exception as e:                             # noqa: BLE001
-        log("[生活] 合并生活事件失败: %s" % e)
-
-
 def today_events():
     """今天的具体小事（挂在日程各段下面）。"""
     try:
@@ -1290,7 +1245,6 @@ def life_block(numbered=False):
             + "\n".join(lines))
 
 
-_migrate_life_card()
 
 
 
@@ -1863,25 +1817,6 @@ def schedule_prompt():
 REM_LOCK = threading.Lock()
 
 
-def _migrate_reminders():
-    """老的 提醒队列.yaml 并进作息卡的「提醒」段（只做一次）。"""
-    try:
-        from 核心.框架.运行状态 import _find_card
-        old = _find_card("提醒队列.yaml")
-        if not old or not os.path.exists(old):
-            return
-        d = yaml_load(old, {}) or {}
-        rows = [r for r in (d.get("reminders") or []) if isinstance(r, dict)]
-        state = load_schedule_state()
-        if rows and not state.get("提醒"):
-            state["提醒"] = rows
-            save_schedule_state(state)
-        os.remove(old)
-        log("[提醒] 提醒队列.yaml 已并进作息卡的「提醒」段")
-    except Exception as e:                             # noqa: BLE001
-        log("[提醒] 合并提醒队列失败: %s" % e)
-
-
 def load_reminders():
     try:
         data = load_schedule_state().get("提醒")
@@ -1890,7 +1825,6 @@ def load_reminders():
         log("读取作息卡里的提醒失败: %s" % e)
         return []
 
-_migrate_reminders()
 REMINDERS = load_reminders()
 
 def save_reminders():

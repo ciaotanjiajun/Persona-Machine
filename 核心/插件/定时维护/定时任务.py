@@ -214,31 +214,6 @@ def action_counts_today():
     return dict(AUTO_TODAY["counts"])
 
 
-def _migrate_greeting_card():
-    """老的 问候状态.yaml 并进 自动状态.yaml：同一类账不该分两张卡。"""
-    old = _find_card("问候状态.yaml")
-    if not old or not os.path.exists(old):
-        return
-    if DG:
-        try:
-            os.remove(old)
-        except OSError:
-            pass
-        return
-    try:
-        d = yaml_load(old, {}) or {}
-        if isinstance(d, dict) and d:
-            DG.update(d)
-            _save_auto_doc()
-            log("[状态] 问候状态.yaml 已并进 自动状态.yaml（%d 项）" % len(d))
-        os.remove(old)
-    except Exception as e:                             # noqa: BLE001
-        log("[状态] 合并问候状态失败: %s" % e)
-
-
-_migrate_greeting_card()
-
-
 def mark_auto_last(name):
     """记一次成功，并让排期一起落盘。"""
     AUTO_LAST[name] = time.time()

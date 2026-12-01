@@ -21,7 +21,7 @@
 
 ## 为什么不 import 机器/核心/运行状态.py
 
-那个模块**一被 import 就跑迁移**（migrate_card_split / migrate_files / 清临时文件），
+那个模块**一被 import 就清临时文件**，
 还可能跟正在跑的机器人抢同一份 yaml。控制台是旁观者：只读、只改值，不搬文件。
 所以这里自己读 yaml（PyYAML 的 C 加载器），自己按 (mtime,size) 缓存。
 

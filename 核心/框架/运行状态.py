@@ -338,23 +338,6 @@ DIR_BY_NAME = {
     # 缓存：都能从上面重建
     "记忆向量.json": "缓存",
 }
-# 老名字 → 新名字（历史遗留，读到旧名自动换成新的）
-NEW_NAME = {
-    "会话流水.jsonl": "私聊记录.jsonl",     # 老的单文件，迁移时按 k 拆开
-    "上下文.jsonl": "私聊记录.jsonl",
-    "聊天记录.jsonl": "私聊全档.jsonl",
-    "全量记录.jsonl": "私聊全档.jsonl",
-    # 摘要类文件已经取消（对话本身就是记忆的 S0 原料，不另存摘要）；
-    # 老文件若还在，迁移时直接删。
-    "情境摘要.yaml": "__delete__",
-    "上下文摘要.yaml": "__delete__",
-    "摘要卡片.yaml": "__delete__",
-    "对话摘要.yaml": "__delete__",
-    "群聊近况.yaml": "群聊全档.jsonl",     # 群近况不再单独存，开机从群聊全档重建
-    "群近况.yaml": "群聊全档.jsonl",
-}
-
-
 def _data_path(name):
     """本账号的数据文件，按格式和归属落到对应目录。
 
@@ -363,10 +346,8 @@ def _data_path(name):
     归属目录 = 数据/本体/（在 本体名录 里）或 数据/<QQ>/（其余）
     目录（无扩展名）→ 同 yaml 规则
     """
-    name = NEW_NAME.get(str(name), str(name))
+    name = str(name)
     基 = DATA_DIR
-    if name == "__delete__":
-        return os.path.join(DATA_DIR, "__deleted__")
     folder = DIR_BY_NAME.get(name)
     if folder:
         path = os.path.join(基, folder, name)
@@ -395,157 +376,11 @@ def _data_path(name):
 
 
 def _early_log(msg):
-    """在 log() 还没定义的时候也能说话（分类迁移要在配置加载之前跑）。"""
+    """在 log() 还没定义的时候也能说话（早期启动阶段）。"""
     try:
         log(msg)
     except Exception:                             # noqa: BLE001
         print(msg, flush=True)
-
-
-def migrate_card_split():
-    """把 配置/ 根下的卡按「自动维护 / 人工维护」搬进子目录。只搬一次，幂等。"""
-    moved = []
-    base = account_dir(SUBDIR_YAML)
-    try:
-        for name in sorted(os.listdir(base)):
-            src = os.path.join(base, name)
-            if os.path.isdir(src):
-                if name in AUTO_DIRS:
-                    dst = os.path.join(base, SUBDIR_AUTO, name)
-                    if not os.path.exists(dst):
-                        os.makedirs(os.path.dirname(dst), exist_ok=True)
-                        os.replace(src, dst)
-                        moved.append(name + "/ → 自动维护/")
-                continue
-            kind = card_kind(name)
-            if not kind:
-                continue
-            dst = os.path.join(base, kind, name)
-            if os.path.exists(dst):
-                # 两边都有：老进程可能又在根目录写了一份更新的（换分类那会儿正好在跑），
-                # 谁的修改时间新就用谁，另一份删掉，别留双胞胎
-                try:
-                    if os.path.getmtime(src) > os.path.getmtime(dst):
-                        os.replace(src, dst)
-                        moved.append("%s → %s/（根目录那份更新，已覆盖）" % (name, kind))
-                    else:
-                        os.remove(src)
-                        moved.append("%s（根目录旧副本已删）" % name)
-                except Exception as e:             # noqa: BLE001
-                    _early_log("[目录] 处理重复 %s 失败: %s" % (name, e))
-                continue
-            try:
-                os.makedirs(os.path.dirname(dst), exist_ok=True)
-                os.replace(src, dst)
-                moved.append("%s → %s/" % (name, kind))
-            except Exception as e:             # noqa: BLE001
-                _early_log("[目录] 搬 %s 失败: %s" % (name, e))
-    except Exception as e:                       # noqa: BLE001
-        _early_log("[目录] 卡分类失败: %s" % e)
-    if moved:
-        _early_log("[目录] 配置已按自动/人工维护分类：%s" % "；".join(moved))
-    return moved
-
-
-def _split_jsonl(src, dst_parts, key_fn):
-    """把一个 jsonl 按 key_fn 拆成两个（群聊/私聊）。返回搬了多少行。"""
-    if not os.path.exists(src):
-        return 0
-    buckets = {"group": [], "private": []}
-    for rec in jsonl_read(src):
-        if not isinstance(rec, dict):
-            continue
-        buckets[key_fn(rec) or "private"].append(rec)
-    n = 0
-    for kind, rows in buckets.items():
-        dst = os.path.join(DATA_DIR, dst_parts[0], dst_parts[1][kind])
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        with open(dst, "a", encoding="utf-8") as f:
-            for rec in rows:
-                # jsonl_read 读进来时把 ts 转成了浮点，写回磁盘必须还原成可读时间，
-                # 否则这一行下次读不出来（"读到了数字"就是这么来的）
-                if isinstance(rec.get("ts"), (int, float)):
-                    rec = dict(rec)
-                    rec["ts"] = ts_out(rec["ts"])
-                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-                n += 1
-    try:
-        os.remove(src)
-    except Exception:                              # noqa: BLE001
-        pass
-    return n
-
-
-def migrate_files():
-    """把散在各处的文件按用途归位、按群聊/私聊拆开（幂等）。"""
-    base = DATA_DIR
-    moved = []
-    # 2) 老的全量记录 → 对话/群聊全档 + 私聊全档（按 kind 拆）
-    for old in (("流水", "聊天记录.jsonl"), ("对话", "全量记录.jsonl")):
-        src = os.path.join(base, *old)
-        if os.path.exists(src):
-            n = _split_jsonl(src, ("对话", {"group": "群聊全档.jsonl",
-                                            "private": "私聊全档.jsonl"}),
-                             lambda r: "group" if str(r.get("kind", "")) == "group" else "private")
-            moved.append("聊天记录 → 对话/群聊全档+私聊全档（%d 行）" % n)
-    # 3) 摘要卡 / 记忆卡 / 日记 / 原稿 / 向量：换目录换名字
-    pairs = [
-        (("配置", SUBDIR_AUTO, "记忆卡片.yaml"), ("记忆", "记忆卡片.yaml")),
-        (("配置", SUBDIR_AUTO, "日记卡片.yaml"), ("记忆", "日记卡片.yaml")),
-        (("配置", SUBDIR_AUTO, "日记原稿"), ("记忆", "日记原稿")),
-        (("流水", "记忆向量.json"), ("缓存", "记忆向量.json")),
-        (("配置", "记忆向量.json"), ("缓存", "记忆向量.json")),
-    ]
-    for src_parts, dst_parts in pairs:
-        src = os.path.join(base, *src_parts)
-        dst = os.path.join(base, *dst_parts)
-        if not os.path.exists(src):
-            continue
-        try:
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            if os.path.exists(dst):
-                if os.path.isfile(src):
-                    os.remove(src)
-                continue
-            os.replace(src, dst)
-            moved.append("%s → %s/" % (src_parts[-1], dst_parts[0]))
-        except Exception as e:                     # noqa: BLE001
-            _early_log("[目录] 搬 %s 失败: %s" % (src_parts[-1], e))
-    # 4) 会话记录已取消（会话历史从全档派生）：老文件直接删
-    for old in (("对话", "群聊记录.jsonl"), ("对话", "私聊记录.jsonl"),
-                ("流水", "会话流水.jsonl"), ("对话", "上下文.jsonl")):
-        src = os.path.join(base, *old)
-        if os.path.exists(src):
-            try:
-                os.remove(src)
-                moved.append("%s 已删（会话历史改从全档派生）" % old[-1])
-            except Exception:                      # noqa: BLE001
-                pass
-    # 5) 群近况不再单独存（开机从 群聊全档 重建），老文件删掉
-    for old in (("缓存", "群近况.yaml"), ("配置", SUBDIR_AUTO, "群聊近况.yaml"),
-                ("配置", "群聊近况.yaml")):
-        src = os.path.join(base, *old)
-        if os.path.exists(src):
-            try:
-                os.remove(src)
-                moved.append("%s 已并入 对话/群聊全档" % old[-1])
-            except Exception:                      # noqa: BLE001
-                pass
-    # 摘要类老文件：直接删（这套机制已取消）
-    for old in (("记忆", "对话摘要.yaml"), ("记忆", "摘要卡片.yaml"),
-                ("记忆", "上下文摘要.yaml"), ("配置", SUBDIR_AUTO, "情境摘要.yaml"),
-                ("配置", SUBDIR_AUTO, "上下文摘要.yaml"),
-                ("配置", SUBDIR_AUTO, "摘要卡片.yaml"), ("对话", "对话摘要.yaml")):
-        src = os.path.join(base, *old)
-        if os.path.exists(src):
-            try:
-                os.remove(src)
-                moved.append("%s 已删（不再需要摘要）" % old[-1])
-            except Exception:                      # noqa: BLE001
-                pass
-    if moved:
-        _early_log("[目录] 数据归位：%s" % "；".join(moved))
-    return moved
 
 
 def 日志清理(days=None):
@@ -920,12 +755,6 @@ def yaml_write_raw(path, text):
 # 先把 配置/ 根下的卡按「自动维护 / 人工维护」分进子目录（只搬一次）。
 # 必须在下面这些 _data_path(...) 常量之前：否则路径会定在搬走前的老位置，
 # 之后热加载、日记原稿、记忆账本就全找不到文件了。
-try:
-    migrate_card_split()
-    migrate_files()
-except Exception as _e:                          # noqa: BLE001
-    _early_log("[目录] 迁移出错: %s" % _e)
-
 PERSONA_PATH = _data_path("人设卡片.yaml")
 SECRETS_PATH = _machine_path("密钥配置.yaml")
 REPLY_PATH = _data_path("模型配置.yaml")
