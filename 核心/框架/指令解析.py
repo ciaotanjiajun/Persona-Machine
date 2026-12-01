@@ -14,7 +14,7 @@ from 系统 import 桌面能力 as gui
 from 系统.桌面能力 import (find_app, run_shell, shell_needs_confirm,
                                 take_screenshot)
 
-from 核心.框架.运行状态 import (CFG, HELP_STATE, SHELL_ALIASES, SHELL_PENDING,
+from 核心.框架.运行状态 import (HELP_STATE, SHELL_ALIASES, SHELL_PENDING,
                            cfg_get, log, )
 
 ASK_HELP = (
@@ -202,20 +202,8 @@ def is_browser_intent(action, target):
 # 这里只管「怎么说才好看、能一眼找到」。
 
 COMMANDS = (
-    ("📊", "状态", "此刻在做什么"),
-    ("📈", "上下文", "用了多少字"),
-    ("🧠", "记忆", "记得你的事"),
-    ("📖", "日记", "看她的日记"),
-    ("✍️", "写日记", "现在写一篇"),
-    ("📅", "日程", "今天的安排"),
-    ("🔄", "换日程", "重排今天的"),
-    ("📚", "她的私梗", "她自己攒的梗"),
-    ("📥", "更新梗库", "重下词库并复核私梗"),
-    ("💰", "余额", "额度还剩多少"),
-    ("🧾", "充值", "拿充值链接"),
-    ("♻️", "重置对话", "清空这段记忆"),
-    ("💻", "系统命令", "在本机执行"),
-    ("❓", "菜单", "就是这张表"),
+    "状态", "上下文", "记忆", "日记", "写日记", "日程", "换日程", "她的私梗",
+    "更新梗库", "余额", "充值", "重置对话", "系统命令", "菜单",
 )
 
 
@@ -227,20 +215,12 @@ def _w(text):
 
 
 def menu_text():
-    """指令菜单：一列到底，不带第三列说明。
+    """指令菜单：一列到底，只有名字，不带说法。
 
-    QQ 聊天窗口不是等宽字体，气泡也窄；用空格去凑三列必然歪，说明又会折行顶格。
-    所以这里只留「emoji 中文名 · 命令」，每行都短，一行一个，看着就齐。
+    QQ 聊天窗口不是等宽字体，气泡也窄；说明一折行就顶格，看着乱。
+    所以一行一个指令名，就一张表。
     """
-    try:
-        from 核心.框架.运行状态 import persona_name
-        who = persona_name() or "她"
-    except Exception:                             # noqa: BLE001
-        who = "她"
-    lines = ["🎀 %s的指令" % who, ""]
-    for emoji, name, desc in COMMANDS:
-        lines.append("%s %s — %s" % (emoji, name, desc))
-    return "\n".join(lines)
+    return "菜单\n" + "\n".join(COMMANDS)
 
 
 def title(emoji, name, extra=""):
