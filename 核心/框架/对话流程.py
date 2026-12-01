@@ -247,19 +247,16 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
     # 一群人聊天时每来一句都 bump，她永远被打断（日志里 22:05:57 就是这样：
     # 回复都写好了「这问题太大，一句两句说不清…」，被别人的下一句顶掉了）。
     _uid_now = str(event.get("user_id") or "")
-    try:
-        from 核心.框架.运行状态 import EPOCH_OWNER as _EPO
-    except Exception:                        # noqa: BLE001
-        _EPO = {}
-    _owner = _EPO.get(_ep_key)
+    from 核心.框架.运行状态 import 谁在回 as _谁在回
+    _owner = _谁在回(_ep_key)
     if _has_words:
         if mtype != "group" or not _owner or _owner == _uid_now:
-            my_epoch = bump_epoch(_ep_key)
+            my_epoch = bump_epoch(_ep_key, _uid_now)   # 认领：这条回复正替谁说
         else:
             my_epoch = send_epoch(_ep_key)
             log("[打断] 别人（%s）说话，不打断她正在回 %s" % (_uid_now, _owner))
-        _EPO[_ep_key] = _uid_now
     else:
+        # 表情/图片不算「又说话了」，也不认领 —— 它不该把 owner 卡在上一个人身上
         my_epoch = send_epoch(_ep_key)
 
     # ---- 跨频道感知：先记账，再做任何"要不要回"的判断 ----
@@ -1324,6 +1321,8 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
     _files = ctx.saved_files
     at_qq = event.get("user_id") if mtype == "group" else None
     sem = ctx.信号量
+    _ep_key = ctx._ep_key                      # 这条会话的 key（用来清「正在回」）
+    _uid_now = str(event.get("user_id") or "")  # 这条是谁发的
     from collections import deque
     import time
     import re
@@ -1332,7 +1331,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
     (clock_note, rules_prompt, agent_turn, send_text, get_history, push_turn,
      private_guard, drain_pending, _key_lock, maybe_write_diary, memory_prompt,
      learning_prompt, schedule_prompt, her_said_block, _typing,
-     GENERAL_RULE_KEYS, GROUP_RULE_KEYS, _GLOBAL,
+     GENERAL_RULE_KEYS, GROUP_RULE_KEYS,
      note_group_message, LAST_GROUP_REPLY, LAST_REPLY_TARGET, DIARY_SEEN,
      maybe_send_voice, maybe_send_sticker, maybe_random_poke, human_pause,
      record_sample, send_epoch, apps_prompt, dm_state, downloads_dir,
@@ -1344,7 +1343,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         脑.get_history, 脑.push_turn, 脑.private_guard, 脑.drain_pending,
         脑._key_lock, 脑.maybe_write_diary, 脑.memory_prompt,
         脑.learning_prompt, 脑.schedule_prompt, 脑.her_said_block, 脑._typing,
-        脑.GENERAL_RULE_KEYS, 脑.GROUP_RULE_KEYS, 脑._GLOBAL,
+        脑.GENERAL_RULE_KEYS, 脑.GROUP_RULE_KEYS,
         脑.note_group_message, 脑.LAST_GROUP_REPLY, 脑.LAST_REPLY_TARGET,
         脑.DIARY_SEEN, 脑.maybe_send_voice, 脑.maybe_send_sticker,
         脑.maybe_random_poke, 脑.human_pause, 脑.record_sample, 脑.send_epoch,
@@ -1366,8 +1365,10 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             return False
 
     _conv_lock = _key_lock("%s:%s" % (mtype, target_id))
-    if not _conv_lock.acquire(timeout=90):
-        log("[并发] %s 上一条还没处理完，这条先丢（等超时）" % key)
+    # 上一条还在跑就排队等，不丢消息（以前等 90 秒就扔，他连发几条全没了）。
+    # 等到 3 分钟还没轮上才放弃 —— 那是真出事了，日志里也说清楚。
+    if not _conv_lock.acquire(timeout=180):
+        log("[并发] %s 等了 3 分钟还没轮上（上一条卡住了），这条放弃" % key)
         return False
 
     def _conv_done():
@@ -1376,7 +1377,18 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                 _conv_lock.release()
         except Exception:                     # noqa: BLE001
             pass
-    sem.acquire()
+
+    # 从这里到函数结尾，锁/sem/「正在回」三样都必须在 finally 里放开：
+    # 502、空回复、异常、被新消息打断 —— 任何一条路都不许把它们留在身上，
+    # 否则下一条消息会被「上一条还没处理完」「不打断她正在回」永远挡在外面。
+    _ep_谁 = _uid_now
+    try:
+        sem.acquire()
+    except Exception:                         # noqa: BLE001
+        _conv_done()
+        from 核心.框架.运行状态 import 收工 as _收工
+        _收工(_ep_key, _ep_谁)
+        raise
     try:
         _now = time.localtime()
         # 他发来 B 站链接就自己先看一遍：标题、UP 主、简介，有字幕连字幕一起读。
@@ -1963,7 +1975,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                                else (light_turn(messages, event.get("user_id")), False))
         if not str(reply or "").strip():
             # 空回复先别放弃：要一次极短的（思考模型偶尔把 token 全花在推理上）
-            log("[生成] 模型没给出内容，再要一次短的")
+            log("[生成] 没拿到正文，再要一次短的")
             try:
                 from 核心.框架.能力 import 取能力
                 _compose = 取能力("情绪.compose", lambda *a, **k: '')
@@ -1973,10 +1985,18 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             except Exception as e:               # noqa: BLE001
                 log("[生成] 补一句失败: %s" % e)
                 reply = ""
+        _兜底 = False
         if not str(reply or "").strip():
-            log("[生成] 还是空的，这条不发")
+            # 还是空的：**也得说一句**。静默不回 = 他以为她压根不理人
+            # （2026-12-01 私聊就是这么丢的：502 重试完还是空，整条咽回去）。
+            # 这句是硬编的、不走模型 —— 接口挂了也得有回应。
+            log("[生成] 两次都没拿到正文，发一句软话收场（不静默）")
+            reply = "唔……我刚卡了一下，你说的我记着呢。"
+            _兜底 = True
+        if not str(reply or "").strip():
+            # 到这里还不该是空的（上面已经兜底）；真到这儿说明兜底也坏了，直说
+            log("[生成] 连兜底都没了，这条不发")
             _typing(mtype, target_id, False)
-            _conv_done()
             return False
         if not need_confirm:
             try:                 # 她有时候把「[图片]」当话写：那不是话，也发不出图
@@ -2000,19 +2020,37 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             # 提示词约束不稳定，出口另行保证。
             # 长度按他这条说了多少来定档（不是死数），再乘上此刻的情绪：
             # 累、闷的时候话自然短，开心、好奇的时候愿意多说两句
-            # 结束前自检：跟最近三句自己说过的撞车就重要一次（别当复读机）
+            # 结束前自检：跟最近三句自己说过的撞车就换一种说法（别当复读机）。
+            # 主回复也得记进 said_recent —— 以前只有 compose()（指令/兜底/日程）记，
+            # 主回复从来不记，自检拿别的场景的台词比，主回复之间反而不查重。
             try:
-                _mine = [str(x) for x in (_GLOBAL.get("said_recent") or [])][-3:]
-                if _mine and reply:
+                from 核心.框架.运行状态 import GLOBAL as _G
+                _mine = [str(x) for x in (_G.get("said_recent") or [])][-3:]
+                # 硬兜底不自检：自检要调模型，接口挂了就 502，反而把这句也吞掉
+                if _兜底 or not _mine or not reply:
+                    pass
+                else:
                     import difflib as _dl
                     _worst = max(_dl.SequenceMatcher(None, reply, m).ratio() for m in _mine)
                     if _worst >= 0.75:
-                        log("[自检] 跟上一次说的太像（%.2f），重要一句" % _worst)
+                        log("[自检] 跟上一次说的太像（%.2f），换一种说法" % _worst)
                         _again, _ = (agent_turn(messages, key, mtype, target_id,
                                                 event.get("user_id")) if use_agent
                                      else (light_turn(messages, event.get("user_id")), False))
+                        # 换出来的也得记：不然下次还撞同一句（以前不记，自检就白跑）
                         if str(_again or "").strip():
                             reply = _again
+                if reply:
+                    _行 = str(reply).split("\n")[0][:60]
+                    _旧 = [str(x) for x in (_G.get("said_recent") or [])]
+                    if _行 and _行 not in _旧:
+                        _旧.append(_行)
+                        _G["said_recent"] = _旧[-200:]   # 留最近 200 句，别无限长
+                        try:
+                            from 核心.框架.运行状态 import _global_save
+                            _global_save()
+                        except Exception:            # noqa: BLE001
+                            pass
             except Exception as e:            # noqa: BLE001
                 log("[自检] 跳过: %s" % e)
             reply = trim_human(reply, budget=长度预算(text, k=说话系数()))
@@ -2039,45 +2077,66 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             if len(hist_now) - seen >= every:
                 DIARY_SEEN[key] = len(hist_now)
                 maybe_write_diary(key, event.get("user_id"), hist_now, "full")
+    except Exception as e:                     # noqa: BLE001
+        # 出错也要说清楚，别让「正在回」卡死后面的消息
+        log("[错误] 这条消息没处理成：%s: %s" % (type(e).__name__, e))
+        import traceback as _tb
+        log("处理消息出错:\n" + _tb.format_exc())
+        try:
+            _typing(mtype, target_id, False)
+        except Exception:                      # noqa: BLE001
+            pass
+        return False
     finally:
         sem.release()
 
-    # 对方在等回复时又发了新消息 → 这条旧回复直接丢掉
-    if send_epoch(str(event.get("group_id") if mtype == "group"
-                      else event.get("user_id"))) != my_epoch:
-        log("[打断] %s 又说话了，丢掉这条旧回复：%s" % (key, reply.replace("\n", " ")))
-        _typing(mtype, target_id, False)
-        _conv_done()
-        return False
+    try:
+        # 对方在等回复时又发了新消息 → 这条旧回复直接丢掉
+        if send_epoch(str(event.get("group_id") if mtype == "group"
+                          else event.get("user_id"))) != my_epoch:
+            log("[打断] %s 又说话了，丢掉这条旧回复：%s" % (key, reply.replace("\n", " ")))
+            _typing(mtype, target_id, False)
+            return False
 
-    # 别秒回：先“打字”一会儿再发；放在释放并发槽之后，免得占着名额
-    human_pause(reply, text)
-    # 语音、表情都由模型判断；没换成语音就发文字
-    sent_voice = False
-    if not need_confirm:
-        sent_voice = maybe_send_voice(mtype, target_id, reply)
-    if not sent_voice:
-        at_qq = None
-        # 只有「这条确实是冲她来的」（@ 她 / 引用她 / 接她的话）才 @ 回对方。
-        # 顺着群里的话题插一句的时候不 @：18:20 那次就是这样——她接的是两分钟前
-        # 另一个人的话，却 @ 了刚 @ 别人的那位，群里看着就是「认错人」。
-        if mtype == "group" and to_me:
-            at_qq = event.get("user_id")
-        if send_text(mtype, target_id, reply, reply_to=quote_id, at_qq=at_qq) and mtype == "group":
-            gid_done = str(event.get("group_id"))
-            note_group_message(event.get("group_id"), "我", reply)
-            LAST_GROUP_REPLY[gid_done] = time.time()
-            LAST_REPLY_TARGET[gid_done] = str(event.get("user_id"))
+        # 别秒回：先“打字”一会儿再发；放在释放并发槽之后，免得占着名额
+        human_pause(reply, text)
+        # 语音、表情都由模型判断；没换成语音就发文字
+        sent_voice = False
         if not need_confirm:
-            time.sleep(random.uniform(0.4, 1.0))
-            maybe_send_sticker(mtype, target_id, reply)
-    if cfg_get("记忆学习.learning.record_own") and not need_confirm:
-        record_sample("own", reply)          # 默认关：自己学自己容易越走越偏
-    if mtype == "group":
-        LAST_GROUP_REPLY[str(event.get("group_id"))] = time.time()
-        if not need_confirm:
-            maybe_random_poke(event.get("group_id"), event.get("user_id"))
-    _typing(mtype, target_id, False)      # 说完了，别再亮着"正在输入"
-    _conv_done()                          # 这一条彻底说完，才放开这个会话
-    log("回复 %s: %s" % (key, reply.replace("\n", " ")))
-    return False
+            sent_voice = maybe_send_voice(mtype, target_id, reply)
+        if not sent_voice:
+            at_qq = None
+            # 只有「这条确实是冲她来的」（@ 她 / 引用她 / 接她的话）才 @ 回对方。
+            # 顺着群里的话题插一句的时候不 @：18:20 那次就是这样——她接的是两分钟前
+            # 另一个人的话，却 @ 了刚 @ 别人的那位，群里看着就是「认错人」。
+            if mtype == "group" and to_me:
+                at_qq = event.get("user_id")
+            if send_text(mtype, target_id, reply, reply_to=quote_id, at_qq=at_qq) and mtype == "group":
+                gid_done = str(event.get("group_id"))
+                note_group_message(event.get("group_id"), "我", reply)
+                LAST_GROUP_REPLY[gid_done] = time.time()
+                LAST_REPLY_TARGET[gid_done] = str(event.get("user_id"))
+            if not need_confirm:
+                time.sleep(random.uniform(0.4, 1.0))
+                maybe_send_sticker(mtype, target_id, reply)
+        if cfg_get("记忆学习.learning.record_own") and not need_confirm:
+            record_sample("own", reply)      # 默认关：自己学自己容易越走越偏
+        if mtype == "group":
+            LAST_GROUP_REPLY[str(event.get("group_id"))] = time.time()
+            if not need_confirm:
+                maybe_random_poke(event.get("group_id"), event.get("user_id"))
+        log("回复 %s: %s" % (key, reply.replace("\n", " ")))
+        return False
+    except Exception as e:                     # noqa: BLE001
+        log("[错误] 发送这条回复失败：%s: %s" % (type(e).__name__, e))
+        return False
+    finally:
+        # 不管说没说成、发没发出去：正在输入熄掉、会话锁放开、「正在回」清掉。
+        # 这三样留在身上就是「上一条还没处理完」「不打断她正在回」永远挡着后面的消息。
+        try:
+            _typing(mtype, target_id, False)   # 说完了，别再亮着"正在输入"
+        except Exception:                      # noqa: BLE001
+            pass
+        _conv_done()                           # 这一条彻底说完，才放开这个会话
+        from 核心.框架.运行状态 import 收工 as _收工
+        _收工(_ep_key, _ep_谁)                 # 「正在回」也得清，不然下一条被锁死

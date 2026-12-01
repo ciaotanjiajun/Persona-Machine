@@ -90,7 +90,6 @@ def _find_src():
 SRC_DIR = _find_src()                       # <Bot>/机器
 机器根 = SRC_DIR                             # 机器人本体（代码 + 数据 + 素材）
 仓库根 = os.path.dirname(SRC_DIR)            # <Bot>（它旁边还住着 连接/ 和 备份/）
-PROJECT_ROOT = 机器根                         # 老名字，等同 机器根；新代码用 机器根
 
 BASE = SRC_DIR                                              # <Bot>/机器
 
@@ -155,7 +154,7 @@ def endpoint_summary():
     """
     表 = 端点表()
     if not 表:
-        return "没配端点（网络配置.yaml 里既没有 端点: 也没有 onebot_url）"
+        return "没配端点（网络配置.yaml 里缺 端点: 一段）"
     片 = []
     for 条 in 表:
         片.append("%s %s" % (
@@ -653,62 +652,6 @@ def _人格配置路径(name, 人=""):
     return 新 or 旧
 
 
-def _转端点表(路径):
-    """老写法（onebot_url / onebot_token / self_qq）→ 主号 + 端点:，**值一个不动**。
-
-    只换摆法，不改内容：一个号的时候这两种写法完全等价，但只有端点表能装下第二个号。
-    原文件先备到 备份/网络配置-<时间>.yaml，写坏了还能照着抄回去。
-    """
-    try:
-        with open(路径, encoding="utf-8") as f:
-            文 = _YAML.load(f)
-    except Exception:                             # noqa: BLE001
-        return False
-    if not isinstance(文, dict) or "端点" in 文:
-        return False
-    址 = str(文.get("onebot_url") or "").strip()
-    if not 址:
-        return False
-    号 = str(文.get("self_qq") or "").strip()
-    token = str(文.get("onebot_token") or "").strip()
-    from ruamel.yaml.scalarstring import SingleQuotedScalarString as _引
-    条 = {"uin": _引(号), "url": _引(址), "token": _引(token)}
-    try:
-        _备 = os.path.join(仓库根, "备份")
-        os.makedirs(_备, exist_ok=True)
-        shutil.copy2(路径, os.path.join(_备, "网络配置-%s.yaml"
-                                        % time.strftime("%Y%m%d_%H%M%S")))
-    except Exception:                             # noqa: BLE001
-        pass
-    for k in ("onebot_url", "onebot_token", "self_qq"):
-        if k in 文:
-            del 文[k]
-    # 人格以前写在这份文件里；现在文件就摆在 数据/<人格>/ 下、进程由 --人格 启动，
-    # 再留一行等于两处真相（改了不生效，最坑）
-    if "人格" in 文:
-        del 文["人格"]
-    if "role" in 文:
-        del 文["role"]
-    文["主号"] = 号
-    文["端点"] = [条]
-    文.yaml_set_start_comment(YAML_HEADERS["网络配置.yaml"])
-    try:
-        with _YAML_LOCK:
-            with open(路径 + ".tmp", "w", encoding="utf-8") as f:
-                _YAML.dump(文, f)
-        os.replace(路径 + ".tmp", 路径)
-    except Exception as _e:                       # noqa: BLE001
-        _early_log("[目录] 网络配置转端点表失败（%s），先按老写法读" % _e)
-        return False
-    _early_log("[目录] 网络配置.yaml 换成端点表写法（主号 %s + 端点 1 个，值没动）"
-               % (号 or "?"))
-    return True
-
-
-# 兼容旧调用：配置也在 数据/ 里，两个名字指向同一个目录
-_config_path = _data_path
-
-
 _YAML = YAML()
 _YAML.preserve_quotes = True
 _YAML.allow_unicode = True
@@ -1000,8 +943,6 @@ PARAMS_PATH = _machine_path("参数配置.yaml")   # 只剩基础节奏（线程
 # 网络配置**按人格分**（2026-11-23）：一个进程只伺候一个人格，端口/token/投递都是它自己的。
 # 老位置 数据/网络配置.yaml 由 _人格配置路径() 搬过来，顺便把老写法换成端点表。
 NETWORK_PATH = _人格配置路径("网络配置.yaml")
-_转端点表(NETWORK_PATH)
-LEGACY_CONFIG_PATH = _data_path("config.yaml")
 LOG_PATH = os.path.join(LOG_DIR, "bot.log")
 
 from 核心.框架.配置加载 import (NETWORK_KEYS, 网络缺什么, Watcher, load as _load_cfg,
@@ -1009,16 +950,14 @@ from 核心.框架.配置加载 import (NETWORK_KEYS, 网络缺什么, Watcher, 
 
 CFG = _load_cfg([PERSONA_PATH, REPLY_PATH, RULES_PATH, PLATFORM_PATH, OUTFIT_PATH,
                  BEHAVIOR_PATH, PARAMS_PATH],
-                secrets_path=SECRETS_PATH, network_path=NETWORK_PATH,
-                legacy_path=LEGACY_CONFIG_PATH)
+                secrets_path=SECRETS_PATH, network_path=NETWORK_PATH)
 
 
 # ---------------------------------------------------------------- 端点表
 # 一个号一段：谁投递进来（event.self_id）就用谁的地址和 token 回话。
-# 以前是全局一个 onebot_url —— 第二个号一接上，她就会拿小号的身份在大号群里说话。
-# 老写法（onebot_url/onebot_token/self_qq）在这里合成一条，行为跟以前一模一样。
+# 以前是全局一个地址 —— 第二个号一接上，她就会拿小号的身份在大号群里说话。
 def 端点表():
-    """[{uin, url, token}] —— 网络配置.yaml 的 端点: 一段；没有就按老写法合成一条。"""
+    """[{uin, url, token}] —— 网络配置.yaml 的 端点: 一段。"""
     出 = []
     原 = CFG.get("端点")
     if isinstance(原, (list, tuple)):
@@ -1033,13 +972,7 @@ def 端点表():
                        "token": str(条.get("token") or "").strip().strip("'\""),
                        # 平台写在配置里，不靠事件猜：查「这个号是谁」时不用先去翻日志
                        "平台": str(条.get("平台") or "").strip()})
-    if 出:
-        return 出
-    址 = str(CFG.get("onebot_url") or "").strip()
-    if 址:
-        return [{"uin": str(CFG.get("self_qq") or "").strip(), "url": 址,
-                 "token": str(CFG.get("onebot_token") or "").strip().strip("'\"")}]
-    return []
+    return 出
 
 
 def 主号():
@@ -1052,7 +985,7 @@ def 主号():
       2. 表里的 `主号:` 那行还认（老文件、手写的都还能用），只是页面上不再让人挑。
     """
     表 = 端点表()
-    号 = str(CFG.get("主号") or CFG.get("self_qq") or "").strip()
+    号 = str(CFG.get("主号") or "").strip()
     if 号 and 号 in [x["uin"] for x in 表]:
         return 号
     return 表[0]["uin"] if 表 else ""
@@ -1106,8 +1039,8 @@ def 我的号():
 
 
 def _detect_self_qq():
-    """机器人自己的号 = 端点表的主号（老写法是 self_qq）。"""
-    号 = str(CFG.get("主号") or CFG.get("self_qq") or "").strip()
+    """机器人自己的号 = 端点表的主号。"""
+    号 = str(CFG.get("主号") or "").strip()
     if 号:
         return 号
     表 = 端点表()
@@ -1165,8 +1098,7 @@ def cfg_get(path):
 
 
 _CFG_WATCHER = Watcher(PERSONA_PATH, REPLY_PATH, RULES_PATH, PLATFORM_PATH, OUTFIT_PATH,
-                       BEHAVIOR_PATH, PARAMS_PATH, SECRETS_PATH, NETWORK_PATH,
-                       LEGACY_CONFIG_PATH)
+                       BEHAVIOR_PATH, PARAMS_PATH, SECRETS_PATH, NETWORK_PATH)
 
 
 def maybe_reload_config():
@@ -1176,8 +1108,7 @@ def maybe_reload_config():
         return
     new = _load_cfg([PERSONA_PATH, REPLY_PATH, RULES_PATH, PLATFORM_PATH, OUTFIT_PATH,
                      BEHAVIOR_PATH, PARAMS_PATH],
-                    secrets_path=SECRETS_PATH, network_path=NETWORK_PATH,
-                    legacy_path=LEGACY_CONFIG_PATH)
+                    secrets_path=SECRETS_PATH, network_path=NETWORK_PATH)
     miss = required_missing(new)
     if miss:
         log("热加载没生效：%s 缺 %s（补回来再存一次）"
@@ -2003,13 +1934,43 @@ def send_epoch(key):
     return SEND_EPOCH.get(key, 0)
 
 
-def bump_epoch(key):
-    """新消息进来就打断旧话题：旧回复/旧分片全部作废。"""
+def bump_epoch(key, 谁=""):
+    """新消息进来就打断旧话题：旧回复/旧分片全部作废。
+
+    顺带认领「她正在回谁」（EPOCH_OWNER）：谁 bump 的，这条回复就是替谁说的。
+    回复不管成没成（502 / 空 / 异常 / 正常发）都得 收工() 把它清掉 ——
+    不清就会留下一个永远不会结束的「正在回」，把后面的消息全锁死
+    （日志里 00:02 那串「不打断她正在回 X」、X 又「正在回 Y」互相指认就是这么来的）。
+    """
     SEND_EPOCH[key] = SEND_EPOCH.get(key, 0) + 1
     if len(SEND_EPOCH) > 2000:
         for k in list(SEND_EPOCH)[:1000]:
             SEND_EPOCH.pop(k, None)
+    if 谁:
+        EPOCH_OWNER[key] = str(谁)
     return SEND_EPOCH[key]
+
+
+def 认领(key, 谁):
+    """这条回复正替谁说：记下来，好让别人说话时不把它作废。"""
+    if key and 谁:
+        EPOCH_OWNER[key] = str(谁)
+
+
+def 收工(key, 谁=""):
+    """这条回复说完了（不管成没成），放开「正在回」。
+
+    只清自己认领的那条：回复慢、别人已经抢了认领时，不许把人家的清掉。
+    """
+    if not key:
+        return
+    if not 谁 or EPOCH_OWNER.get(key) == str(谁):
+        EPOCH_OWNER.pop(key, None)
+
+
+def 谁在回(key):
+    """此刻这条会话的「正在回」是谁（空串 = 没人在回）。"""
+    return str(EPOCH_OWNER.get(key) or "")
 
 
 def dm(key):

@@ -11,7 +11,7 @@ _ph/_is_cmd/quote_id…）互相交织传递。把它们收进一个 `消息上�
 from __future__ import annotations
 
 from dataclasses import dataclass, field, fields
-from typing import Any, Optional, ClassVar
+from typing import Any, Optional
 
 
 class _哨兵:
@@ -95,25 +95,12 @@ class 消息上下文:
     def 取(self, 键, 默认=None):
         return getattr(self, 键, 默认)
 
-    # dict 风格别名：插件常写 ctx.get("文本") / ctx["uid"]，给它兼容。
-    # 键名做一层别名映射（中文键 → 实际字段），取不到再退回属性名。
-    _别名: ClassVar[dict] = {
-        "文本": "text", "text": "text", "text_": "text",
-        "用户": "nickname", "谁": "nickname", "nickname": "nickname",
-        "user_id": "uid", "uid": "uid", "qid": "uid", "QQ": "uid",
-        "群": "gid", "群号": "gid", "group_id": "gid", "gid": "gid",
-        "群名": "gname", "gname": "gname",
-        "sub_type": "sub_type", "notice_type": "notice_type", "post_type": "post_type",
-        "类型": "mtype", "mtype": "mtype",
-        "会话": "_ep_key", "session": "_ep_key", "event_key": "_ep_key",
-    }
-
+    # dict 风格取值：ctx.get("text") / ctx["uid"]。属性名直接取，取不到再从原始
+    # 事件（平台专属字段 sub_type/notice_type/…）取。规范写法是属性 ctx.text / ctx.uid。
     def get(self, 键, 默认=None):
-        别 = self._别名.get(键, 键)
-        值 = getattr(self, 别, _MISSING)
+        值 = getattr(self, 键, _MISSING)
         if 值 is _MISSING:
-            # OneBot 事件专属键（sub_type/notice_type/…）从原始事件取
-            值 = (self.事件 or {}).get(别, _MISSING)
+            值 = (self.事件 or {}).get(键, _MISSING)
         return 默认 if 值 is _MISSING else 值
 
     def __getitem__(self, 键):

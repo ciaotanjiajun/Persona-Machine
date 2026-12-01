@@ -107,11 +107,11 @@ def describe_image(url):
     if cached is not None:
         return cached
 
-    key = CFG["deepseek"].get("api_key", "").strip()
+    key = CFG["模型"].get("api_key", "").strip()
     if not key:
         return ""
     model = str(_shot_cfg("desc_model", "deepseek-flash") or "deepseek-flash")
-    url_api = CFG["deepseek"]["base_url"].rstrip("/") + "/chat/completions"
+    url_api = CFG["模型"]["base_url"].rstrip("/") + "/chat/completions"
     effort = str(_shot_cfg("desc_effort", "low") or "")
     timeout = float(_shot_cfg("desc_timeout", 60) or 60)
 
@@ -238,7 +238,7 @@ def picture_prompt(text, who=""):
     out = ""
     try:
         from 核心.框架.对话大脑 import deepseek_quick
-        out = deepseek_quick(question, max_tokens=int(CFG["deepseek"]["max_tokens"]),
+        out = deepseek_quick(question, max_tokens=int(CFG["模型"]["max_tokens"]),
                              temperature=0.7)
         out = " ".join(str(out or "").split()).strip(' "「」')
     except Exception as e:                        # noqa: BLE001

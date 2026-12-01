@@ -1676,8 +1676,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.startswith("/health"):
-            body = {"ok": True, "model": CFG["deepseek"]["model"],
-                    "key_ready": bool(CFG["deepseek"].get("api_key"))}
+            body = {"ok": True, "model": CFG["模型"]["model"],
+                    "key_ready": bool(CFG["模型"].get("api_key"))}
             try:
                 from 核心.插件.记忆学习.记忆学习 import context_usage
                 body["context"] = context_usage()

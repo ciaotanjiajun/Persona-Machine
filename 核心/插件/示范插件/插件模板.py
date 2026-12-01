@@ -22,22 +22,23 @@ class 插件模板(插件):
     # ── 指令钩子：用户发「你好 xxx」触发 ──
     @on_command("你好")
     def 打招呼(self, ctx, 参数):
-        谁 = ctx.get("用户") or ctx.get("user_id") or "你"
+        谁 = ctx.nickname or "你"
         self.计数 += 1
         return {"回复": "你好呀 %s！（我被打过招呼 %d 次）" % (谁, self.计数)}
 
     # ── 消息钩子：每条消息都过；返回 None 不接，返回 dict 短路 ──
     @on_message
     def 关键词(self, ctx):
-        文本 = str(ctx.get("文本") or ctx.get("text") or "")
+        文本 = str(ctx.text or "")
         if "自定义动作" in 文本:
             return {"回复": "这事儿我插件接了！"}
         return None   # 不接，交给下一个插件 / 基础对话
 
     # ── 事件钩子：非消息事件（戳一戳/入群/通知…）──
+    # 平台专属字段（sub_type/notice_type…）从 ctx.事件 原始事件取
     @on_event("notice")
     def 被戳(self, ctx):
-        if ctx.get("sub_type") == "poke":
+        if (ctx.事件 or {}).get("sub_type") == "poke":
             self.API.发文本(ctx, "别戳我，我在忙")
         return None
 

@@ -429,8 +429,14 @@ def reply_delay_seconds(reply, incoming=""):
 
 
 def human_pause(reply, incoming=""):
-    """真的 sleep 一会儿，模拟打字。"""
-    if not cfg_get("情绪引擎.reply_delay.enable"):
+    """真的 sleep 一会儿，模拟打字。
+
+    开关和上限都在 平台配置.yaml 的 出话.delay 段（2026-11-30 出话规矩
+    从这里搬到平台配置）。以前读的 情绪引擎.reply_delay.enable 是老键名，
+    配置里早就没有了 —— cfg_get 缺键当场抛 KeyError，整条回复跟着崩
+    （2026-12-01 私聊不回就是这么来的：human_pause 一崩，话还没发就死了）。
+    """
+    if not cfg_get("出话.delay.enable"):
         return
     time.sleep(reply_delay_seconds(reply, incoming))
 

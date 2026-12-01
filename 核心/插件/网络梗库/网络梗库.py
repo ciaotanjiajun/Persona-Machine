@@ -2138,7 +2138,7 @@ def do_auto_qzone():
     if material:
         prompt = ASK_QZONE % (material, act_line)
         text = tidy_text(deepseek_quick(
-            prompt, max_tokens=int(CFG["deepseek"]["max_tokens"]),
+            prompt, max_tokens=int(CFG["模型"]["max_tokens"]),
             temperature=0.9) or "")
     else:
         text = gen_auto_text(ASK_QZONE_PLAIN % (act_line,))

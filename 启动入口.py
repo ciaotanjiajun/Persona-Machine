@@ -131,8 +131,8 @@ def main():
     else:
         group_desc = "关闭"
     log("模型: %s | API Key: %s | 私聊白名单: %s | 私聊黑名单: %s | 群聊: %s | 群白名单: %s | %s" % (
-        CFG["deepseek"]["model"],
-        "已配置" if CFG["deepseek"].get("api_key") else "未配置",
+        CFG["模型"]["model"],
+        "已配置" if CFG["模型"].get("api_key") else "未配置",
         CFG.get("private_whitelist"),
         CFG.get("private_blacklist"),
         group_desc,

@@ -38,7 +38,7 @@
     # 模型 · 采样
     # 这一页的标签一律四个字（2026-11-26 用户：「我说了字数对齐」）：
     # 标签一样宽，右边那列原名才落在同一根竖线上。
-    # 段名三份都留着：新配置写 `模型:`，老配置写 `deepseek:`，还有写 `llm:` 的。
+    # 段名只有一种写法：`模型:`（模型配置.yaml 里那一段）。
     "模型.base_url": "接口地址",
     "模型.model": "模型名称",
     "模型.temperature": "采样温度",
@@ -47,22 +47,6 @@
     "模型.thinking": "思考开关",
     "模型.quick_thinking": "判定思考",
     "模型.balance_url": "余额接口",
-    "deepseek.base_url": "接口地址",
-    "deepseek.model": "模型名称",
-    "deepseek.temperature": "采样温度",
-    "deepseek.max_tokens": "回复上限",
-    "deepseek.timeout": "超时秒数",
-    "deepseek.thinking": "思考开关",
-    "deepseek.quick_thinking": "判定思考",
-    "deepseek.balance_url": "余额接口",
-    "llm.base_url": "接口地址",
-    "llm.model": "模型名称",
-    "llm.temperature": "采样温度",
-    "llm.max_tokens": "回复上限",
-    "llm.timeout": "超时秒数",
-    "llm.thinking": "思考开关",
-    "llm.quick_thinking": "判定思考",
-    "llm.balance_url": "余额接口",
     "context_window_tokens": "窗口上限",
     "context_warn_ratio": "压缩阈值",
     "context_messages": "携带条数",
@@ -562,7 +546,7 @@ _四字名 = {
     "reply_gate": "回不回谁定",
     "超时": "超时设置", "间隔": "间隔设置", "上限": "上限设置", "生活": "生活节奏",
     "目的": "目的设置", "记忆": "记忆设置", "人设": "人设设置",
-    "模型": "对话模型", "llm": "对话模型", "deepseek": "对话模型",
+    "模型": "对话模型",
     "context_forget": "遗忘规则",
     "image": "图片设置", "image_gen": "生图设置", "desktop": "桌面设置",
     "forward": "转发设置", "backup": "备份设置", "shell": "终端设置",
@@ -597,11 +581,7 @@ _四字名 = {
     # ---- 模型：要不要思考 / 判定时要不要思考 | 见 核心/框架/对话大脑.py 的 _thinking_param ----
     # 三个值就够（enabled / disabled / auto），别名由 _thinking_param 兼容
     "模型.thinking": ("auto", "enabled", "disabled"),
-    "deepseek.thinking": ("auto", "enabled", "disabled"),
-    "llm.thinking": ("auto", "enabled", "disabled"),
     "模型.quick_thinking": ("auto", "enabled", "disabled"),
-    "deepseek.quick_thinking": ("auto", "enabled", "disabled"),
-    "llm.quick_thinking": ("auto", "enabled", "disabled"),
     "网络梗库.image.desc_thinking": ("disabled", "enabled", "auto"),
 
     # ---- 看图：描述详略 | 见 核心/框架/媒体处理.py：effort 是 OpenRouter/DeepSeek 的参数 ----

@@ -18,13 +18,10 @@ _YAML.allow_unicode = True
 
 # 网络配置.yaml 能往里写的键。前三个是**监听口**（一个进程一份，端口不能撞）；
 # 「主号 + 端点」是**端点表**：一个号一段，谁投递进来（self_id）就用谁的地址回话。
-# onebot_url / onebot_token / self_qq 是老写法（只有一个号时的样子），
-# 只留着读旧文件：真读了会由 运行状态 合成一条端点，并在控制台里显示成端点表。
-NETWORK_KEYS = ("listen_host", "listen_port", "listen_path", "主号", "端点",
-                "onebot_url", "onebot_token", "self_qq")
+NETWORK_KEYS = ("listen_host", "listen_port", "listen_path", "主号", "端点")
 
-# 必须有的只有监听口。端点那边二选一：要么有 端点: 一段，要么有老的 onebot_url
-# —— 两样都没有她不知道该往哪发话，所以那条由 网络缺什么() 单独查。
+# 必须有的只有监听口和端点表：端点没有，她不知道该往哪发话，
+# 所以那条由 网络缺什么() 单独查。
 NETWORK_REQUIRED = ("listen_host", "listen_port", "listen_path")
 
 # 代码会去读的配置项，按「该写在哪个文件」分组。
@@ -40,7 +37,7 @@ REQUIRED = {
     ),
     "模型配置.yaml": (
         "context_forget", "context_messages", "context_min_keep",
-        "deepseek", "trigger_prefix",
+        "模型", "trigger_prefix",
     ),
     "行为规则.yaml": (
         "动作路线.agent.enable", "情绪引擎.arbiter", "生活现场.auto.backlog", "生活现场.auto.daily_greet",
@@ -107,7 +104,7 @@ REQUIRED = {
     ),
     "网络配置.yaml": NETWORK_REQUIRED,
     "密钥配置.yaml": (
-        "deepseek.api_key",
+        "模型.api_key",
     ),
 }
 
@@ -130,9 +127,7 @@ def read_secrets(path):
     每个用途一个字段：
         brain_key: Bot脑子，对话、判断、读图、日程、记忆提炼
         image_key: Bot生图，绘图
-        bilibili_sessdata: 老的 B 站网页登录态。**已经不用了**：B 站现在走「连接」的
-                           哔哩哔哩协议端（通道/哔哩哔哩.py），cookie 在账号信息.yaml 里。
-                           留着只为兼容旧配置，别再往这儿填东西
+        search_key: 官方搜索/抓取
     """
     out = {}
     if not path or not os.path.exists(path):
@@ -144,7 +139,7 @@ def read_secrets(path):
     return out
 
 
-def merge(layers, secrets, network, legacy=None):
+def merge(layers, secrets, network):
     """按顺序叠加多份配置，再合入密钥与网络（纯函数，方便单测）。
 
     layers 的顺序就是优先级：人设.yaml → 模型.yaml → 行为规则.yaml → 参数.yaml，
@@ -152,26 +147,18 @@ def merge(layers, secrets, network, legacy=None):
     """
     cfg = {}
 
-    for layer in list(layers) + ([legacy] if legacy else []):
+    for layer in layers:
         for key, value in (layer or {}).items():
-            # 模型这个槽以前只叫 deepseek，其实它装的是「任意 OpenAI 兼容接口」：
-            # 换中转、换厂商、换本地 llama.cpp 都是改 base_url + model 两行。
-            # 所以三个名字都认，配置里写 模型: 或 llm: 一样能起来，老配置不用动。
-            if key in ("deepseek", "模型", "llm") and isinstance(value, dict):
-                cfg.setdefault("deepseek", {}).update(value)
-            else:
-                cfg[key] = value
+            cfg[key] = value
 
-    # 中性名字与老名字指同一份：代码里读 CFG["deepseek"] 的地方不用改，
-    # 新写的模块可以读 CFG["模型"]，两边看到的是同一个 dict。
-    cfg.setdefault("deepseek", {})
-    cfg["模型"] = cfg["deepseek"]
+    # 模型这个槽只有一种写法：`模型:`（模型配置.yaml 里那一段）。
+    cfg.setdefault("模型", {})
 
     # 密钥：密钥配置.yaml，brain_key 给对话，image_key 给生图
     sec = secrets or {}
     api_key = sec.get("brain_key") or ""
     if api_key:
-        cfg.setdefault("deepseek", {})["api_key"] = str(api_key)
+        cfg["模型"]["api_key"] = str(api_key)
 
     img_key = sec.get("image_key") or ""
     if img_key:
@@ -183,10 +170,8 @@ def merge(layers, secrets, network, legacy=None):
     if search_key:
         cfg["search_key"] = str(search_key).strip()
 
-    # B 站登录态：搜梗时带上，减少风控并读取评论区
-    sess = sec.get("bilibili_sessdata") or ""
-    if sess:
-        cfg["bilibili_sessdata"] = str(sess).strip()
+    # B 站登录态那段已经取消：B 站现在走「连接」的哔哩哔哩协议端（通道/哔哩哔哩.py），
+    # cookie 在账号信息.yaml 里，密钥配置.yaml 不再收这个字段。
 
     # 名单：参数页按「路径首段」分组，摊成顶层键只会挤进「其它参数」，
     # 所以在文件里写成一段 `名单: {owners, private_whitelist, private_blacklist}`，
@@ -208,28 +193,24 @@ def merge(layers, secrets, network, legacy=None):
 def 网络缺什么(cfg):
     """端点那边还缺什么：返回 [(键, 该写在哪个文件)]，空表示够用。
 
-    端点表有两种写法，认一种就行：
-      · 端点: 一段（一个号一段，uin / url / token）—— 现在的写法，多号靠它；
-      · onebot_url（老写法，只有一个号时的样子）—— 读旧文件的时候用。
-    两样都没有 = 她不知道该往哪发话，这跟「漏填一个键」一样是真出错，不是能用默认值糊过去的事。
+    只认一种写法：端点: 一段（一个号一段，uin / url / token），多号靠它。
+    一段都没有 = 她不知道该往哪发话，这跟「漏填一个键」一样是真出错，
+    不是能用默认值糊过去的事。
     """
     端点 = (cfg or {}).get("端点")
     if isinstance(端点, (list, tuple)):
         for 条 in 端点:
             if isinstance(条, dict) and str(条.get("url") or "").strip():
                 return []
-    if str((cfg or {}).get("onebot_url") or "").strip():
-        return []
-    return [("端点 或 onebot_url", "网络配置.yaml")]
+    return [("端点", "网络配置.yaml")]
 
 
-def load(config_paths, secrets_path="", network_path="", legacy_path=""):
+def load(config_paths, secrets_path="", network_path=""):
     """读磁盘上的多份配置并合并。config_paths 按优先级从低到高排列。"""
     layers = [_read_yaml(path) for path in config_paths]
     return merge(layers,
                  read_secrets(secrets_path),
-                 _read_yaml(network_path),
-                 _read_yaml(legacy_path))
+                 _read_yaml(network_path))
 
 
 def _has(cfg, path):
@@ -292,11 +273,13 @@ def _now():
 # ---------------------------------------------------------------- 名单认人
 # 同一个人在 QQ / 哔哩哔哩 / 抖音是不同的号。名单里给号标上平台（`号@平台`），
 # 认人时**按 (平台, 号) 锁定** —— 不标平台就跨平台认，容易把别人的号当成主人
-# （QQ 的 123 在抖音是另一个人）。平台写法认 中文/英文 都行，归一到这三家。
+# （QQ 的 123 在抖音是另一个人）。
+# 只认这三家的规范名。协议端报的是英文（self.platform = qq/bilibili/douyin），
+# 那是外部输入，得归一；配置里写规范名即可，不再收 tiktok/哔哩 这种多余别名。
 _台名 = {
-    "qq": "QQ", "QQ": "QQ",
-    "bili": "哔哩哔哩", "bilibili": "哔哩哔哩", "哔哩": "哔哩哔哩", "哔哩哔哩": "哔哩哔哩",
-    "douyin": "抖音", "抖音": "抖音", "tiktok": "抖音",
+    "QQ": "QQ", "qq": "QQ",
+    "哔哩哔哩": "哔哩哔哩", "bilibili": "哔哩哔哩",
+    "抖音": "抖音", "douyin": "抖音",
 }
 
 
@@ -309,24 +292,20 @@ def 认台(名):
 def _认号(条目):
     """名单里的一条 → (号, 平台)。平台为空表示「任意平台都算」。
 
-    认三种写法：
-      · `号`              → (号, "")       老写法，任意平台
+    两种写法：
+      · `号`              → (号, "")       任意平台
       · `号@平台`          → (号, 平台)     带平台，按平台锁定
-      · {号/uid, 平台}    → (号, 平台)     对象写法
     """
-    if isinstance(条目, dict):
-        号 = str(条目.get("号") or 条目.get("uid") or 条目.get("id") or "").strip()
-        return 号, 认台(条目.get("平台") or 条目.get("platform") or "")
     s = str(条目 or "").strip()
     if "@" in s:
         号, _, 台 = s.partition("@")
-        return 号.strip(), 认台(台)
+        return 号.strip(), 认台(台)          # 归一到规范名（QQ/哔哩哔哩/抖音）
     return s, ""
 
 
 def _名单命中(名单, uid, 平台=None):
     """uid 在不在名单里。平台锁定：条目标了平台就得平台也对上才认；
-    条目没标平台（老写法）则任意平台都认。`*` 通配。"""
+    条目没标平台则任意平台都认。`*` 通配。"""
     uid = str(uid or "").strip()
     台 = 认台(平台) if 平台 else ""
     for 条 in (名单 or ()):

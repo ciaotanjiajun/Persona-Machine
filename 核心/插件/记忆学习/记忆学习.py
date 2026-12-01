@@ -278,7 +278,7 @@ def absorb_dropped(rows, uid="", tag="上下文压缩"):
     try:
         from 核心.框架.对话大脑 import deepseek_quick
         question = ASK_DISTILL_MEM % (CFG.get("名字") or "你", body)
-        text = deepseek_quick(question, max_tokens=int(CFG["deepseek"]["max_tokens"]),
+        text = deepseek_quick(question, max_tokens=int(CFG["模型"]["max_tokens"]),
                               temperature=0.3) or ""
     except Exception as e:                        # noqa: BLE001
         log("[记忆] 压缩内容提炼失败: %s" % e)
@@ -1274,26 +1274,7 @@ def _load_memories(path):
 LEDGER_VERSION = 2      # 1: qq:sha  2: qq:sha:nth（支持同正文重复出现）
 
 
-def _migrate_legacy(path):
-    """老的单份 记忆账本.json → 行式 .jsonl。跑一次就够，幂等。"""
-    if not path.endswith(".jsonl"):
-        return
-    legacy = path[:-1]                                          # .jsonl → .json
-    if os.path.exists(path) or not os.path.exists(legacy):
-        return
-    try:
-        old = json.load(open(legacy, "r", encoding="utf-8")) or {}
-        if isinstance(old, dict) and isinstance(old.get("entries"), dict):
-            _save_ledger(path, old)
-            os.remove(legacy)
-            log("[账本] 已从 记忆账本.json 迁到 记忆账本.jsonl（%d 条）"
-                % len(old["entries"]))
-    except Exception as e:                                      # noqa: BLE001
-        log("[账本] 老账本迁移失败：%s" % e)
-
-
 def _load_ledger(path):
-    _migrate_legacy(path)
     doc = {"version": LEDGER_VERSION, "created": 0.0, "entries": {}}
     try:
         for rec in jsonl_read(path):

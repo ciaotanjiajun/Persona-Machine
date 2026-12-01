@@ -17,32 +17,8 @@ from 核心.框架.运行状态 import _data_path, jsonl_append, jsonl_read, log
 
 HISTORY_PATHS = {"group": _data_path("群聊全档.jsonl"),
                  "private": _data_path("私聊全档.jsonl")}
-HISTORY_PATH = HISTORY_PATHS["private"]        # 兼容旧引用
-
-LEGACY_PATH = _data_path("chat_archive.yaml")   # 早期那版按 YAML 存的
 
 LOCK = threading.Lock()
-
-def _migrate_legacy():
-    """把老版 chat_archive.yaml 里的条目并进来，然后把老文件改名收起来。"""
-    if not os.path.exists(LEGACY_PATH) or os.path.exists(HISTORY_PATH):
-        return
-    try:
-        from 核心.框架.运行状态 import yaml_load
-        doc = yaml_load(LEGACY_PATH, {}) or {}
-        items = doc.get("items") if isinstance(doc, dict) else None
-        for it in (items or []):
-            jsonl_append(HISTORY_PATH, {
-                "ts": it.get("ts"), "kind": str(it.get("kind") or ""),
-                "chat": str(it.get("chat") or ""), "uid": str(it.get("uid") or ""),
-                "who": str(it.get("who") or ""), "me": bool(it.get("me")),
-                "text": str(it.get("text") or "")})
-        os.replace(LEGACY_PATH, LEGACY_PATH + ".old")
-        log("[档案] 旧 YAML 已并入 %s（%d 条）"
-            % (os.path.basename(HISTORY_PATH), len(items or [])))
-    except Exception as e:                        # noqa: BLE001
-        log("[档案] 旧档迁移失败: %s" % e)
-
 
 def record(kind, who, text, me=False, chat="", uid="", away=False, sys=False):
     """记一条。away=True 表示这条进来时她正忙/正睡，手机没看，之后要补看。"""
@@ -57,7 +33,6 @@ def record(kind, who, text, me=False, chat="", uid="", away=False, sys=False):
         rec["sys"] = True                     # 指令/系统提示：不进对话历史
     with LOCK:
         try:
-            _migrate_legacy()
             path = HISTORY_PATHS.get(str(kind) or "", HISTORY_PATHS["private"])
             jsonl_append(path, rec)
         except Exception as e:                    # noqa: BLE001
@@ -79,8 +54,6 @@ def mark_reset(kind, chat):
 
 def all_items(kind=""):
     """整份档案（可按 kind 只取群聊/私聊），按时间顺序。"""
-    with LOCK:
-        _migrate_legacy()
     paths = [HISTORY_PATHS[k] for k in (kind,) if k in HISTORY_PATHS] \
         if kind else list(HISTORY_PATHS.values())
     rows = []

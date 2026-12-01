@@ -336,15 +336,11 @@ def 服务概况(单元名=单元):
 
 # ---------------------------------------------------------------- 人格
 def 默认人格():
-    """主单元（ExecStart 里没带 --人格 的那种老写法）实际跑的是谁。
+    """主单元（ExecStart 里没带 --人格 的那种）实际跑的是谁。
 
-    以前是从 数据/网络配置.yaml 的 人格 字段读；现在那份文件按人格分了，
-    所以先看老位置（还没搬的新装），再看第一个有数据的目录。
+    现在网络配置.yaml 按人格分了（数据/<人格>/网络配置.yaml），进程也由 --人格 启动；
+    这里只在「没带 --人格」时兜底，看第一个有数据的目录。
     """
-    值 = 读平铺(os.path.join(数据根, "网络配置.yaml"))
-    名 = str(值.get("人格") or "").strip()
-    if 名:
-        return 名
     名们 = 人格们()
     return 名们[0] if 名们 else ""
 
@@ -467,7 +463,7 @@ def 网络配置路(人格名=""):
 
 
 def 端点表(人格名=""):
-    """[{uin,url,token}] —— 端点: 一段，一个号一段；没有就按老写法合成一条。
+    """[{uin,url,token}] —— 端点: 一段，一个号一段。
 
     规矩跟机器人侧一模一样（运行状态.端点表）：控制台看到的必须是机器人真在用的那张表，
     两边各写一套的话，改完页面机器人还在用旧的，就成了两处真相。
@@ -487,13 +483,7 @@ def 端点表(人格名=""):
                        # 平台是**配置**，不是猜的：端点回话里那个 app_name 只当旁证。
                        # 没配就留空，前端显示「未指定」，不许替它选一个。
                        "平台": str(条.get("平台") or "").strip()})
-    if 出:
-        return 出
-    址 = str((值 or {}).get("onebot_url") or "").strip()
-    if 址:
-        return [{"uin": str(值.get("self_qq") or "").strip(), "url": 址,
-                 "token": str(值.get("onebot_token") or "").strip()}]
-    return []
+    return 出
 
 
 def 端点主号(人格名="", 表=None):
@@ -512,7 +502,7 @@ def 端点主号(人格名="", 表=None):
     if not 表:
         return ""
     名们 = [x["uin"] for x in 表]
-    号 = str((值 or {}).get("主号") or (值 or {}).get("self_qq") or "").strip()
+    号 = str((值 or {}).get("主号") or "").strip()
     return 号 if 号 in 名们 else 名们[0]
 
 
@@ -842,8 +832,7 @@ def 平台页(要求人格=""):
     看 = 选人格(要求人格, 名们)
     路 = 网络配置路(看)
     字段 = 出字段([字 for 字 in 扫参数(路)
-                   if 字["键"] not in ("端点", "主号", "人格", "role",
-                                       "onebot_url", "onebot_token", "self_qq")])
+                   if 字["键"] not in ("端点", "主号")])
     表 = 端点表(看)
     主 = 端点主号(看, 表)
     # 端口撞了：两个人格一个进程，第二个绑不上口 —— 直接说她跟谁撞
@@ -880,15 +869,13 @@ def 平台页(要求人格=""):
 
 
 def _模型段(深):
-    """模型那段拿出来。段名写 模型 / llm / deepseek 都行 —— 这一格装的是
+    """模型那段拿出来。段名只有一种写法：`模型:` —— 这一格装的是
     「任意 OpenAI 兼容接口」，不是只有 DeepSeek（2026-11-26 用户：
-    「模型不只有 ds，想换其他模型都行」）。三个名字按顺序认，谁先有谁是。"""
+    「模型不只有 ds，想换其他模型都行」）。"""
     if not isinstance(深, dict):
         return {}
-    for 名 in ("模型", "llm", "deepseek"):
-        if isinstance(深.get(名), dict):
-            return 深.get(名)
-    return {}
+    段 = 深.get("模型")
+    return 段 if isinstance(段, dict) else {}
 
 
 def _模型接口(要求人格="", 址="", 模型="", 密钥=""):
@@ -1531,11 +1518,6 @@ def 存端点表(路, 主号="", 端点们=None):
         if isinstance(条, dict) and str(条.get("uin") or "").strip():
             旧表[str(条["uin"]).strip()] = str(条.get("token") or "").strip()
             旧台[str(条["uin"]).strip()] = str(条.get("平台") or "").strip()
-    if not 旧表:                     # 老写法：一进门只有一个号，token 在 onebot_token 里
-        老号 = str(旧值.get("self_qq") or "").strip()
-        if 老号:
-            旧表[老号] = str(旧值.get("onebot_token") or "").strip()
-
     新表 = []
     for 条 in (端点们 or []):
         if not isinstance(条, dict):
@@ -1607,9 +1589,6 @@ def 存端点表(路, 主号="", 端点们=None):
             if re.match(r"^端点\s*:", 行):
                 结果.insert(i, "主号: '%s'" % 主号)
                 break
-    # 端点表成了唯一真相：老写法的三个键留着就是两处真相（改了不生效最坑）
-    结果 = [行 for 行 in 结果
-            if not re.match(r"^(onebot_url|onebot_token|self_qq)\s*:", 行)]
 
     新文 = "\n".join(结果).rstrip() + "\n"
     _备一份(路, 原)

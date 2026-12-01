@@ -206,25 +206,25 @@ def _插件发消息(ctx, 回复):
     if not isinstance(回复, dict):
         return None
 
-    文本 = 回复.get("text") or 回复.get("文本") or ""
+    文本 = 回复.get("text") or ""
     if 文本:
         if 回复.get("notice"):
             send_notice(kind, target, 文本)
         else:
             send_text(kind, target, 文本, reply_to=quote)
-    for 路径 in (回复.get("images") or 回复.get("图片") or []):
+    for 路径 in (回复.get("images") or []):
         try:
             send_image(kind, target, 路径)
         except Exception:                        # noqa: BLE001
             pass
-    _声 = 回复.get("voice") or 回复.get("语音")
+    _声 = 回复.get("voice")
     if _声:
         try:
             from 通道.消息通道 import send_record
             send_record(kind, target, _声)
         except Exception:                        # noqa: BLE001
             pass
-    _图 = 回复.get("sticker") or 回复.get("表情")
+    _图 = 回复.get("sticker")
     if _图:
         try:
             send_image(kind, target, _图)
@@ -257,7 +257,7 @@ def status_text():
         total, today_n = STATS["total"], STATS["today_count"]
     return ("本魔女在岗 %d 小时 %d 分，今天答了 %d 条，累计 %d 条\n"
             "用的 %s，聊天记录不设轮数上限，只按上下文预算裁"
-            % (h, m, today_n, total, CFG["deepseek"]["model"]))
+            % (h, m, today_n, total, CFG["模型"]["model"]))
 
 def web_search(query, top=3, timeout=12):
     """搜网页：配了官方 key 走官方接口，否则自建（B站 + Bing + DDG）。返回 [(标题, 摘要)]。
@@ -291,11 +291,11 @@ def web_fetch(url, timeout=30):
 
 def deepseek_balance():
     """查账户余额。接口地址可配（`deepseek.balance_url`），没配就按 base_url 推。"""
-    key = CFG["deepseek"].get("api_key", "").strip()
+    key = CFG["模型"].get("api_key", "").strip()
     if not key:
         return None, "没配置 API Key"
-    base = str(CFG["deepseek"].get("balance_url")
-               or CFG["deepseek"]["base_url"]).rstrip("/")
+    base = str(CFG["模型"].get("balance_url")
+               or CFG["模型"]["base_url"]).rstrip("/")
     # 中转站的余额接口常常挂在根上、不在 /v1 下面，两种都试一遍
     urls = [base + "/user/balance"]
     if base.endswith("/v1"):
@@ -328,22 +328,22 @@ def deepseek_balance():
 def deepseek_chat(messages, max_tokens=None):
     messages = [({"role": "system", "content": _name_fixed(m.get("content") or "")}
                  if m.get("role") == "system" else m) for m in messages]
-    key = CFG["deepseek"].get("api_key", "").strip()
+    key = CFG["模型"].get("api_key", "").strip()
     if not key:
         return "（还没配置模型接口的 Key：填在 密钥配置.yaml 的 brain_key）"
-    url = CFG["deepseek"]["base_url"].rstrip("/") + "/chat/completions"
+    url = CFG["模型"]["base_url"].rstrip("/") + "/chat/completions"
     payload = {
-        "model": CFG["deepseek"]["model"],
+        "model": CFG["模型"]["model"],
         "messages": messages,
-        "temperature": CFG["deepseek"]["temperature"],
-        "max_tokens": int(max_tokens or CFG["deepseek"]["max_tokens"]),
+        "temperature": CFG["模型"]["temperature"],
+        "max_tokens": int(max_tokens or CFG["模型"]["max_tokens"]),
         "stream": False,
     }
-    _th = _thinking_param(CFG["deepseek"].get("thinking", "auto"))
+    _th = _thinking_param(CFG["模型"].get("thinking", "auto"))
     if _th:
         payload["thinking"] = _th
     try:
-        data = http_json(url, payload, key, timeout=CFG["deepseek"]["timeout"])
+        data = http_json(url, payload, key, timeout=CFG["模型"]["timeout"])
         return data["choices"][0]["message"]["content"].strip()
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")
@@ -398,10 +398,10 @@ def deepseek_quick(prompt, max_tokens=8, temperature=0.2):
     if time.time() < FAST_COOLDOWN["until"]:
         return ""
     prompt = _name_fixed(prompt)
-    key = CFG["deepseek"].get("api_key", "").strip()
+    key = CFG["模型"].get("api_key", "").strip()
     if not key:
         return ""
-    url = CFG["deepseek"]["base_url"].rstrip("/") + "/chat/completions"
+    url = CFG["模型"]["base_url"].rstrip("/") + "/chat/completions"
     try:                                          # 单条提示词也可能是整张日程/一堆摘录
         _clip = _lc("记忆.clip")
         if _clip:
@@ -409,13 +409,13 @@ def deepseek_quick(prompt, max_tokens=8, temperature=0.2):
     except Exception:                             # noqa: BLE001
         pass
     payload = {
-        "model": CFG["deepseek"]["model"],
+        "model": CFG["模型"]["model"],
         "messages": [{"role": "user", "content": prompt}],
         "temperature": temperature,
         "max_tokens": max_tokens,
         "stream": False,
     }
-    _th = _thinking_param(CFG["deepseek"].get("quick_thinking", "disabled"))
+    _th = _thinking_param(CFG["模型"].get("quick_thinking", "disabled"))
     if _th:
         payload["thinking"] = _th
     try:
@@ -1287,7 +1287,7 @@ def _douyin_tool(name, args):
     from 通道 import 抖音 as _dy
     if not _dy.可用():
         return "抖音那边没连上（端点没认出来），这次先别上抖音"
-    作品 = str(args.get("video_id") or args.get("作品") or "").strip()
+    作品 = str(args.get("video_id") or "").strip()
     if name == "douyin_browse":
         行 = _dy.刷(int(args.get("count") or 1) or 1)
         if not 行:
@@ -1387,7 +1387,7 @@ def light_turn(messages, uid=""):
     for _ in range(2):
         msg = deepseek_raw(messages, tools=tools)
         if not msg:
-            log("[生成] 模型没回，这条不说")
+            log("[生成] 接口没给正文（重试过了），这次拿不到回复")
             return ""
         calls = msg.get("tool_calls") or []
         if not calls:
@@ -1428,29 +1428,75 @@ def apps_prompt():
               "（比如直接开「哔哩哔哩」），网页版又卡又难看；"
               "浏览器一般只拿来查资料。")
 
+# 中转站时不时抽一下（502/503/504/超时）：一次失败就沉默，等于她一抖就装死。
+# 这三种是「服务临时不可用」，过几秒就活；429/400 这种重试也没用，不重试。
+_可重试码 = (502, 503, 504)
+_可重试异常 = ("timed out", "timeout", "temporarily", "connection reset",
+              "connection aborted", "remote end closed")
+
+
+def _调模型带重试(url, payload, key, 尝试=4):
+    """打接口，网络抽一下就退避重试。返回 data（成功）或 None（都失败）。
+
+    退避 1s / 2s / 4s —— 中转站上游抖一下通常几秒内恢复，等一下比放弃强。
+    """
+    import time as _t
+    last = None
+    for i in range(max(1, int(尝试))):
+        try:
+            return http_json(url, payload, key, timeout=CFG["模型"]["timeout"])
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8", "replace")
+            last = "HTTP %s: %s" % (e.code, body[:200])
+            if e.code not in _可重试码:
+                log("DeepSeek(tools) %s" % last)          # 不可重试的，直说
+                raise
+        except Exception as e:                            # noqa: BLE001
+            last = "%s: %s" % (type(e).__name__, e)
+            if not any(k in last.lower() for k in _可重试异常):
+                log("DeepSeek(tools) 异常: %s" % last)
+                raise
+        if i + 1 < 尝试:
+            # 中转站一抖是几十秒级（2026-12-01 08:35-08:42 连续 502），
+            # 1/2/4 秒全撞同一个洞。拉长到 5/15 秒，给它恢复的时间。
+            wait = (5, 15, 30)[min(i, 2)]
+            log("[生成] 接口抖了（%s），%d 秒后重试（第 %d/%d 次）"
+                % (last, wait, i + 2, 尝试))
+            _t.sleep(wait)
+    log("[生成] 重试 %d 次都不行，这条拿不到回复：%s" % (尝试, last))
+    return None
+
+
 def deepseek_raw(messages, tools=None):
     messages = [({"role": "system", "content": _name_fixed(m.get("content") or "")}
                  if m.get("role") == "system" else m) for m in messages]
-    key = CFG["deepseek"].get("api_key", "").strip()
+    key = CFG["模型"].get("api_key", "").strip()
     if not key:
         return None
-    url = CFG["deepseek"]["base_url"].rstrip("/") + "/chat/completions"
+    url = CFG["模型"]["base_url"].rstrip("/") + "/chat/completions"
     payload = {
-        "model": CFG["deepseek"]["model"],
+        "model": CFG["模型"]["model"],
         "messages": messages,
-        "temperature": CFG["deepseek"]["temperature"],
-        "max_tokens": CFG["deepseek"]["max_tokens"],
+        "temperature": CFG["模型"]["temperature"],
+        "max_tokens": CFG["模型"]["max_tokens"],
         "stream": False,
     }
-    _th = _thinking_param(CFG["deepseek"].get("thinking", "auto"))
+    _th = _thinking_param(CFG["模型"].get("thinking", "auto"))
     if _th:
         payload["thinking"] = _th
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
     try:
-        data = http_json(url, payload, key, timeout=CFG["deepseek"]["timeout"])
-        return data["choices"][0]["message"]
+        # 调试：把实际发出去的 payload 落盘（下次 502 时能看到上游到底拒了什么）
+        try:
+            import json as _j
+            with open("/tmp/last-payload.json", "w", encoding="utf-8") as _f:
+                _j.dump({"url": url, "payload": payload}, _f, ensure_ascii=False, default=str)
+        except Exception:
+            pass
+        data = _调模型带重试(url, payload, key)
+        return data["choices"][0]["message"] if data else None
     except urllib.error.HTTPError as e:
         body = e.read().decode("utf-8", "replace")
         log("DeepSeek(tools) HTTP %s: %s" % (e.code, body))
@@ -1463,7 +1509,7 @@ def deepseek_raw(messages, tools=None):
                     trimmed, info = _clip(messages, budget=int(_bc() * 0.4)), "截断"
                     payload["messages"] = trimmed
                 log("[上下文] 接口说超长，压到 %s 后重试" % (info or "更短"))
-                data = http_json(url, payload, key, timeout=CFG["deepseek"]["timeout"])
+                data = http_json(url, payload, key, timeout=CFG["模型"]["timeout"])
                 return data["choices"][0]["message"]
             except Exception as e2:               # noqa: BLE001
                 log("[上下文] 压缩后仍然失败: %s" % e2)
@@ -1602,7 +1648,7 @@ def agent_turn(messages, key, mtype, target_id, uid="", goal=""):
     for _ in range(rounds + 1):
         msg = deepseek_raw(messages, tools=_tools_now())
         if not msg:
-            log("[生成] 模型没回，这条不说")
+            log("[生成] 接口没给正文（重试过了），这次拿不到回复")
             _route_result(goal, used, "")
             return "", False
         calls = msg.get("tool_calls") or []
@@ -2151,19 +2197,16 @@ def handle_message(event, sem):
         # 一群人聊天时每来一句都 bump，她永远被打断（日志里 22:05:57 就是这样：
         # 回复都写好了「这问题太大，一句两句说不清…」，被别人的下一句顶掉了）。
         _uid_now = str(event.get("user_id") or "")
-        try:
-            from 核心.框架.运行状态 import EPOCH_OWNER as _EPO
-        except Exception:                        # noqa: BLE001
-            _EPO = {}
-        _owner = _EPO.get(_ep_key)
+        from 核心.框架.运行状态 import 谁在回 as _谁在回
+        _owner = _谁在回(_ep_key)
         if _has_words:
             if mtype != "group" or not _owner or _owner == _uid_now:
-                my_epoch = bump_epoch(_ep_key)
+                my_epoch = bump_epoch(_ep_key, _uid_now)   # 认领：这条回复正替谁说
             else:
                 my_epoch = send_epoch(_ep_key)
                 log("[打断] 别人（%s）说话，不打断她正在回 %s" % (_uid_now, _owner))
-            _EPO[_ep_key] = _uid_now
         else:
+            # 表情/图片不算「又说话了」，也不认领 —— 不该把 owner 卡在上一个人身上
             my_epoch = send_epoch(_ep_key)
 
         # ---- 跨频道感知：先记账，再做任何"要不要回"的判断 ----
