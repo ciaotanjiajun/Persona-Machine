@@ -3126,6 +3126,7 @@ def handle_message(event, sem):
             # 日程优先：先说她在干什么、忙不忙，情绪是叠加在这之上的
             if _sit["phase"] == "busy":
                 system_prompt += ("\n\n【你此刻的状态】手头正忙（%s）。"
+                                  "醒了就是醒了，别再扯回笼觉、还想睡、补觉——作息卡没写「睡」就一个字都别往睡上靠。"
                                   % (_sit["activity"] or "有事"))
             elif _sit["phase"] == "sleep":
                 system_prompt += ("\n\n【你此刻的状态】你正睡着（%s 是睡觉的时间），"

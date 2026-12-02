@@ -1058,8 +1058,12 @@ def life_events_passed():
     点零钱、喝汤、看书串成一坨报出来。
     """
     now_hm = time.strftime("%H:%M")
+    # done=True 是**全天预设**（写日程卡时整段都标），不是「真的到点了」。
+    # 只看 done 会把 07:02 当成 13:50 —— LLM 以为现在是下午，看到「07:00 被吵醒」
+    # 就接「说好睡回笼觉」的剧本（2026-12-02 早上就是这么来的）。
+    # 一律按 at <= now 过滤，done 只是「标记已发生」，不能拿来猜时间。
     return [e for e in today_events()
-            if e.get("done") or str(e.get("at") or "99:99") <= now_hm]
+            if str(e.get("at") or "99:99") <= now_hm]
 
 
 def _life_scene():
@@ -1177,9 +1181,10 @@ def life_event_line(idx):
     if not (0 < i <= len(evs)):
         return ""
     e = evs[i - 1]
+    # at 不进 prompt：LLM 会把「07:00」说成「七点整」，她说话不该掐表
     place = str(e.get("place") or "").strip()
-    return "%s %s%s" % (e.get("at"), e.get("what"),
-                        ("（%s）" % place) if place else "")
+    return "%s%s" % (e.get("what"),
+                     ("（%s）" % place) if place else "")
 
 
 def life_block(numbered=False):
@@ -1196,9 +1201,11 @@ def life_block(numbered=False):
         return ""
 
     def _fmt(e):
+        # at 是内部时间标记，不进 prompt —— LLM 看到「07:00」会自己说成「七点整」，
+        # 但她说话不该掐表（见 运行状态.ago_text）。只给内容 + 地点。
         place = str(e.get("place") or "").strip()
-        return "%s %s%s" % (e.get("at"), e.get("what"),
-                            ("（%s）" % place) if place else "")
+        return "%s%s" % (e.get("what"),
+                         ("（%s）" % place) if place else "")
 
     passed = life_events_passed()
     ahead = [e for e in evs if e not in passed]
@@ -1224,8 +1231,8 @@ def life_block(numbered=False):
             lines.append("今天已经发生的（说这些是真的发生过）：" +
                          "；".join(_fmt(e) for e in passed))
     if ahead:
-        lines.append("今天后面还有安排（**还没发生**，别当成现在、别提前演）：" +
-                     "、".join(str(e.get("at") or "") for e in ahead))
+        lines.append("今天后面还有安排（**还没发生**，别当成现在、别提前演，也别掐表报时间）：" +
+                     "、".join(str(e.get("what") or "")[:18] for e in ahead))
     _calm = [e for e in passed if is_calm(e)][-3:]
     if _calm:
         lines.append("你惯用的解闷法子（闷上来就干这些，不用另找）：" +

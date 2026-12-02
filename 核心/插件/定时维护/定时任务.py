@@ -55,6 +55,8 @@ ASK_OPEN = (
 ASK_ONE_REPORT = (
     "报备：只说下面这一件已经发生过的事，说完就停。"
     "今天别的任何事都不许捎带，也别在末尾再抛一句新话题。"
+    "说完就完，别自我延伸、别扯还想睡/回笼觉/补觉这种没说过的状态——"
+    "作息卡写的什么就是什么，别自己脑补时间线。"
 )
 
 ASK_ONE_GREET = (
@@ -737,6 +739,17 @@ def check_daily_greet():
             log("[问候] 发送失败（可能掉线），下轮再说")
     if sent_to:
         _greet_picture(sent_to, text)          # 说的是今天的事，值不值得配一张，她定
+        # 主动开口（报备/找他）也要进会话历史：不然下次他问「你不是修好了吗」，
+        # LLM 根本不知道她说过「去磨坊修风车」（2026-12-02 13:03 就是这么丢的）。
+        # push_turn 需要 user+reply 成对，这里单独 append 一条 assistant（她主动说）。
+        try:
+            from 核心.框架.运行状态 import SESSIONS, SESS_LOCK
+            key = "private:%s" % u
+            with SESS_LOCK:
+                SESSIONS.setdefault(key, []).append(
+                    {"role": "assistant", "content": str(text)})
+        except Exception as e:                # noqa: BLE001
+            log("[问候] 写入会话历史失败: %s" % e)
     if sent:
         st["count"] = int(st.get("count") or 0) + 1
         st["last_send"] = now
