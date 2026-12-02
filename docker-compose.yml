@@ -1,0 +1,20 @@
+# persona-machine（机器）· docker compose
+#
+# 起：docker compose up -d
+# 看：docker compose logs -f
+# 停：docker compose down
+#
+# 数据 / 媒体 / 日志 都是卷，跨容器持久化。
+services:
+  machine:
+    build: .
+    container_name: persona-machine
+    restart: unless-stopped
+    ports:
+      - "8080:8080"      # OneBot
+      - "8100:8100"      # 控制台
+    volumes:
+      - ./数据:/app/数据
+      - ./媒体:/app/媒体
+      - ./日志:/app/日志
+    command: ["--人格", "伊蕾娜"]

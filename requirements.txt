@@ -1,0 +1,14 @@
+# 机器 · persona-machine 依赖
+#
+# 装：python3 -m pip install -r requirements.txt
+#
+# 三方按「必需」分两类：
+#   · 顶层是硬依赖，不装起不来
+#   · 注释里是可选功能（没装走 fallback，功能少一截）
+
+# ---- 必需 ----
+ruamel.yaml        # 读写人设卡、记忆卡等 yaml（注释保留）
+PyYAML             # 优先用（C 加载器），ruamel 是 fallback
+
+# ---- 可选（少一截功能）----
+Pillow             # 读图宽高、压缩；没装走纯 Python 估宽高
