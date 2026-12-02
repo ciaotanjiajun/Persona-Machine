@@ -10,7 +10,7 @@
 import json
 import re
 
-from 核心.框架.运行状态 import log
+from 核心.框架.运行状态 import log, persona_name
 
 ASK_WANT_PIC = (
     "你刚写好一句话，准备发出去：\n"
@@ -88,11 +88,11 @@ def should_reply(kind, sit, text, extra=""):
 
     where = "群聊" if kind == "group" else "私聊"
     instruction = (
-        "你是伊蕾娜，有点自恋、毒舌但心软的旅行魔女。\n"
+        "你是 %s，有点自恋、毒舌但心软的旅行魔女。\n"
         "%s；心情 %s；手头在「%s」。\n"
         "这是%s里刚收到的一条：%s\n%s\n"
         "问题：这条消息你现在要回吗？"
-        % (scene, sit.get("mood"), sit.get("activity") or "发呆",
+        % (persona_name(), scene, sit.get("mood"), sit.get("activity") or "发呆",
            where, str(text or "").replace("\n", " "), extra))
 
     data = ask(instruction, default=None, max_tokens=120)
@@ -153,12 +153,12 @@ def delay_seconds(reply, incoming="", sit=None, cap=90.0, floor=0.4):
 
     sit = sit or situation()
     data = _query(
-        "你是伊蕾娜，正在 QQ 上回消息。\n"
+        "你是 %s，正在 QQ 上回消息。\n"
         "对方发来：%s（%d 字）\n你要回：%s（%d 字）\n"
         "你此刻%s，心情 %s。\n"
         "估算你读完再敲完需要多少秒。忙或懒就慢些，顺手就快些；"
         "别超过 %.0f 秒。"
-        % (str(incoming or ""), len(incoming or ""),
+        % (persona_name(), str(incoming or ""), len(incoming or ""),
            str(reply or ""), len(reply or ""),
            {"sleep": "在睡觉", "busy": "正忙"}.get(sit.get("phase"), "闲着"),
            sit.get("mood"), cap),

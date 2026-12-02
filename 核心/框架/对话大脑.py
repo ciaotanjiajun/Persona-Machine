@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import time
+from 核心.框架.运行状态 import persona_name
 import traceback
 import urllib.error
 import urllib.parse
@@ -676,7 +677,7 @@ def _write_diary(uid, hist, reason):
     except Exception:                          # noqa: BLE001
         mine = ""
     prompt = (
-        "你是「伊蕾娜」，灰之魔女。今天要过完了，给**未来的自己**写一篇日记。\n"
+        "你是「%s」，灰之魔女。今天要过完了，给**未来的自己**写一篇日记。\n"
         "要求：第一人称，写你自己今天怎么过的——去了哪、做了什么、碰上什么事、"
         "心里怎么想、有什么没办完的。日记是写给自己看的，不是给谁看的汇报。\n"
         "不要写 QQ 号或手机号。\n\n"
@@ -686,7 +687,7 @@ def _write_diary(uid, hist, reason):
         "text: |-\n"
         "  <正文>\n\n"
         "你今天自己的日子：\n%s\n\n你上次的日记（可以接着写，别重复）：\n%s"
-        % (stamp, stamp, mine or "（没什么特别的，就是过了平常的一天）",
+        % (persona_name(), stamp, stamp, mine or "（没什么特别的，就是过了平常的一天）",
            old or "（还没有）")
     )
     # 日记写多长是她自己的事，不设字数；这里只是接口的令牌上限
