@@ -25,7 +25,7 @@ import subprocess
 import sys
 import time
 
-from 核心.框架.运行状态 import APPS, 机器根, cfg_get, log
+from 核心.框架.运行状态 import 机器根, cfg_get, log
 
 
 #### 一、看屏幕 ####
@@ -879,7 +879,7 @@ def find_app(query):
     except Exception:                             # noqa: BLE001
         apps = []
     if not apps:
-        apps = APPS or _apps_from_mcp()
+        apps = _apps_from_mcp()       # MCP 是「本机没 .desktop 体系」的兜底
     for app in apps:
         if keyword == str(app.get("name") or "").lower():
             return app

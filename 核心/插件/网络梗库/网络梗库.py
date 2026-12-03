@@ -1267,13 +1267,6 @@ def 本机软件(force=False):
                 continue
             见[条["name"]] = True
             出.append(条)
-    # 一个 .desktop 都没扫到：退回旧的 软件清单.yaml（万一这机器没有 .desktop 体系）
-    if not 出:
-        try:
-            from 核心.框架.运行状态 import APPS as _旧
-            出 = [a for a in (_旧 or []) if str(a.get("name") or "").strip()]
-        except Exception:                         # noqa: BLE001
-            出 = []
     _软件清单["rows"] = 出
     _软件清单["ts"] = now
     log("[软件] 本机已装 %d 个桌面软件（自动扫 .desktop）" % len(出))

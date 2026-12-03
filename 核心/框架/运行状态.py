@@ -1032,16 +1032,8 @@ LAST_REPLY_TARGET = {}   # gid -> 上次回复的人
 
 USER_LINES = {}      # uid -> 他最近说的话
 
-# 软件清单不在这儿：归 网络梗库 插件（2026-12-03 用户「网络在用就放网络」），
-# 由它自动扫 .desktop 生成（见 网络梗库.本机软件），别再手抄 软件清单.yaml。
-# 留个空表只给老的 软件清单.yaml 兜底用：本机没有 .desktop 体系时读一眼。
-APPS = []
-try:
-    _apps_doc = yaml_load(_machine_path("软件清单.yaml"), {}) or {}
-    APPS = _apps_doc.get("apps") if isinstance(_apps_doc, dict) else _apps_doc
-    APPS = APPS or []
-except Exception:
-    APPS = []
+# 软件清单归 网络梗库 插件（2026-12-03 用户「网络在用就放网络」），自动扫 .desktop。
+# 这儿不再存一份：清单只有一份真相，别再挂个 APPS 让人抄回来。
 
 # 求助现场：reason/app/seen 三个字段是给聊天脑留的凭据——她截图求助时自己被登录窗挡住，
 # 如果不把「哪个软件、屏幕上写的什么」记下来，回到聊天里被问「你用迅雷干嘛」时
