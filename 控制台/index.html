@@ -1179,6 +1179,17 @@ md-outlined-select.selbox {
 /* 认人条目：号 + 平台下拉 一行，删除钮在右（号吃满、下拉定宽） */
 .param-row.认人row { grid-template-columns: minmax(0, 1fr) 118px auto; }
 .param-row.认人row > .认人台 { min-inline-size: 0; }
+/* 认人行里的平台下拉（装扮成 .sel > .selbox）：跟左边的「号」输入框同高、同基线，
+   别被页头那套 min-width:200 / vertical-align:middle 带歪（2026-12-03 用户报
+   「主人名单的平台」错位）。号和下拉都吃 --控件-h 同一档高度，顶对齐。 */
+.param-row.认人row > .sel { align-self: stretch; min-width: 0; }
+.param-row.认人row > .sel > .selbox {
+  min-width: 0; inline-size: 100%; block-size: 100%;
+  --md-outlined-select-text-field-container-height: var(--控件-h);
+}
+.param-row.认人row > md-outlined-text-field {
+  --md-outlined-text-field-container-height: var(--控件-h);
+}
 .param-object { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
 .param-list > md-outlined-button { justify-self: start; }
 .param-row md-outlined-text-field { min-inline-size: 0; inline-size: 100%; }
@@ -1300,10 +1311,11 @@ md-outlined-select.selbox {
 .pitem > .lbl { flex: 1 1 200px; }
 /* 参数行的「原名」：跟中文名同一行、同一基线，窄了走省略号。
    以前它挂在 title 属性上（原生悬停框），规格里明确不要那种浮层。 */
-/* 中文名那一格按四字定宽（2026-11-26 用户：「我说了字数对齐」）：
-   标签字数不一，后面那列原名就一列一列地参差不齐。名字统一到四个字之后，
-   这里再兜一道 —— 三字、五字的标签也把原名顶到同一根竖线上。 */
-.pitem > .lbl > b { flex: none; min-inline-size: 4.6em; }
+/* 中文名那一格按**这一组最宽的名字**定宽（CSS 变量 --名宽，画字段表 按组算好）：
+   标签字数不一，后面那列原名就一列一列地参差不齐。同一层（同一组）里字数对齐，
+   整组的中文名都撑到同一根竖线上 —— 2026-12-03 用户：「同一层的字数一致」。
+   兜底 4.6em（旧的四字定宽），变量没给到时不至于散。 */
+.pitem > .lbl > b { flex: none; inline-size: var(--名宽, 4.6em); }
 .pitem > .lbl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0; }
 .pitem > .lbl .rawkey {
   display: inline-block; margin-inline-start: 8px; max-width: 58%;
@@ -4598,7 +4610,8 @@ function 认人行(值) {
         return '<option value="' + 转义(p) + '"' + (p === 台 ? ' selected' : '') + '>'
           + (p || '任意平台') + '</option>';
       }).join('')
-    + '</select></div>';
+    + '</select>'
+    + '<md-filled-tonal-icon-button data-list-del aria-label="移除条目"><md-icon>close</md-icon></md-filled-tonal-icon-button></div>';
 }
 
 function 列表控件(值, 模板, 标签, 属性 = '', 认人 = false) {
@@ -4738,8 +4751,18 @@ function 画字段表(靶, 字段们, 位, 组开, 单组名, 平铺) {
   const 片 = 组们.map(function (组) {
     const 开 = 组开[组.名] || null;
     const 关 = !!(开 && !开.开);
+    /* 同一组里标签对齐（2026-12-03 用户：「同一层的字数一致」）：
+       这一组最宽的那个字段名有多宽，整组的中文名列就定多宽 —— 组内参差的
+       名字（3 字 / 4 字 / 6 字）都按同一根竖线收口，原名跟着对齐。
+       用 CSS 变量 --名宽 传给这一组的 .lbl > b。 */
+    const 最宽 = 组.字们.reduce(function (m, 字) {
+      return Math.max(m, Array.from(String(参数显示名(字) || '')).length);
+    }, 0);
+    /* 名字格子 = 最宽名字的字宽 + 右侧留白（.35em）—— 不留白的话 4 字名刚好占满格子，
+       原名就贴上来（2026-12-03 用户报「主人名单 名单.owners 贴一起」）。 */
+    const 名宽 = (Math.max(2, Math.min(8, 最宽)) + 0.55) + 'em';
     return '<details class="pgrp"' + (关 ? ' data-关="1"' : '') + ' data-组="'
-      + 转义(组.名) + '"><summary><b>'
+      + 转义(组.名) + '" style="--名宽:' + 名宽 + '"><summary><b>'
       /* 整份文件只有一组、而且这一组是「顶层」那种没有前缀的键时，
          标题用调用方给的名字（人设卡就是「她本身」），
          别再写成「其它 5 项」—— 名字、外貌、配色怎么会是「其它」。 */
@@ -5016,6 +5039,8 @@ function 画扩展() {
     ? '<div class="podgrid">' + 片们.join('') + '</div>'
     : '<div class="empty">'
       + (扩展搜 ? '没搜到「' + 转义(扩展搜) + '」' : '这个人格没有可拨的扩展') + '</div>';
+  /* 通用规则不在这页（2026-12-03）：剩下的 rules.* 是说话/应对/人格规矩，不属于插件，
+     归「机器参数」页。这里只列插件（含换装皮肤）。 */
   换内容('ext_list', 片);
   铺滑块($('ext_list'));
 }
@@ -5038,6 +5063,7 @@ function 搬状态区(块, 区) {
 /* 打开一层（记忆学习 / 网络梗库 / …）的配置：把这一层各件小功能的参数全摊进弹层，
    每件一个分节标题（件名），底下是它自己的参数 —— 「点开配置是全部功能的参数」。 */
 function 开配置(层) {
+  /* 通用规则不在插件扩展页（归「机器参数」页）；换装皮肤走正常的插件配置（段 那条）。 */
   const 段们 = (扩展表 && 扩展表.段) || [];
   let 段 = null;
   for (let i = 0; i < 段们.length; i++) {

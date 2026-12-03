@@ -2127,7 +2127,7 @@ def do_auto_qzone():
             qz_history_add("qzone", "", text)                   # 记一笔：下次别再说同一件事
         except Exception as e:                        # noqa: BLE001
             log("[自动] 记下这次说说失败: %s" % e)
-        from 核心.插件.定时维护.定时任务 import mark_auto_last      # 这笔账归调度模块
+        from 核心.插件.定时维护.定时维护 import mark_auto_last      # 这笔账归调度模块
         mark_auto_last("qzone")
         set_active_lock()
     log("[自动] 发说说%s（%d 字%s）：%s" % (

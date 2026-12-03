@@ -365,7 +365,7 @@ def situation():
     _LAST_PHASE["v"] = state
     if prev_phase in ("sleep", "busy", "wind_down") and state == "free":
         try:
-            from 核心.插件.定时维护.定时任务 import reply_pending
+            from 核心.插件.定时维护.定时维护 import reply_pending
             threading.Thread(target=reply_pending, daemon=True,
                              name="reply-pending").start()
         except Exception as e:                        # noqa: BLE001

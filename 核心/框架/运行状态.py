@@ -765,6 +765,9 @@ PLATFORM_PATH = _data_path("平台配置.yaml")
 # 换装皮肤（2026-11-30 用户：「说了换装是插件了，怎么还在人设里面有服饰」）：
 # 配色 + 服饰 是「她穿什么」（可换、可插件），不该在 人设卡片.yaml 里
 OUTFIT_PATH = _data_path("换装皮肤.yaml")
+# 「一个插件一个文件」（2026-12-03）：各插件的开关/参数/规矩各一份，从 行为规则.yaml 拆出来
+PLUGINS_PATH = [_data_path(f"{名}.yaml") for 名 in
+                ("记忆学习", "网络梗库", "动作路线", "生活现场", "情绪引擎")]
 # 通用禁令一个人格就一套，跟账号无关：放 数据/ 外层，所有账号共用同一份。
 RULES_PATH = _machine_path("通用规则.yaml")
 PARAMS_PATH = _machine_path("参数配置.yaml")   # 只剩基础节奏（线程节拍/缓存/日志），机器级、账号通用
@@ -777,7 +780,7 @@ LOG_PATH = os.path.join(LOG_DIR, "bot.log")
 from 核心.框架.配置加载 import (NETWORK_KEYS, 网络缺什么, Watcher, load as _load_cfg,
                           required_missing)
 
-CFG = _load_cfg([PERSONA_PATH, REPLY_PATH, RULES_PATH, PLATFORM_PATH, OUTFIT_PATH,
+CFG = _load_cfg([PERSONA_PATH, REPLY_PATH, RULES_PATH, PLATFORM_PATH, OUTFIT_PATH, *PLUGINS_PATH,
                  BEHAVIOR_PATH, PARAMS_PATH],
                 secrets_path=SECRETS_PATH, network_path=NETWORK_PATH)
 
@@ -926,7 +929,7 @@ def cfg_get(path):
     return node
 
 
-_CFG_WATCHER = Watcher(PERSONA_PATH, REPLY_PATH, RULES_PATH, PLATFORM_PATH, OUTFIT_PATH,
+_CFG_WATCHER = Watcher(PERSONA_PATH, REPLY_PATH, RULES_PATH, PLATFORM_PATH, OUTFIT_PATH, *PLUGINS_PATH,
                        BEHAVIOR_PATH, PARAMS_PATH, SECRETS_PATH, NETWORK_PATH)
 
 
@@ -935,7 +938,7 @@ def maybe_reload_config():
     changed = _CFG_WATCHER.changed()
     if not changed:
         return
-    new = _load_cfg([PERSONA_PATH, REPLY_PATH, RULES_PATH, PLATFORM_PATH, OUTFIT_PATH,
+    new = _load_cfg([PERSONA_PATH, REPLY_PATH, RULES_PATH, PLATFORM_PATH, OUTFIT_PATH, *PLUGINS_PATH,
                      BEHAVIOR_PATH, PARAMS_PATH],
                     secrets_path=SECRETS_PATH, network_path=NETWORK_PATH)
     miss = required_missing(new)
@@ -2106,108 +2109,6 @@ def _global_load():
         pass
 
 
-_OUTFIT_PICK = {"day": "", "idx": 0}     # 配色：一天只问一次模型
-
-
-def _pick_by_model(question, count, default, tag):
-    """让模型挑一个下标；判断层不可用就用 default（不抛）。"""
-    try:
-        from 核心.框架.模型判断 import pick_index
-        return pick_index(question, count, default=default, tag=tag)
-    except Exception as e:                        # noqa: BLE001
-        log("[换装] 判断层不可用（%s），沿用第 %d 套" % (e, default + 1))
-        return default
-
-
-def current_version():
-    """魔女装的配色（棕黑粉 / 黑紫）穿哪一套——交给模型判断。
-
-    问一次管一天：把「上次换装是几天前、现在这套穿了多久」告诉它，
-    让它决定继续穿还是换另一套（所以可能一天一换，也可能好几天才换）。
-    当天问过就沿用结论，不会几分钟里来回换。
-    """
-    vers = CFG.get("配色") or []
-    if not vers:
-        return {}
-    today = time.strftime("%Y-%m-%d")
-    if _OUTFIT_PICK["day"] == today:
-        return vers[_OUTFIT_PICK["idx"] % len(vers)]
-
-    st = GLOBAL.setdefault("换装", {})
-    last = st.get("版本")
-    since = float(st.get("since") or 0)
-    worn = (time.time() - since) / 86400 if since else 0.0
-    names = "、".join("%d=%s" % (i + 1, v.get("名称") or "另一套")
-                     for i, v in enumerate(vers))
-    question = ("你的衣柜里有几套魔女装配色：%s。你上次换装是 %s，现在这套已经穿了 %.1f 天。"
-                "衣服该换了就换另一套，没必要每天都换——你觉得今天该穿哪套？"
-                % (names, time.strftime("%m-%d", time.localtime(since)) if since else "从没记过",
-                   worn))
-    default = int(last) if last is not None else 0
-    idx = _pick_by_model(question, len(vers), default, tag="换装配色")
-    if last is not None and idx == int(last) and vers:
-        idx = default                              # 模型没打算换，就继续穿这套
-    st["版本"] = idx
-    if int(last if last is not None else -1) != idx:
-        st["since"] = time.time()
-        try:
-            _global_save()
-        except Exception:                         # noqa: BLE001
-            pass
-        log("[换装] 换成「%s」这套" % (vers[idx].get("名称") or "另一套"))
-    _OUTFIT_PICK["day"] = today
-    _OUTFIT_PICK["idx"] = idx
-    return vers[idx]
-
-
-def outfit_now():
-    """此刻穿哪一套服饰——日程排的时候就定好了，这里直接读那一段。
-
-    排程时模型已经按「这一段在做什么」挑了 outfit（睡裙/便服/魔女装/学园制服），
-    所以运行期不再额外问模型。只有老日程（那时候还没这个字段）读不到，
-    才补问一次并把结论写回那一段，下次直接用。
-    """
-    items = CFG.get("服饰") or []
-    if not items:
-        return {}
-    try:
-        from 核心.框架.能力 import 取能力
-        _cur = 取能力("生活.current_activity")
-        _load = 取能力("生活.load_schedule_state")
-        _save = 取能力("生活.save_schedule_state")
-        act = _cur() if _cur else {}
-    except Exception:                             # noqa: BLE001
-        return items[0]
-
-    name = str(act.get("outfit") or "")
-    for it in items:
-        if name and str(it.get("名称") or "") == name:
-            return it
-
-    # 老日程没带服饰：问一次模型，写回这一段
-    title = str(act.get("title") or "")
-    if act and title:
-        names = "、".join("%d=%s" % (i + 1, it.get("名称") or "一件") for i, it in enumerate(items))
-        idx = _pick_by_model(
-            "你现在在做：%s。从自己的衣柜里挑一套最合适当下穿的：%s。"
-            % (title, names), len(items), 0, tag="今天穿什么")
-        pick = str(items[idx].get("名称") or "")
-        try:
-            state = _load() or {}
-            for blk in (state.get("blocks") or []):
-                if isinstance(blk, dict) and str(blk.get("start")) == str(act.get("start")) \
-                        and str(blk.get("title")) == title:
-                    blk["outfit"] = pick
-                    break
-            _save(state)
-            log("[换装] 老日程补上服饰：%s（%s）" % (pick, title))
-        except Exception:                         # noqa: BLE001
-            pass
-        return items[idx]
-
-    return items[0]
-
-
 def persona_name():
     """她叫什么。人设卡片里的「名字」，代码里不许再写死人名。"""
     return str(CFG.get("名字") or "").strip()
@@ -2255,17 +2156,30 @@ def scene_now():
     return out
 
 
+# ---- 换装（配色 + 服饰）挪到 插件/换装皮肤/换装皮肤.py（2026-12-03「一个插件一个 py」）----
+# 这里只留转发壳，保持老的 import 名（对话大脑 import look_text）不坏。
+# 真逻辑在插件里，用 取能力 拿（延迟调用，避免 运行状态 ↔ 插件 循环 import）。
+def _换装能力(名, 默认=None):
+    try:
+        from 核心.框架.能力 import 取能力
+        return 取能力("换装." + 名, 默认)
+    except Exception:                             # noqa: BLE001
+        return 默认
+
+
+def outfit_now():
+    f = _换装能力("outfit_now")
+    return f() if f else {}
+
+
+def current_version():
+    f = _换装能力("current_version")
+    return f() if f else {}
+
+
 def look_text():
-    """她现在的样子：人设外貌模板 + 这套衣服 + 这套配色，填好占位。"""
-    text = str(CFG.get("外貌") or "")
-    dress = outfit_now() or {}
-    ver = current_version() or {}
-    text = text.replace("{服饰英文}", str(dress.get("描述英文") or ""))
-    text = text.replace("{服饰}", str(dress.get("描述") or ""))
-    for key in ("斗篷英文", "斗篷", "领结英文", "领结", "帽子英文", "帽子",
-                "裙英文", "裙"):
-        text = text.replace("{%s}" % key, str(ver.get(key) or ""))
-    return text
+    f = _换装能力("look_text")
+    return f() if f else str(CFG.get("外貌") or "")
 
 
 def _global_save():
@@ -2393,7 +2307,9 @@ def _pending_clear(kind):
 
 def _run_pending(item):
     """真正执行一条攒下来的动作。"""
-    from 核心 import 定时任务
+    from 核心.插件.定时维护.定时维护 import (do_auto_greet, do_auto_play, do_auto_qzone,
+        do_auto_signature, do_auto_profile_like, do_auto_qzone_comment,
+        do_auto_qzone_browse)
     kind = item.get("kind")
     if kind == "jealous":
         # 到点重新判一次：冷却过了没有、这会儿忙不忙、他是不是还在群里说
@@ -2405,14 +2321,13 @@ def _run_pending(item):
         reply_like_human("private", owner, line)
         set_active_lock()
         return
-    table = {"greet": "do_auto_greet", "play": "do_auto_play", "qzone": "do_auto_qzone",
-             "signature": "do_auto_signature", "profile_like": "do_auto_profile_like",
-             "comment": "do_auto_qzone_comment", "browse": "do_auto_qzone_browse"}
     if kind == "poke":
         from 通道 import 消息通道
         消息通道.do_random_poke()
         return
-    fn = getattr(定时任务, table.get(kind, ""), None)
+    fn = {"greet": do_auto_greet, "play": do_auto_play, "qzone": do_auto_qzone,
+          "signature": do_auto_signature, "profile_like": do_auto_profile_like,
+          "comment": do_auto_qzone_comment, "browse": do_auto_qzone_browse}.get(kind)
     if fn:
         fn()
 
@@ -2707,16 +2622,41 @@ def radar_text():
 
 
 def rules_prompt(*keys):
-    """把 数据/通用规则.yaml 里 rules 的规矩拼进提示词（一个人格一套，账号通用）。
+    """把「行事规矩」拼进提示词（一个人格一套，账号通用）。
 
     这些原本是 py 里写死的清单（哪些软件能开、哪些词该反问、有人打探管理员怎么应付…），
     都是「怎么判断」的事。判断交给模型照规矩做，代码只留接口和节流。
     keys 为空就把整段规矩都给。
+
+    规矩分两类、按「一个插件一个文件」落盘（2026-12-03）：
+      · 说话/应对规矩（never_ai/say_human/privacy…）→ 通用规则.yaml 的 rules 下；
+      · 插件自己的规矩（play_apps 冲浪 / unknown_slang 查词典 / modern_words 记现代词…）
+        → 各自插件文件的插件段下（网络梗库.play_apps、记忆学习.modern_words…）。
+    所以这里按 key **全 CFG 找**：先 rules[key]，再在各插件段里找 [key]，谁有算谁。
     """
-    rules = CFG.get("rules")
-    if not isinstance(rules, dict):
-        return ""
-    picked = [(k, rules.get(k)) for k in keys] if keys else list(rules.items())
+    def _全找(key):
+        rules = CFG.get("rules")
+        if isinstance(rules, dict) and key in rules:
+            return rules.get(key)
+        for 段名 in ("记忆学习", "网络梗库", "动作路线", "生活现场", "情绪引擎"):
+            段 = CFG.get(段名)
+            if isinstance(段, dict) and key in 段:
+                return 段.get(key)
+        return None
+    if keys:
+        picked = [(k, _全找(k)) for k in keys]
+    else:
+        # 没点名就给全部：rules（说话规矩）+ 各插件段里点名的那几条规矩
+        picked = []
+        rules = CFG.get("rules") or {}
+        if isinstance(rules, dict):
+            picked += list(rules.items())
+        for 段名 in ("记忆学习", "网络梗库"):
+            段 = CFG.get(段名) or {}
+            for k in ("play_apps", "play_window", "desktop_exclude", "login_windows",
+                      "unknown_slang", "modern_words"):
+                if isinstance(段, dict) and k in 段:
+                    picked.append((k, 段[k]))
     lines = []
     for _name, val in picked:
         if isinstance(val, (list, tuple)):
