@@ -15,7 +15,7 @@ import sqlite3
 import random
 import threading
 from 核心.框架.密钥 import 取密钥
-from 核心.框架.运行状态 import CFG, log, 机器根, _data_path, yaml_dump, yaml_load, APPS, AUTO_LIKE_HIST, GLOBAL, GROUP_RECENT, HELP_STATE, SESSIONS, SESS_LOCK, cfg_get, check_can_trigger, rules_prompt, set_active_lock, touch_qzone
+from 核心.框架.运行状态 import CFG, log, 机器根, _data_path, yaml_dump, yaml_load, AUTO_LIKE_HIST, GLOBAL, GROUP_RECENT, HELP_STATE, SESSIONS, SESS_LOCK, cfg_get, check_can_trigger, rules_prompt, set_active_lock, touch_qzone
 from 系统 import 桌面能力 as gui
 from 核心.框架.指令解析 import find_app, gui_action, gui_help, is_browser_intent, local_client_for
 from 系统.桌面能力 import app_pids, close_local_app, focus_window_of, open_local_app_ex
@@ -1190,6 +1190,113 @@ BILI_PLAY_DESC = "刷 B 站推荐/热门、看视频和弹幕（走接口，不�
 BILI_APP_WORDS = ("bilibili", "哔哩", "b 站", "b站", "b23")
 
 
+# ---------------------------------------------------------------- 本机软件清单
+# 自动扫 .desktop 得来，不是预设（2026-12-03 用户）：装了什么就认什么，
+# 不再往 软件清单.yaml 里手抄。位置归本插件 —— 只有冲浪、开软件要用它。
+# 系统 ~/.config/*.desktop 也扫，Flatpak/Snap/用户装的都算。
+
+_DESKTOP_DIRS = (
+    "/usr/share/applications",
+    "/usr/local/share/applications",
+    os.path.expanduser("~/.local/share/applications"),
+    "/var/lib/flatpak/exports/share/applications",
+    os.path.expanduser("~/.local/share/flatpak/exports/share/applications"),
+    "/var/lib/snapd/desktop/applications",
+)
+
+_软件清单 = {"ts": 0.0, "rows": []}     # 扫一遍缓存 1 小时
+_清单TTL = 3600.0
+
+
+def _读desktop(路):
+    """一条 .desktop 的 Name/Exec/Categories/GenericName/Comment。"""
+    键 = {}
+    try:
+        with open(路, "r", encoding="utf-8", errors="replace") as f:
+            段 = ""
+            for 行 in f:
+                行 = 行.rstrip("\n")
+                if 行.startswith("["):
+                    段 = 行.strip()
+                elif "=" in 行 and 段 in ("[Desktop Entry]", ""):
+                    k, v = 行.split("=", 1)
+                    键.setdefault(k.strip(), v.strip())
+    except Exception:                             # noqa: BLE001
+        return None
+    if 键.get("NoDisplay", "").lower() == "true":
+        return None
+    if 键.get("Type", "Application") not in ("Application", ""):
+        return None
+    if not 键.get("Exec"):
+        return None
+    名 = 键.get("Name") or os.path.basename(路).replace(".desktop", "")
+    # desc 优先 GenericName，其次 Comment —— 让她开软件时知道这软件是干嘛的
+    desc = 键.get("GenericName") or 键.get("Comment") or ""
+    cats = [c for c in (键.get("Categories") or "").split(";") if c]
+    return {"name": 名, "exec": 键.get("Exec", ""), "desktop":
+            os.path.basename(路), "desc": desc, "cats": cats}
+
+
+def 本机软件(force=False):
+    """扫本机已装桌面软件（自动，不预设）。返回 [{name, exec, desktop, desc, cats}]。
+
+    · 扫 _DESKTOP_DIRS 那几个目录下的 *.desktop；
+    · 同名只留第一个（系统目录优先，用户目录里的通常是同软件的改名）；
+    · 缓存 1 小时 —— 装/卸软件不需要立刻看到，也别每轮都扫盘。
+    """
+    now = time.time()
+    if not force and (now - _软件清单["ts"]) < _清单TTL and _软件清单["rows"]:
+        return _软件清单["rows"]
+    见 = {}
+    出 = []
+    for 目 in _DESKTOP_DIRS:
+        try:
+            文件们 = sorted(os.listdir(目))
+        except OSError:
+            continue
+        for 名 in 文件们:
+            if not 名.endswith(".desktop"):
+                continue
+            路 = os.path.join(目, 名)
+            if not os.path.isfile(路):
+                continue
+            条 = _读desktop(路)
+            if not 条 or not 条.get("name"):
+                continue
+            if 条["name"] in 见:          # 同名只留第一个（系统目录排在前面）
+                continue
+            见[条["name"]] = True
+            出.append(条)
+    # 一个 .desktop 都没扫到：退回旧的 软件清单.yaml（万一这机器没有 .desktop 体系）
+    if not 出:
+        try:
+            from 核心.框架.运行状态 import APPS as _旧
+            出 = [a for a in (_旧 or []) if str(a.get("name") or "").strip()]
+        except Exception:                         # noqa: BLE001
+            出 = []
+    _软件清单["rows"] = 出
+    _软件清单["ts"] = now
+    log("[软件] 本机已装 %d 个桌面软件（自动扫 .desktop）" % len(出))
+    return 出
+
+
+def 软件清单文本():
+    """system prompt 里的「本机已装软件」一段：只给名字和用途，
+    该不该开由她按 rules.play_apps 自己判断。"""
+    行 = []
+    for a in 本机软件():
+        名 = str(a.get("name") or "").strip()
+        if not 名:
+            continue
+        行.append("%s（%s）" % (名, a.get("desc")) if a.get("desc") else 名)
+    if not 行:
+        return ""
+    return ("\n\n【本机已装软件】" + "、".join(行)
+            + "\n【习惯】想看视频、听歌、玩游戏、看直播，就开上面的本地桌面客户端"
+              "（比如直接开「哔哩哔哩」），网页版又卡又难看；"
+              "浏览器一般只拿来查资料。")
+
+
 def _是B站名(名):
     低 = str(名 or "").strip().lower()
     return any(w in 低 for w in BILI_APP_WORDS)
@@ -1208,7 +1315,7 @@ def play_candidates():
     excl = {str(x).strip() for x in
             cfg_get("生活现场.auto.play.exclude")}
     excl |= {"小U同学"}      # AI 助手/agent 类：同行，不算玩的东西
-    return [a for a in APPS
+    return [a for a in 本机软件()
             if str(a.get("name") or "").strip()
             and str(a.get("name") or "").strip() not in excl
             and not _是B站名(a.get("name"))]
@@ -1966,6 +2073,11 @@ def _注册能力_冲浪():
     try:
         from 核心.框架.能力 import 注册能力
         注册能力("冲浪.load_explore", load_explore)
+        # 本机软件清单：自动扫 .desktop，**只在网络这边**（2026-12-03 用户：
+        # 「网络在用就放到网络里面」）—— 冲浪候选、system prompt 的「本机已装
+        # 软件」、桌面能力.find_app 都从这儿取。
+        注册能力("冲浪.本机软件", 本机软件)
+        注册能力("冲浪.软件清单文本", 软件清单文本)
     except Exception:            # noqa: BLE001
         pass
 

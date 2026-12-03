@@ -80,7 +80,7 @@ from 核心.框架.配置加载 import (_事件台, group_allowed, is_admin, mem
 from 核心.框架.运行状态 import look_text as _look_text
 from 核心.框架.运行状态 import group_ctx_text as _ctx_text
 from 核心.框架.运行状态 import GLOBAL as _GLOBAL
-from 核心.框架.运行状态 import (_data_path, APPS, AUTO_MEM_COUNT, bump_epoch, drain_pending, jealous_message,
+from 核心.框架.运行状态 import (_data_path, AUTO_MEM_COUNT, bump_epoch, drain_pending, jealous_message,
                            private_guard,
                            radar_text, self_action_text, clock_note, rules_prompt,
                            self_panel_for,
@@ -1421,15 +1421,18 @@ def light_turn(messages, uid=""):
     return (msg.get("content") or "").strip() or "……"
 
 def apps_prompt():
-    """本机能开的软件清单，只给名字和用途，哪些不该开由她自己按规矩判断。"""
-    names = ["%s（%s）" % (a["name"], a.get("desc") or "用途不明") if a.get("desc")
-             else a["name"] for a in APPS]
-    if not names:
+    """本机能开的软件清单 —— 归 网络梗库 插件（2026-12-03 用户：「网络在用就放网络」）。
+
+    以前框架自己存一份 软件清单.yaml（手抄的），现在清单由 网络梗库 自动扫
+    .desktop 生成（见 网络梗库.本机软件），这里只走能力表取文本。
+    没装那个插件就不出这段，不该在框架里另存一份真相。
+    """
+    try:
+        from 核心.框架.能力 import 取能力
+        f = 取能力("冲浪.软件清单文本")
+        return f() if f else ""
+    except Exception:                             # noqa: BLE001
         return ""
-    return ("\n\n【本机已装软件】" + "、".join(names)
-            + "\n【习惯】想看视频、听歌、玩游戏、看直播，就开上面的本地桌面客户端"
-              "（比如直接开「哔哩哔哩」），网页版又卡又难看；"
-              "浏览器一般只拿来查资料。")
 
 # 中转站时不时抽一下（502/503/504/超时）：一次失败就沉默，等于她一抖就装死。
 # 这三种是「服务临时不可用」，过几秒就活；429/400 这种重试也没用，不重试。

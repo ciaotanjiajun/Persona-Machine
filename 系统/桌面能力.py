@@ -862,11 +862,24 @@ def _apps_from_mcp():
 
 
 def find_app(query):
-    """在 软件清单.yaml 里按名字找客户端（先精确后模糊）；本机清单空就问 MCP。"""
+    """按名字找客户端（先精确后模糊）。
+
+    清单归 网络梗库 插件（自动扫 .desktop），这里走能力表取；插件没装/没扫到
+    才退 MCP（那是「本机没 .desktop 体系」的兜底）。
+    """
     keyword = str(query or "").strip().lower()
     if not keyword:
         return None
-    apps = APPS or _apps_from_mcp()
+    apps = []
+    try:
+        from 核心.框架.能力 import 取能力
+        f = 取能力("冲浪.本机软件")
+        if f:
+            apps = f() or []
+    except Exception:                             # noqa: BLE001
+        apps = []
+    if not apps:
+        apps = APPS or _apps_from_mcp()
     for app in apps:
         if keyword == str(app.get("name") or "").lower():
             return app

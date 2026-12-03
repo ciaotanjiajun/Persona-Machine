@@ -99,7 +99,7 @@ if VENDOR_DIR not in sys.path:
 
 # 目录分工（2026-11-23）：**一个人格一个进程**，人格级的东西全跟着人格目录走。
 #   机器/数据/                  机器级（几个人格共用）：密钥配置.yaml、参数配置.yaml、
-#                          通用规则.yaml、软件清单.yaml、学习经验.yaml
+#                          通用规则.yaml、学习经验.yaml
 #   机器/数据/<人格>/       一个人格 = 一个「她」：记忆、日记、人设、情绪、日程、对话，
 #                          外加**她自己的 网络配置.yaml**（监听口 + 端点表）
 #                          一个人格可以有多个号（小号、大号都是她），共用这一份记忆
@@ -635,7 +635,6 @@ YAML_HEADERS = {
     "网络配置.yaml": ("网络配置 | 自动维护：否 | 监听口 + 端点表（一个号一段：uin/地址/token），"
                      "人格由启动参数定，备份不含本文件"),
     "密钥配置.yaml": "密钥 | 自动维护：否 | Bot脑子与 Bot生图两把 Key、B 站登录态，别外传",
-    "软件清单.yaml": "软件清单 | 自动维护：否 | 本机已装桌面软件：中文名、启动命令、desktop 文件",
     # 后面加的卡片在此补头注释，分类靠这一行
     "群近况.yaml": "群近况 | 自动维护：是 | 每个群最近在聊什么、群里出现过谁，可从全量记录重建",
     "目的状态.yaml": "目的状态 | 自动维护：是 | 她心里挂着的事：想弄明白、想玩、想分享、想要",
@@ -1033,19 +1032,16 @@ LAST_REPLY_TARGET = {}   # gid -> 上次回复的人
 
 USER_LINES = {}      # uid -> 他最近说的话
 
+# 软件清单不在这儿：归 网络梗库 插件（2026-12-03 用户「网络在用就放网络」），
+# 由它自动扫 .desktop 生成（见 网络梗库.本机软件），别再手抄 软件清单.yaml。
+# 留个空表只给老的 软件清单.yaml 兜底用：本机没有 .desktop 体系时读一眼。
 APPS = []
-
 try:
     _apps_doc = yaml_load(_machine_path("软件清单.yaml"), {}) or {}
     APPS = _apps_doc.get("apps") if isinstance(_apps_doc, dict) else _apps_doc
     APPS = APPS or []
 except Exception:
-    try:
-        _fallback = yaml_load(os.path.join(os.path.dirname(BASE), "config",
-                                           "软件清单.yaml"), {}) or {}
-        APPS = _fallback.get("apps") if isinstance(_fallback, dict) else _fallback
-    except Exception:
-        APPS = []
+    APPS = []
 
 # 求助现场：reason/app/seen 三个字段是给聊天脑留的凭据——她截图求助时自己被登录窗挡住，
 # 如果不把「哪个软件、屏幕上写的什么」记下来，回到聊天里被问「你用迅雷干嘛」时
