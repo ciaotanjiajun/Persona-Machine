@@ -1,4 +1,4 @@
-"""大脑层：System Prompt 组装、DeepSeek 调用、Function Calling、消息处理主流程。"""
+"""大脑层：System Prompt 组装、模型调用、Function Calling、消息处理主流程。"""
 
 import json
 import threading
@@ -350,14 +350,14 @@ def deepseek_chat(messages, max_tokens=None):
         return data["choices"][0]["message"]["content"].strip()
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")
-        log("DeepSeek HTTP %s: %s" % (e.code, detail))
+        log("模型 HTTP %s: %s" % (e.code, detail))
         if e.code == 401:
             return "（模型接口的 Key 无效：看 密钥配置.yaml 的 brain_key）"
         if e.code == 402:
             return "（模型接口账户余额不足）"
         return "（模型接口报错 %s，看 bot.log）" % e.code
     except Exception as e:
-        log("DeepSeek 请求异常: %s" % e)
+        log("模型请求异常: %s" % e)
         return "（网络异常，暂时没问到模型接口，稍后再试）"
 
 def _thinking_param(mode):
@@ -1464,12 +1464,12 @@ def _调模型带重试(url, payload, key, 尝试=4):
             body = e.read().decode("utf-8", "replace")
             last = "HTTP %s: %s" % (e.code, body[:200])
             if e.code not in _可重试码:
-                log("DeepSeek(tools) %s" % last)          # 不可重试的，直说
+                log("模型(tools) %s" % last)              # 不可重试的，直说
                 raise
         except Exception as e:                            # noqa: BLE001
             last = "%s: %s" % (type(e).__name__, e)
             if not any(k in last.lower() for k in _可重试异常):
-                log("DeepSeek(tools) 异常: %s" % last)
+                log("模型(tools) 异常: %s" % last)
                 raise
         if i + 1 < 尝试:
             # 中转站一抖是几十秒级（2026-12-01 08:35-08:42 连续 502），
@@ -1507,7 +1507,7 @@ def deepseek_raw(messages, tools=None):
         return data["choices"][0]["message"] if data else None
     except urllib.error.HTTPError as e:
         body = e.read().decode("utf-8", "replace")
-        log("DeepSeek(tools) HTTP %s: %s" % (e.code, body))
+        log("模型(tools) HTTP %s: %s" % (e.code, body))
         # 真的顶到上下文上限了：砍到只留最近两轮再试一次，别把整条消息丢掉
         if any(k in body.lower() for k in ("context", "too long", "maximum", "length")):
             try:
@@ -1522,7 +1522,7 @@ def deepseek_raw(messages, tools=None):
             except Exception as e2:               # noqa: BLE001
                 log("[上下文] 压缩后仍然失败: %s" % e2)
     except Exception as e:
-        log("DeepSeek(tools) 异常: %s" % e)
+        log("模型(tools) 异常: %s" % e)
     return None
 
 _SAID_CACHE = {"ts": 0.0, "rows": []}

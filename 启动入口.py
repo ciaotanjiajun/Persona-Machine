@@ -125,7 +125,7 @@ def main():
     except Exception as e:                       # noqa: BLE001
         log("动手通道探测失败: %s" % e)
     log("=" * 56)
-    log("DeepSeek x QQ 机器人启动: http://%s:%s%s" % (host, port, CFG.get("listen_path")))
+    log("机器人启动: http://%s:%s%s" % (host, port, CFG.get("listen_path")))
     if cfg_get("群聊.enable"):
         group_desc = "开启（@ 必回，其余由模型判断接不接）"
     else:

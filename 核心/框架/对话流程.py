@@ -1190,11 +1190,11 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
             except Exception as e:            # noqa: BLE001
                 err = str(e)
             if err:
-                instr = ("你想在主人电脑上打开 DeepSeek 充值页，但没打开成功，"
+                instr = ("你想在主人电脑上打开模型充值页，但没打开成功，"
                          "原因是「%s」。用一句话告诉他，"
                          "并把网址 platform.deepseek.com 提一下。" % err)
             else:
-                instr = ("你刚在主人电脑上打开了 DeepSeek 充值页"
+                instr = ("你刚在主人电脑上打开了模型充值页"
                          "（platform.deepseek.com，左侧「充值」）。"
                          "用一句话叫他去充值，充完说一声你给他查余额。")
             send_notice(mtype, target_id, _voice(instr, max_tokens=60))
