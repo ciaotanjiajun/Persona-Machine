@@ -391,7 +391,7 @@ def _goal_judge(old_rows, new_rows):
 
 def goal_refresh(force=False):
     """提炼新的目的。同一批素材不会反复抬分（看过的不再算新证据）。"""
-    gap = float(cfg_get("框架.间隔.目的提炼分钟"))
+    gap = float(cfg_get("生活现场.目的提炼分钟"))
     doc = _goal_load()
     now = time.time()
     if not force and now - float(doc.get("上次提炼") or 0) < gap * 60:
@@ -531,10 +531,10 @@ def goal_block(numbered=False):
 def goal_loop():
     """常驻：定时提炼目的，顺手把今天的事推进一格。"""
     log("[目的] 挂了事再开口：每 %.0f 分钟看一眼她心里想要什么"
-        % float(cfg_get("框架.间隔.目的提炼分钟")))
+        % float(cfg_get("生活现场.目的提炼分钟")))
     while True:
         try:
-            time.sleep(float(cfg_get("框架.间隔.目的提炼分钟")) * 60)
+            time.sleep(float(cfg_get("生活现场.目的提炼分钟")) * 60)
             goal_refresh()
             life_tick()
             life_seed()

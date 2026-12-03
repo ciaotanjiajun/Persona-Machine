@@ -247,7 +247,7 @@ def poll_once():
 def request_loop():
     while True:
         try:
-            time.sleep(float(cfg_get("基础.好友申请轮询秒")))
+            time.sleep(float(cfg_get("好友关系.申请轮询秒")))
             poll_once()
         except Exception as e:                        # noqa: BLE001
             log("[好友] 轮询出错: %s" % e)

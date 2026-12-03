@@ -137,7 +137,7 @@ from 核心.框架.配置加载 import group_allowed
 
 def reminder_loop():
     while True:
-        time.sleep(float(cfg_get("基础.定时任务轮询秒")))
+        time.sleep(float(cfg_get("定时维护.轮询秒")))
         now = time.time()
         with REM_LOCK:
             due = [r for r in REMINDERS if not r.get("sent") and float(r.get("when", 0)) <= now]
@@ -609,7 +609,7 @@ def check_daily_greet():
         save_dg_state(st)
 
     # 评估节拍：到点才看一次，省得每 30 秒问一遍模型
-    if now - (st.get("last_check") or 0.0) < float(cfg_get("框架.间隔.问候检查分钟")) * 60:
+    if now - (st.get("last_check") or 0.0) < float(cfg_get("定时维护.问候检查分钟")) * 60:
         return
     st["last_check"] = now
     save_dg_state(st)
@@ -1429,7 +1429,7 @@ def loop():
     log("[维护] 夜间维护已启动：她睡着的时候换梗库、排今天的事、提炼目的")
     while True:
         try:
-            time.sleep(float(cfg_get("基础.维护检查分钟")) * 60)
+            time.sleep(float(cfg_get("定时维护.维护检查分钟")) * 60)
             run_once()
         except Exception as e:                         # noqa: BLE001
             log("[维护] 循环出错: %s" % e)

@@ -766,7 +766,8 @@ PLATFORM_PATH = _data_path("平台配置.yaml")
 OUTFIT_PATH = _data_path("换装皮肤.yaml")
 # 「一个插件一个文件」（2026-12-03）：各插件的开关/参数/规矩各一份，从 行为规则.yaml 拆出来
 PLUGINS_PATH = [_data_path(f"{名}.yaml") for 名 in
-                ("记忆学习", "网络梗库", "动作路线", "生活现场", "情绪引擎")]
+                ("记忆学习", "网络梗库", "动作路线", "生活现场", "情绪引擎",
+                 "定时维护", "好友关系")]
 # 通用禁令一个人格就一套，跟账号无关：放 数据/ 外层，所有账号共用同一份。
 RULES_PATH = _machine_path("通用规则.yaml")
 PARAMS_PATH = _machine_path("参数配置.yaml")   # 只剩基础节奏（线程节拍/缓存/日志），机器级、账号通用
