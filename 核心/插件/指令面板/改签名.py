@@ -38,7 +38,7 @@ class 改签名(插件):
             return {"已处理": True}
         value = ctx.cmd[len(指令名):].strip(" :：")
         if not value:
-            send_notice(mtype, target_id, "没说要改成什么。")
+            send_notice(mtype, target_id, _title("🖊️", "改签名") + "\n" + "没说要改成什么。")
             return {"已处理": True}
         ok, info = 脑.set_signature(value)
         out = ("已改签名：%s" % info) if ok else ("改签名没改成：%s" % info)

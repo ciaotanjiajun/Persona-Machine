@@ -32,7 +32,7 @@ class 记忆(插件):
         _ = (time, log, cfg_get, key, is_owner, _voice, _title)   # 模板共享解包，各指令按需用
         items = 脑.MEMORY.get(uid) or []
         if not items:
-            send_notice(mtype, target_id, "一条都没记。")
+            send_notice(mtype, target_id, _title("🧠", "记忆") + "\n" + "一条都没记。")
             return {"已处理": True}
         cap = int(cfg_get("记忆学习.memory_max_per_user"))
         recent = sorted(items, key=lambda x: float(x.get("last_used") or 0))[:]

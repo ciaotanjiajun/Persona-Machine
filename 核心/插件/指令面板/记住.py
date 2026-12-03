@@ -32,14 +32,14 @@ class 记住(插件):
         _ = (time, log, cfg_get, key, is_owner, _voice, _title)   # 模板共享解包，各指令按需用
         fact = ctx.cmd[len(指令名):].strip(" :：，,")
         if not fact:
-            send_notice(mtype, target_id, "没说要记什么。")
+            send_notice(mtype, target_id, _title("📌", "记住") + "\n" + "没说要记什么。")
             return {"已处理": True}
         n = 脑.add_memory(uid, fact)
         if n > 0:
             log("[记忆] %s -> %s" % (uid, fact))
-            send_notice(mtype, target_id, "记下了，这是第 %d 条。" % n)
+            send_notice(mtype, target_id, _title("📌", "记住") + "\n" + ("记下了，这是第 %d 条。" % n))
         elif n == -1:
-            send_notice(mtype, target_id, "这条记过了。")
+            send_notice(mtype, target_id, _title("📌", "记住") + "\n" + "这条记过了。")
         else:
             send_notice(mtype, target_id, "没记成。")
         return {"已处理": True}

@@ -36,5 +36,5 @@ class 重置对话(插件):
         _ = (time, log, cfg_get, key, is_owner, _voice, _title)   # 模板共享解包，各指令按需用
         脑.maybe_write_diary(key, uid, list(脑.get_history(key)), "reset", force=True)
         脑.reset_history(key)
-        send_notice(mtype, target_id, "这段对话的记忆清空了。")
+        send_notice(mtype, target_id, _title("♻️", "重置对话") + "\n" + "这段对话的记忆清空了。")
         return {"已处理": True}

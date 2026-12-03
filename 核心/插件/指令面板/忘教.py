@@ -36,7 +36,7 @@ class 忘教(插件):
         _ = (time, log, cfg_get, key, is_owner, _voice, _title)   # 模板共享解包，各指令按需用
         arg = ctx.cmd[len(指令名):].strip()
         if not arg.isdigit():
-            send_notice(mtype, target_id, "没给序号，写法是 /忘教 序号。")
+            send_notice(mtype, target_id, _title("🗑️", "忘教") + "\n" + "没给序号，写法是 /忘教 序号。")
             return {"已处理": True}
         item = 脑.drop_lesson(int(arg))
         if item:

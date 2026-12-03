@@ -37,9 +37,9 @@ class 教(插件):
         body = ctx.cmd[len(指令名):].strip(" :：，,")
         n, dup = 脑.add_lesson(body)
         if dup:
-            send_notice(mtype, target_id, "这条早就会了。")
+            send_notice(mtype, target_id, _title("🎓", "教") + "\n" + "这条早就会了。")
         elif n:
-            send_notice(mtype, target_id, "收下了，现在攒着第 %d 条。" % n)
+            send_notice(mtype, target_id, _title("🎓", "教") + "\n" + ("收下了，现在攒着第 %d 条。" % n))
         else:
-            send_notice(mtype, target_id, "太空或没内容，没收。")
+            send_notice(mtype, target_id, _title("🎓", "教") + "\n" + "太空或没内容，没收。")
         return {"已处理": True}

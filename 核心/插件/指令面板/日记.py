@@ -32,7 +32,7 @@ class 日记(插件):
         _ = (time, log, cfg_get, key, is_owner, _voice, _title)   # 模板共享解包，各指令按需用
         items = 脑.DIARY.get(uid) or []
         if not items:
-            send_notice(mtype, target_id, "还没给自己写过日记。")
+            send_notice(mtype, target_id, _title("📖", "日记") + "\n" + "还没给自己写过日记。")
             return {"已处理": True}
         body = "\n\n".join("%s\n%s" % (it.get("date", ""), it["text"]) for it in items)
         send_notice(mtype, target_id,
