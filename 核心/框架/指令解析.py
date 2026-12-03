@@ -189,51 +189,9 @@ def is_browser_intent(action, target):
     t = str(target or "").lower()
     return any(w in t for w in BROWSER_HINT)
 
-# ---------------------------------------------------------------- 指令菜单
-# 一份表管展示：名字、别名、emoji、一句话说明。分发逻辑不在这里（在对话大脑），
-# 这里只管「怎么说才好看、能一眼找到」。
-
-# 一份表管展示：emoji + 名字 + 一句话说法。只列**机器人基础**的，
-# 扩展插件的指令（她的私梗 / 更新梗库 / 余额 / 充值）不进这张表 ——
-# 那些是插件自带的，要列也是插件自己的「帮助」去列，不该挤机器人的菜单。
-COMMANDS = (
-    ("📊", "状态", "此刻在做什么"),
-    ("📈", "上下文", "用了多少字"),
-    ("🧠", "记忆", "记得你的事"),
-    ("📖", "日记", "看她的日记"),
-    ("✍️", "写日记", "现在写一篇"),
-    ("📅", "日程", "今天的安排"),
-    ("🔄", "换日程", "重排今天的"),
-    ("♻️", "重置对话", "清空这段记忆"),
-    ("💻", "系统命令", "在本机执行"),
-    ("❓", "菜单", "就是这张表"),
-)
-
-
-def _w(text):
-    """按显示宽度算：中文/全角算 2，英文数字算 1。"""
-    import unicodedata
-    return sum(2 if unicodedata.east_asian_width(c) in ("W", "F") else 1
-               for c in str(text))
-
-
-def menu_text():
-    """指令菜单：一列到底，「emoji 名字 — 说法」，抬头带她的名字。
-
-    QQ 聊天窗口不是等宽字体，气泡也窄；用空格去凑三列必然歪，所以不用表格，
-    每行一条「emoji 名字 — 一句说法」，行短、看着齐。
-    """
-    try:
-        from 核心.框架.运行状态 import persona_name
-        who = persona_name() or "她"
-    except Exception:                             # noqa: BLE001
-        who = "她"
-    lines = ["🎀 %s的指令" % who, ""]
-    for emoji, name, desc in COMMANDS:
-        lines.append("%s %s — %s" % (emoji, name, desc))
-    return "\n".join(lines)
-
-
+# ---------------------------------------------------------------- 指令抬头
+# 抬头（emoji 名字 · 备注）由 15 个指令插件共用（指令面板/ 下每个 .py 一行 import）。
+# 菜单本身已砍（2026-12-03 用户：不要菜单了），所以这里只剩 title，没有 COMMANDS。
 def title(emoji, name, extra=""):
     """每条指令回复的抬头，就一行「emoji 名字 · 备注」。
 
