@@ -1379,7 +1379,14 @@ def looks_reply_to_me(text):
 
 
 def reply_gate(哪类="private"):
-    """这一类回复由谁定：必回 / 模型判断 / 预设概率。没写或写错都按必回。"""
+    """这一类回复由谁定：必回 / 模型判断 / 预设概率。没写或写错都按必回。
+
+    「主动开口」归 网络梗库 插件（2026-12-04 用户：她自己发起的网络动作）；
+    其余（私聊/群里/被戳）都是被动响应，归 平台配置.yaml 的 出话.gate。
+    """
+    if 哪类 == "proactive":
+        档 = str(cfg_get("网络梗库.主动.proactive_gate") or "").strip()
+        return 档 if 档 in ("必回", "模型判断", "预设概率") else "模型判断"
     表 = cfg_get("出话.gate")
     档 = str((表 or {}).get(哪类) or "").strip() if isinstance(表, dict) else ""
     return 档 if 档 in ("必回", "模型判断", "预设概率") else "必回"

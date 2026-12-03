@@ -1338,7 +1338,12 @@ def do_random_poke():
         set_active_lock()
         log("[戳一戳] 私聊戳了好友 %s" % uid)
         return
-    groups = [str(g) for g in cfg["groups"] if str(g)]
+    # 主动戳人的群池归 网络梗库 插件（2026-12-04 用户：「戳一戳是网络」）。
+    try:
+        _池 = (cfg_get("网络梗库.主动.poke") or {}).get("groups") or []
+    except Exception:                             # noqa: BLE001
+        _池 = []
+    groups = [str(g) for g in _池 if str(g)]
     if not groups:
         groups = list(GROUP_RECENT.keys())
     if not groups:
@@ -1373,7 +1378,14 @@ def maybe_random_poke(gid, uid):
         return
     key = "g:%s" % gid
     now = time.time()
-    if now - POKE_LAST.get(key, 0) < float(cfg["random_cooldown_minutes"] or 0) * 60:
+    # 主动戳人的冷却归 网络梗库 插件（她自己发起的网络动作，2026-12-04 用户：
+    # 「戳一戳是网络」）；被戳怎么回的 那部分（enable/back_cooldown/only_friends）
+    # 留在 平台配置.yaml（被动响应归机器人参数）。
+    try:
+        _冷 = float((cfg_get("网络梗库.主动.poke") or {}).get("random_cooldown_minutes") or 0)
+    except Exception:                             # noqa: BLE001
+        _冷 = 0.0
+    if now - POKE_LAST.get(key, 0) < _冷 * 60:
         return
     POKE_LAST[key] = now
     send_poke(gid, uid)
