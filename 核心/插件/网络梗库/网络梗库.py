@@ -1673,17 +1673,24 @@ def _do_auto_play():
     except Exception:                             # noqa: BLE001
         phase_txt, mood_txt = "闲着", "心情一般"
 
-    # ASK_PLAY 第一个 %s 是「你是 %s」，以前漏了 → TypeError → 冲浪全废
-    try:
-        from 核心.框架.运行状态 import persona_name
-        谁 = persona_name() or "她"
-    except Exception:                             # noqa: BLE001
-        谁 = "她"
-    decision = _ask_json(
-        ASK_PLAY % (谁, used, phase_txt, mood_txt,
-                    (current_activity() or {}).get("title") or "闲待着",
-                    "、".join(apps), hist_txt)
-        + rules_prompt("play_apps", "play_window"))
+    # 「预设」档：不问模型，固定开第一个候选软件（可预测、省一次调用）。
+    # 「模型判断」档走下面那条路 —— 把候选摆给模型决定开哪个。
+    from 核心.框架.运行状态 import 插件模式
+    if 插件模式("网络梗库") == "预设":
+        decision = {"action": "open_app", "target": pairs[0][0],
+                    "why": "预设档：开第一个候选"}
+    else:
+        # ASK_PLAY 第一个 %s 是「你是 %s」，以前漏了 → TypeError → 冲浪全废
+        try:
+            from 核心.框架.运行状态 import persona_name
+            谁 = persona_name() or "她"
+        except Exception:                         # noqa: BLE001
+            谁 = "她"
+        decision = _ask_json(
+            ASK_PLAY % (谁, used, phase_txt, mood_txt,
+                        (current_activity() or {}).get("title") or "闲待着",
+                        "、".join(apps), hist_txt)
+            + rules_prompt("play_apps", "play_window"))
     action = str(decision.get("action") or "look").strip().lower()
     target = str(decision.get("target") or "").strip()
     log("[冲浪] 决定：%s %s（%s）" % (action, target, (decision.get("why") or "")))

@@ -441,11 +441,15 @@ def maybe_auto_memory(key, uid, hist):
         return
     if cfg["private_only"] and not str(key).startswith("private:"):
         return
-    every = max(3, int(cfg["every_turns"] or 10))
-    n = AUTO_MEM_COUNT.get(key, 0) + 1
-    AUTO_MEM_COUNT[key] = n
-    if n % every:
-        return
+    # 「预设」档：按 every_turns 的节拍记（每 N 轮一次）。
+    # 「模型判断」档：每轮都问模型「这几轮里有没有值得记的」（模型自己判）。
+    from 核心.框架.运行状态 import 插件模式
+    if 插件模式("记忆学习") == "预设":
+        every = max(3, int(cfg["every_turns"] or 10))
+        n = AUTO_MEM_COUNT.get(key, 0) + 1
+        AUTO_MEM_COUNT[key] = n
+        if n % every:
+            return
     threading.Thread(target=_summarize_memory, args=(uid, list(hist)), daemon=True).start()
 
 def _summarize_memory(uid, hist):

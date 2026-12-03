@@ -487,6 +487,11 @@ def _open_mouth(uid, st):
     生气时可能带刺、被晾着时可能冷淡、心情好才随口说件小事；不想说就闭嘴。
     返回 (要说的话, 理由)；不开口或没写出来时话为空，理由里写着为什么。
     """
+    # 「预设」档：不问模型，按 问候检查分钟 的节拍固定开口（一句话打招呼）。
+    # 「模型判断」档走下面那条路 —— 攒现场让模型决定想不想说、说什么。
+    from 核心.框架.运行状态 import 插件模式
+    if 插件模式("定时维护") == "预设":
+        return "在吗", "预设档：按节拍打招呼", "greet"
     from 核心.框架.模型判断 import _query
     from 通道.消息通道 import tidy_text
     scene = _greet_scene(uid, st)
@@ -977,14 +982,20 @@ def check_backlog():
 
 
 def _plan_action():
-    """让模型挑这一轮做什么（或什么都不做）。返回动作名或空串。"""
-    from 核心.框架.模型判断 import _query
-    from 核心.插件.情绪引擎.情绪引擎 import situation
+    """让模型挑这一轮做什么（或什么都不做）。返回动作名或空串。
 
+    「预设」档：不问模型，固定选第一个可用动作（可预测、省一次调用）。
+    「模型判断」档走下面那条路 —— 把现场摆给模型决定。
+    """
+    from 核心.框架.运行状态 import 插件模式
     auto = cfg_get("生活现场.auto")
     enabled = [k for k in AUTO_KINDS if (auto.get(k) or {}).get("enable")]
     if not enabled:
         return ""
+    if 插件模式("定时维护") == "预设":
+        return enabled[0]
+    from 核心.框架.模型判断 import _query
+    from 核心.插件.情绪引擎.情绪引擎 import situation
 
     # 不再按「最小间隔」把动作从候选里剔除：该不该重复做交给模型，
     # 我们只把「刚做过多久、今天几次」如实摆进提示词。

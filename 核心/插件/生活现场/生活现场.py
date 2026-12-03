@@ -349,6 +349,23 @@ def _goal_materials():
     return "\n".join("- " + b for b in bits)
 
 
+def _目的判重_字面(old_rows, new_rows):
+    """预设档的字面判重：4 个字以上重合算同一件。简单、可预测。"""
+    def _key(t):
+        return set(str(t or ""))
+    dup = []
+    for i, n in enumerate(new_rows):
+        nset = _key(n.get("text"))
+        命中 = -1
+        for j, o in enumerate(old_rows):
+            共 = len(nset & _key(o.get("text")))
+            if 共 >= 4:
+                命中 = j
+                break
+        dup.append(命中)
+    return dup, []
+
+
 def _goal_judge(old_rows, new_rows):
     """让模型自己判「这几条新提炼的，是不是已经挂着的那件事」。
 
@@ -357,6 +374,11 @@ def _goal_judge(old_rows, new_rows):
     返回 (dup_of, drop)：dup_of[i] = 跟已有清单第几条是同一件（0 起，-1 = 不是）；
     drop = 新条目里彼此重复、该丢掉的序号。判不出来返回 None。
     """
+    # 「预设」档：不问模型，按字面重合率判重（老办法，可预测）。
+    # 「模型判断」档：把两边摆给模型，认不认得出是同一件是它的事。
+    from 核心.框架.运行状态 import 插件模式
+    if 插件模式("生活现场") == "预设":
+        return _目的判重_字面(old_rows, new_rows)
     from 核心.框架.模型判断 import _query
     old_txt = "\n".join("%d. %s" % (i, str(g.get("text")))
                         for i, g in enumerate(old_rows)) or "（现在没挂着什么事）"

@@ -36,12 +36,20 @@ def current_version():
     让它决定继续穿还是换另一套（所以可能一天一换，也可能好几天才换）。
     当天问过就沿用结论，不会几分钟里来回换。
     """
-    vers = CFG.get("配色") or []
+    vers = (CFG.get("换装皮肤") or {}).get("配色") or []
     if not vers:
         return {}
     today = time.strftime("%Y-%m-%d")
     if _OUTFIT_PICK["day"] == today:
         return vers[_OUTFIT_PICK["idx"] % len(vers)]
+
+    # 「预设」档：不问模型，固定穿第一套（可预测、省一次调用）。
+    # 「模型判断」档走下面那条路 —— 每次问「今天穿哪套」。
+    from 核心.框架.运行状态 import 插件模式
+    if 插件模式("换装皮肤") == "预设":
+        _OUTFIT_PICK["day"] = today
+        _OUTFIT_PICK["idx"] = 0
+        return vers[0]
 
     st = GLOBAL.setdefault("换装", {})
     last = st.get("版本")
@@ -90,7 +98,7 @@ def outfit_now():
     所以运行期不再额外问模型。只有老日程（那时候还没这个字段）读不到，
     才补问一次并把结论写回那一段，下次直接用。
     """
-    items = CFG.get("服饰") or []
+    items = (CFG.get("换装皮肤") or {}).get("服饰") or []
     if not items:
         return {}
     try:
@@ -133,7 +141,7 @@ def outfit_now():
 
 def look_text():
     """她现在的样子：人设外貌模板 + 这套衣服 + 这套配色，填好占位。"""
-    text = str(CFG.get("外貌") or "")
+    text = str((CFG.get("换装皮肤") or {}).get("外貌") or "")
     dress = outfit_now() or {}
     ver = current_version() or {}
     text = text.replace("{服饰英文}", str(dress.get("描述英文") or ""))

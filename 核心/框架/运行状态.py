@@ -929,6 +929,24 @@ def cfg_get(path):
     return node
 
 
+# 每个插件的行为模式（2026-12-04 用户：「给所有的插件都添加几个设置：
+# 1.预设 2.模型判断」）。两档含义：
+#   预设      —— 按配置写死的规则走，不问模型（省 token、可预测）
+#   模型判断  —— 每次让模型决定（更像人，但要花调用）
+# 写在各插件配置卡的 <插件名>.模式，没写/写错按「模型判断」（更像人的那个）。
+模式档 = ("预设", "模型判断")
+
+
+def 插件模式(名: str) -> str:
+    """这个插件现在是哪一档：'预设' / '模型判断'。没配/写错按 '模型判断'。"""
+    try:
+        v = cfg_get("%s.模式" % 名)
+    except KeyError:
+        return "模型判断"
+    v = str(v or "").strip()
+    return v if v in 模式档 else "模型判断"
+
+
 _CFG_WATCHER = Watcher(PERSONA_PATH, REPLY_PATH, RULES_PATH, PLATFORM_PATH, OUTFIT_PATH, *PLUGINS_PATH,
                        BEHAVIOR_PATH, PARAMS_PATH, SECRETS_PATH, NETWORK_PATH)
 

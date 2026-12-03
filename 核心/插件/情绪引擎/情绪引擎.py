@@ -308,11 +308,32 @@ def _mood_save():
 
 
 def mood_now():
-    """当前心情；到期的情绪自然回落，不做「每天重置」。"""
+    """当前心情；到期的情绪自然回落，不做「每天重置」。
+
+    「预设」档：按 凉得快慢/疲惫恢复/开口基线 那几个数字算（可预测、省一次调用）。
+    「模型判断」档：问模型「现在心情怎样」（更像人，但要花调用）。
+    """
     if _MOOD.get("mood") != "normal" and time.time() > (_MOOD.get("until") or 0.0):
         _MOOD.update(mood="normal", reason="", until=0.0)
         _mood_save()
-    return _MOOD.get("mood") or "normal"
+    现在 = _MOOD.get("mood") or "normal"
+    try:
+        from 核心.框架.运行状态 import 插件模式
+        if 插件模式("情绪引擎") != "模型判断":
+            return 现在
+        from 核心.框架.模型判断 import _query
+        情 = feels()
+        data = _query(
+            "你现在的心情是「%s」（%s），各情绪量表：%s。此刻感觉怎样？"
+            % (现在, _MOOD.get("reason") or "无特别原因",
+               "、".join("%s=%.0f" % (k, v) for k, v in 情.items())),
+            '{"mood": "normal|angry|ignored", "reason": "一句话"}',
+            max_tokens=60)
+        if isinstance(data, dict) and data.get("mood") in ("normal", "angry", "ignored"):
+            return str(data["mood"])
+    except Exception:                             # noqa: BLE001
+        pass
+    return 现在
 
 
 def set_mood(mood, minutes=120, reason=""):

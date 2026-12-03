@@ -54,9 +54,31 @@ def _grams(text):
 
 
 def find(goal, limit=2):
-    """按相似度找走过的路线：返回 [(名字, 记录)]。"""
+    """按相似度找走过的路线：返回 [(名字, 记录)]。
+
+    「预设」档：按字面相似度找（可预测、省一次调用）。
+    「模型判断」档：把候选摆给模型，认不认得出同一条路是它的事。
+    """
     rows = _load()
     if not rows or not goal:
+        return []
+    from 核心.框架.运行状态 import 插件模式
+    if 插件模式("动作路线") == "模型判断":
+        try:
+            from 核心.框架.模型判断 import _query
+            候 = "\n".join("- %s：%s" % (n, str(r.get("步骤") or ""))
+                          for n, r in list(rows.items())[:20])
+            data = _query(
+                "目标是「%s」。下面这些走过的路线里，哪一条最像同一件事？"
+                "只回序号（1 起），都不像回 0。\n%s" % (goal, 候),
+                '{"pick": 0}', max_tokens=20)
+            if isinstance(data, dict):
+                i = int(data.get("pick") or 0)
+                if 1 <= i <= len(rows):
+                    name = list(rows.keys())[i - 1]
+                    return [(name, rows[name])]
+        except Exception:                         # noqa: BLE001
+            pass
         return []
     mine = _grams(_key(goal))
     scored = []
