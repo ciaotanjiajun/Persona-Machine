@@ -523,7 +523,15 @@ def _open_mouth(uid, st):
             return "", "今天没有能报的具体事", ""
     only = _greet_scene(uid, st, kind, pick)
     one_rule = ASK_ONE_REPORT if kind == "report" else ASK_ONE_GREET
-    ask2 = ASK_SAY % (only, one_rule)
+    # ASK_SAY 三个 %s：「你是谁」+「现场」+「这一条规矩」。以前只填后两个，
+    # 第一个永远空着 → TypeError: not enough arguments for format string →
+    # 整轮问候/报备全废（日志只打「日常问候出错:」第一行，堆栈在下一行没人看）。
+    try:
+        from 核心.框架.运行状态 import persona_name
+        谁 = persona_name() or "她"
+    except Exception:                             # noqa: BLE001
+        谁 = "她"
+    ask2 = ASK_SAY % (谁, only, one_rule)
     try:
         from 核心.插件.记忆学习.记忆学习 import learning_prompt as _lp2
         ask2 += _lp2()    # 真正动嘴的是这一趟，经验得喂到这里（上一趟只是决定开不开口）
@@ -1006,8 +1014,15 @@ def _plan_action():
     if sit.get("wind_down"):
         log("[规划] 这轮不做（收尾，准备睡了）")
         return ""
+    # ASK_PLAN 第一个 %s 是「你是 %s」，以前漏了 → TypeError → 规划全废
+    try:
+        from 核心.框架.运行状态 import persona_name
+        谁 = persona_name() or "她"
+    except Exception:                             # noqa: BLE001
+        谁 = "她"
     data = _query(
-        ASK_PLAN % (time.strftime("%H:%M"),
+        ASK_PLAN % (谁,
+                    time.strftime("%H:%M"),
                     {"busy": "正忙", "sleep": "在睡觉"}.get(sit.get("phase"), "闲着"),
                     sit.get("mood"), sit.get("activity") or "发呆",
                     ago_text(sit.get("private_cold"))

@@ -1142,7 +1142,13 @@ def do_auto_qzone_browse():
         listing = "\n".join("- %s：%s" % (f.get("nickname") or f.get("uin"),
                                           str(f.get("content") or ""))
                             for f in cand if f.get("tid"))
-        decision = _ask_json(ASK_LIKE % (used, per_run, listing))
+        # ASK_LIKE 第一个 %s 是「你是 %s」，以前漏了 → TypeError → 这次不点赞
+        try:
+            from 核心.框架.运行状态 import persona_name
+            谁 = persona_name() or "她"
+        except Exception:                             # noqa: BLE001
+            谁 = "她"
+        decision = _ask_json(ASK_LIKE % (谁, used, per_run, listing))
         wanted = set(str(t) for t in (decision.get("tids") or []))
         pick = [f for f in cand if str(f.get("tid")) in wanted][:per_run]
         log("[动态] 模型挑出 %d 条要点赞" % len(pick))
@@ -1567,8 +1573,14 @@ def _do_auto_play():
     except Exception:                             # noqa: BLE001
         phase_txt, mood_txt = "闲着", "心情一般"
 
+    # ASK_PLAY 第一个 %s 是「你是 %s」，以前漏了 → TypeError → 冲浪全废
+    try:
+        from 核心.框架.运行状态 import persona_name
+        谁 = persona_name() or "她"
+    except Exception:                             # noqa: BLE001
+        谁 = "她"
     decision = _ask_json(
-        ASK_PLAY % (used, phase_txt, mood_txt,
+        ASK_PLAY % (谁, used, phase_txt, mood_txt,
                     (current_activity() or {}).get("title") or "闲待着",
                     "、".join(apps), hist_txt)
         + rules_prompt("play_apps", "play_window"))
