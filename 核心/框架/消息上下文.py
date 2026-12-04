@@ -46,7 +46,7 @@ class 消息上下文:
     # ---- 唤醒/判断（唤醒检查、会话状态填）----
     at_me: bool = False                           # 真被 @
     quote_me: bool = False                        # 引用了她
-    to_me: bool = False                           # 必回（= at_me）
+    to_me: bool = False                           # 点名（= at_me）
     at_follow: bool = False                       # 光杆 @ 后接着问
     at_blank: bool = False                        # 只 @ 不说话
     _prev_ask: str = ""                           # 先问问题再 @

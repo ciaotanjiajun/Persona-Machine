@@ -2349,7 +2349,7 @@ def handle_message(event, sem):
                                       [{"role": "user", "content": x} for x in list(lines)])
             at_me = mentioned_me(raw, self_id)
             quote_me = (not at_me) and quoted_me(raw, self_id)
-            # 只有真被 @ 才算"必回"。被引用常是别人顺手引一下，强度不够，
+            # 只有真被 @ 才算"点名"。被引用常是别人顺手引一下，强度不够，
             # 走读空气那条路（同样受频率闸/日程约束），只是把这条信息告诉它。
             to_me = at_me
             at_blank = False
@@ -2370,7 +2370,7 @@ def handle_message(event, sem):
             #   ① 只有"光杆 @（没写字）"才记一笔——有内容的 @ 已经回过了，不用追；
             #   ② 中间有别人插话就不算接着问她；
             #   ③ 窗口从 90 秒收到 30 秒。
-            # 原来只要 90 秒内被 @ 过，这人后面说的每句都算"接着问我、必回"，
+            # 原来只要 90 秒内被 @ 过，这人后面说的每句都算"接着问我、要点名"，
             # 于是她连着插进别人正聊的别的事——群里看着就是乱回。
             try:
                 _gid = str(gid)
@@ -2423,16 +2423,16 @@ def handle_message(event, sem):
                     log("上下文判断：这条在接我的话题，直接回")
             if to_me:
                 # 「群里点名」这一档分两种：真被 @（at_me）和"判的/引用的"。
-                # 真被 @：必回（to_me_hard）；引用她的话 / 判出来在接她话题：模型判断（to_me_soft）。
-                # 这样"任何人说的话都当成在说她"的误判不会再触发必回（2026-11-27 用户报的）。
+                # 真被 @：点名（to_me_hard）；引用她的话 / 判出来在接她话题：软点名（to_me_soft）。
+                # 这样"任何人说的话都当成在说她"的误判不会再触发点名（2026-11-27 用户报的）。
                 if at_me:
-                    _点名类 = "group_at"        # 真被 @ 自己，必回
+                    _点名类 = "group_at"        # 真被 @ 自己，点名
                 else:
                     _点名类 = "group_at_soft"   # 引用/判的，读空气兜一下
                 from 核心.框架.运行状态 import 过闸 as _过闸_点名
                 _闸_点名 = _过闸_点名(_点名类)
                 if _闸_点名 is False:
-                    log("[节奏] 群里点名这档是「预设概率」，这条没轮到，不回")
+                    log("[节奏] 群里点名这档是「预设」，这条没轮到，不回")
                     return
                 if _闸_点名 is None and not _is_cmd:
                     from 核心.框架.运行状态 import should_interject as _si_点名

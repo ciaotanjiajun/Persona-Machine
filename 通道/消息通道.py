@@ -1279,11 +1279,11 @@ def handle_poke(event):
     if act.get("sleep"):
         log("[戳一戳] 她正睡着，不回戳")
         return
-    # 「戳一戳」这一档：必回 / 模型判断（下面让模型定）/ 预设概率
+    # 「戳一戳」这一档：预设 / 模型判断（下面让模型定）
     from 核心.框架.运行状态 import 过闸 as _过闸_戳
     _闸_戳 = _过闸_戳("poke")
     if _闸_戳 is False:
-        log("[戳一戳] 这档是「预设概率」，这次没轮到，不回戳")
+        log("[戳一戳] 这档是「预设」，这次没轮到，不回戳")
         return
     from 核心.框架.模型判断 import yes_no
     if _闸_戳 is None:
@@ -1292,7 +1292,7 @@ def handle_poke(event):
         if not yes_no("有人戳了你一下%s。你要回戳吗？看心情和对方是谁。" % busy,
                       default=True, tag="回戳"):
             return
-    # 必回档 / 判完要回：都走到这儿（必回答不答「说句话」那一问，跟老逻辑一样）
+    # 预设档 / 判完要回：都走到这儿（回答不答「说句话」那一问，跟老逻辑一样）
     send_poke(gid, uid)
     set_active_lock()
     log("[戳一戳] 已回戳 %s" % uid)

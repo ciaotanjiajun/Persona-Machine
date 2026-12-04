@@ -568,7 +568,7 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
             from 核心.框架.运行状态 import 过闸 as _过闸_点名
             _闸_点名 = _过闸_点名(_点名类)
             if _闸_点名 is False:
-                log("[节奏] 群里点名这档是「预设概率」，这条没轮到，不回")
+                log("[节奏] 群里点名这档是「预设」，这条没轮到，不回")
                 return False
             if _闸_点名 is None and not _is_cmd:
                 from 核心.框架.运行状态 import should_interject as _si_点名

@@ -1390,48 +1390,48 @@ def looks_reply_to_me(text):
     return False
 
 # 她说出去的话分几类，每类一颗开关（2026-11-26 用户：「所有的回复类型都加上这个设置」）。
-#   必回 / 模型判断 / 预设概率 —— 三选一，写在 行为规则.yaml 的 reply_gate:<类>。
+#   预设 / 模型判断 —— 两选一（2026-12-04 用户：「必回是什么，100% 概率不就是必回吗」，
+#   旧的「必回」就是「预设 + 概率 100%」的特例，去掉它，跟插件的 模式 一致）。
+#   预设     = 按 出话.chance 的概率掷（=1.0 就必回，=0.4 就 40%）
+#   模型判断 = 每次问模型
 回复类型名 = {"private": "私聊", "group_at": "群里点名", "group_at_soft": "群里认人",
               "group_free": "群里插话",
               "proactive": "主动开口", "poke": "戳一戳"}
 
 
 def reply_gate(哪类="private"):
-    """这一类回复由谁定：必回 / 模型判断 / 预设概率。没写或写错都按必回。
+    """这一类回复由谁定：预设 / 模型判断。没写或写错都按「预设」（行为可预测）。
 
     「主动开口」归 网络梗库 插件（2026-12-04 用户：她自己发起的网络动作）；
     其余（私聊/群里/被戳）都是被动响应，归 平台配置.yaml 的 出话.gate。
     """
     if 哪类 == "proactive":
         档 = str(cfg_get("网络梗库.主动.proactive_gate") or "").strip()
-        return 档 if 档 in ("必回", "模型判断", "预设概率") else "模型判断"
+        return 档 if 档 in ("预设", "模型判断") else "预设"
     表 = cfg_get("出话.gate")
     档 = str((表 or {}).get(哪类) or "").strip() if isinstance(表, dict) else ""
-    return 档 if 档 in ("必回", "模型判断", "预设概率") else "必回"
+    return 档 if 档 in ("预设", "模型判断") else "预设"
 
 
 def 过闸(哪类):
     """这一类回复该不该发：True=该发，False=不发，None=「模型判断」档。
 
-    三种返回分开，是为了让各处只接管自己多出来的那一步：
-      · 必回     → True，调用处不必再判；
-      · 预设概率 → 掷 chance_pass，没中就 False；
+    两档返回分开，是为了让各处只接管自己多出来的那一步：
+      · 预设     → 掷 chance_pass，中了 True、没中 False；
       · 模型判断 → None，调用处走它原来那条判断链（群聊读空气 / 私聊问一句 / …）。
     """
     档 = reply_gate(哪类)
-    if 档 == "必回":
-        return True
-    if 档 == "预设概率":
+    if 档 == "预设":
         return chance_pass("%s这条" % 回复类型名.get(哪类, ""))
     return None
 
 
 def chance_pass(where=""):
-    """预设概率档：掷一次。reply_chance = 1.0 时每次都过。"""
+    """预设档：按 出话.chance 的概率掷一次。=1.0 时每次都过（=旧的「必回」）。"""
     概 = cfg_get("出话.chance")
     概 = 1.0 if 概 is None else max(0.0, min(1.0, float(概)))
     if 概 < 1.0 and random.random() >= 概:
-        log("[节奏] %s没轮到（预设概率 %d%%），不回" % (where or "", round(概 * 100)))
+        log("[节奏] %s没轮到（预设 %d%%），不回" % (where or "", round(概 * 100)))
         return False
     return True
 
@@ -1442,7 +1442,7 @@ def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
 
     at_follow：他刚光杆 @ 过她、中间也没别人说话，这条很可能是在接着问她。
     quote_hint：这条引用了她的话（常是顺手引用，不代表在跟她说话）。
-    两个都只是现场信息，接不接仍然由她自己判断——不设"必回"。
+    两个都只是现场信息，接不接仍然由她自己判断——不硬要回。
 
     addressed=False 这条路是「她在插话」——频率闸要硬：今天说过几句、距上次多久、
     刚说完又刷了几条，三道闸都直接 return False，不给模型绕过去（2026-11-27 用户报
@@ -1452,7 +1452,7 @@ def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
     cfg = cfg_get("群聊.interject")
     if not cfg["enable"]:
         return False                     # 关掉插话就是真的不插，不再去问模型
-    # 这一句要不要接，按「群里插话」那档定（必回 / 模型判断 → 往下读空气 / 预设概率）。
+    # 这一句要不要接，按「群里插话」那档定（预设 / 模型判断 → 往下读空气）。
     # 过闸落=False：调用方已经替它判过了（比如群里点名那条），别抽两次。
     if 过闸落:
         _闸 = 过闸("group_free")
