@@ -2894,7 +2894,10 @@ main:has(> #page-chat.on) { max-width: none; }
 
   <!-- 情绪那几张卡同理，挂在「插件扩展 → 情绪」那个块里。 -->
   <div id="src_mood" hidden>
-  <section class="card">
+  <!-- 生活现场也走这块（2026-12-04 用户：「生活为什么要有情绪状态」）：
+       它显示 后 5 块（待办/主动/发言/空间/承诺），不显示「情绪状态」。
+       用 .for-mood / .for-life 控制谁看得到。 -->
+  <section class="card for-mood">
     <header>
       <h2>情绪状态</h2>
       <div class="spacer"></div>
@@ -3151,7 +3154,7 @@ main:has(> #page-chat.on) { max-width: none; }
 </md-dialog>
 
 <!-- 插件信息弹层：只看不改。分两种——
-     · 一般插件：显示它是什么（名称/说明/平台/开关/各件小功能）。
+     · 一般插件：只显示「她现在什么样」（状态），元数据不在这儿念。
      · 记忆学习 / 情绪引擎：**这两个有实时状态**（学到的 lesson、心情/感觉值），
        多一块「现在的样子」（blk_mem / blk_mood，从隐藏源容器搬进来）——
        状态是「她现在攒下了什么、心里什么滋味」，归信息不归配置（配置只放参数）。 -->
@@ -5071,6 +5074,11 @@ function 搬状态区(块, 区) {
     while (源.firstElementChild) 区.appendChild(源.firstElementChild);
     区.dataset.搬过 = '1';
   }
+  // 生活现场不显示「情绪状态」那一块（2026-12-04 用户：
+  // 「生活为什么要有情绪状态」—— 那是情绪引擎的事，生活只看 日程/今天/欠的账）。
+  区.querySelectorAll('.for-mood').forEach(function (el) {
+    el.style.display = (块 === '情绪') ? '' : 'none';
+  });
   if (块 === '记忆') 拉记忆();
   else 拉情绪();
 }
@@ -5128,10 +5136,10 @@ function 开配置项(键) {
   if (x) 开配置(x.层 || x.台);
 }
 
-/* 插件信息弹层：只看不改。列这一层（插件）是什么、干什么、关了会怎样、开关现在什么状态、
-   包几件小功能和几个参数 —— 都是「它是谁」的事，跟「怎么配」分开（配置在「打开配置」弹层）。
-   一个插件（层）可能带好几件小功能（记忆学习＝自动记忆/记忆/日记/学习…），
-   所以除了层自己的名字/说明，还把各件小功能的名字 + 一句话 + 影响 一并摊开。 */
+/* 插件信息弹层：只看不改。只放「她现在什么样」（状态）——
+   记忆学习 的 lesson、情绪引擎 的心情/感觉值、生活现场 的 日程/今天/欠的账。
+   元数据（名称/说明/平台/配置落盘/包几件/插件代码/开关/各件小功能/关了怎样）
+   不在这儿念（2026-12-04 用户：「像这些元数据不要了」）—— 要配参数去「打开配置」。 */
 function 开信息(层) {
   const 段们 = (扩展表 && 扩展表.段) || [];
   let 段 = null;
@@ -5145,41 +5153,14 @@ function 开信息(层) {
   const 参数数 = 项们.reduce(function (n, x) { return n + ((x.设置 || []).length); }, 0);
 
   $('infoname').textContent = 段.台 + ' · 插件信息';
+  // 这里只放「她现在什么样」（状态），不放元数据（名称/说明/平台/配置落盘/
+  // 包几件/插件代码/开关/各件小功能/关了怎样）—— 2026-12-04 用户：
+  // 「像这些元数据不要了」。要配参数去「打开配置」，元数据不必在这儿念。
   const 行 = [];
   const 一对 = function (标, 值, 类) {
     行.push('<div class="ilab">' + 转义(标) + '</div>'
       + '<div class="ival' + (类 ? ' ' + 类 : '') + '">' + 值 + '</div>');
   };
-  // 这一层各件覆盖的平台（一个插件可横跨几家：QQ 的「发说说」+ 通用的「日记」）
-  const 平台们 = [];
-  项们.forEach(function (x) {
-    const p = x.台 || '通用';
-    if (平台们.indexOf(p) < 0) 平台们.push(p);
-  });
-  一对('名称', 转义(段.台), 'big');
-  一对('说明', 转义(段.说明 || '这一层没写说明'));
-  一对('平台', 转义(平台们.join('、') || '通用'));
-  一对('配置落盘', '<code>' + 转义((扩展表 && 扩展表.文件) || '行为规则.yaml') + '</code>');
-  一对('包几件', 项们.length + ' 件小功能 · ' + 参数数 + ' 个参数');
-  // 插件代码（.py 文件清单 + 大小 + 改动时间）：「它是谁」的一部分
-  // （2026-12-04 用户：「我说的是插件信息」—— 看信息时要知道是哪个文件在跑）。
-  const 文件们 = (插件表 || []).filter(function (p) {
-    return String(p.名 || '').split('/')[0] === String(段.台);
-  });
-  if (文件们.length) {
-    行.push('<div class="ilab">插件代码</div><div class="ival">');
-    文件们.forEach(function (p) {
-      const 大 = p.大小 ? (p.大小 > 1024 * 1024
-        ? (p.大小 / 1024 / 1024).toFixed(1) + ' MB'
-        : (p.大小 / 1024).toFixed(1) + ' KB') : '—';
-      const 时 = p.时间 ? new Date(p.时间 * 1000).toLocaleString('zh-CN', {hour12: false}) : '—';
-      行.push('<div style="margin:4px 0">'
-        + '<code>' + 转义(p.文件 || p.名) + '</code>'
-        + '<span style="margin-inline-start:10px;color:var(--on-surface-variant);font-size:12px">'
-        + 转义(大) + ' · 改于 ' + 转义(时) + '</span></div>');
-    });
-    行.push('</div>');
-  }
   // 开关状态：整层的汇总（N/M 开着）+ 每件的启用/停用
   if (可拨.length) {
     一对('开关', '<span class="st' + (开数 ? ' on' : '') + '">'
@@ -5188,24 +5169,7 @@ function 开信息(层) {
   } else {
     一对('开关', '<span class="st">只设置（没有开关）</span>');
   }
-  // 各件小功能：名字 + 一句话 + 关了会怎样
-  if (项们.length) {
-    行.push('<div class="ilab">各件小功能</div><div class="ival">');
-    项们.forEach(function (x) {
-      const 状态 = x.只设置 ? '只设置' : (x.开 ? '启用' : '停用');
-      行.push('<div style="margin:6px 0 10px">'
-        + '<b style="font-weight:500">' + 转义(x.名) + '</b>'
-        + '<span class="st' + (x.开 ? ' on' : '') + '" style="margin-inline-start:8px">' + 转义(状态) + '</span>'
-        + '<div style="color:var(--on-surface-variant);font-size:12.5px;margin-top:2px">'
-        + 转义(x.一句话 || '') + '</div>'
-        + (x.影响 ? '<div style="color:var(--on-surface-variant);font-size:12px;margin-top:2px">'
-            + '关了怎样：' + 转义(x.影响) + '</div>' : '')
-        + (x.键 ? '<div style="margin-top:3px"><code>' + 转义(x.键) + '</code></div>' : '')
-        + '</div>');
-    });
-    行.push('</div>');
-  }
-  $('infobody').innerHTML = 行.join('') || '<div class="empty">没有信息</div>';
+  $('infobody').innerHTML = 行.join('') || '';
 
   /* 记忆学习 / 情绪引擎 / 生活现场 这三个有**实时状态**（学到的 lesson、
      心情/感觉值、今天排的事/做过的事/欠的账）——
@@ -5213,12 +5177,13 @@ function 开信息(层) {
      拉记忆() / 拉情绪() 照旧按 id 填）。别的插件没有这一块。 */
   const 含 = function (名) { return 项们.some(function (x) { return x.名 === 名; }); };
   // 记忆学习 / 情绪引擎 / 生活现场 都有「现在的样子」——
-  // 生活现场那块是 日程 / 今天做过 / 欠的账，复用情绪那个容器（它本来就含这三样）
-  // （2026-12-04 用户：「生活插件里面不像情绪插件一样有状态显示」）。
-  const 块 = 含('记忆') ? '记忆' : (含('情绪') ? '情绪' : (含('生活') ? '情绪' : ''));
+  // 生活现场那块是 日程 / 今天做过 / 欠的账（不含「情绪状态」那一块，
+  // 那是情绪引擎的事）。复用情绪那个容器，靠 .for-mood 控制显隐
+  // （2026-12-04 用户：「生活为什么要有情绪状态」）。
+  const 块 = 含('记忆') ? '记忆' : (含('情绪') ? '情绪' : (含('生活') ? '生活' : ''));
   const 记忆区 = $('blk_mem'), 情绪区 = $('blk_mood');
   if (记忆区) 记忆区.hidden = 块 !== '记忆';
-  if (情绪区) 情绪区.hidden = 块 !== '情绪';
+  if (情绪区) 情绪区.hidden = !(块 === '情绪' || 块 === '生活');
   if (块) 搬状态区(块, 块 === '记忆' ? 记忆区 : 情绪区);
 
   开弹层('infodlg');
