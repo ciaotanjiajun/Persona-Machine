@@ -500,9 +500,18 @@ def compose(instruction, max_tokens=60, temperature=0.9, avoid_repeat=True,
     except Exception:                             # noqa: BLE001
         return ""
 
+    # 模板两个 %s：「你是谁」+「这次要她说什么」。以前只传 instruction，
+    # 第一个 %s 永远空着 → TypeError: not enough arguments for format string →
+    # 整轮 compose 全废（[待回复] 补话出错 就是这个，2026-12-04 08:00）。
+    try:
+        from 核心.框架.运行状态 import persona_name
+        谁 = persona_name() or "她"
+    except Exception:                             # noqa: BLE001
+        谁 = "她"
     prompt = ("你是谁：你是「%s」，人称灰之魔女，毒舌、自恋、爱钱、嘴硬心软。"
               "说话短，不用客服腔，不喊「您好」，不说场面话。\n\n"
-              "%s\n\n只输出这一句话本身：不要引号、不要解释、不要换行。" % instruction)
+              "%s\n\n只输出这一句话本身：不要引号、不要解释、不要换行。"
+              % (谁, instruction))
     # 同一个话题常常聊十几条，只看最后几句会丢掉话题开头，这里按配置多带一些
     keep = max(2, int(cfg_get("context_messages")))
     conv = []

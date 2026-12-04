@@ -1427,11 +1427,19 @@ def _settle_rows(rows):
         listing = "\n".join("%d. %s（%s）%s" % (
             i + 1, str(e.get("what") or "")[:60], str(e.get("place") or ""),
             "（消遣）" if is_calm(e) else "") for i, e in enumerate(todo))
+        # 模板两个 %s：「你是谁」+「刚发生的事」。以前只传 listing，
+        # 第一个 %s 永远空着 → TypeError: not enough arguments for format string。
+        try:
+            from 核心.框架.运行状态 import persona_name
+            谁 = persona_name() or "她"
+        except Exception:                         # noqa: BLE001
+            谁 = "她"
         data = _query(
             "你是 %s（嘴硬心软的旅行魔女）。刚刚发生了下面这几件事，"
             "看每一件各自让你心里哪根柱子动一点、动多少（0~10，别夸张）：\n%s\n"
             "柱子只有这几根：好奇 开心 累 闷 吃醋。消遣类的事（看书、闲逛、喝酒、发呆）"
-            "会让闷下去、开心起来——给负数也算数。没事发生的那件就别给。" % listing,
+            "会让闷下去、开心起来——给负数也算数。没事发生的那件就别给。"
+            % (谁, listing),
             '{"events": [{"i": 序号, "feel": {"开心": 6}, "why": "两三个字"}]}',
             max_tokens=300)
         for x in (data or {}).get("events") or []:
