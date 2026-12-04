@@ -5022,9 +5022,16 @@ function 画扩展() {
         }).join('') + '</div>'
       : '';
     const 主文件 = 文件们[0] || null;
+    // 卡头的开关：整层的总闸（= 第一件有开关的小功能的 enable）。
+    // 没有可拨的小功能（只设置那几件）就只摆文字，不给假控件。
+    const 总闸 = 可拨[0] || null;
     return '<div class="pod podplug" data-层="' + 转义(段.台) + '">'
       + '<div class="podhead"><b>' + 转义(段.台) + '</b>'
-      + '<span class="sw"><span class="txt">' + 转义(计) + '</span></span></div>'
+      + '<span class="sw">'
+      + (总闸 ? '<span class="gswitch" data-层开="' + 转义(段.台) + '">'
+          + '<md-switch data-扩展="' + 转义(总闸.键) + '" aria-label="' + 转义(段.台 + ' 启用')
+          + '"' + (总闸.开 ? ' selected' : '') + '></md-switch></span>' : '')
+      + '<span class="txt">' + 转义(计) + '</span></span></div>'
       + '<div class="podone">' + 转义(段.说明 || '') + '</div>'
       + '<div class="podwhy">这一层：' + 转义(名单) + '</div>'
       + 文件片
@@ -5087,11 +5094,18 @@ function 开配置(层) {
   const 片们 = [];
   项们.forEach(function (x) {
     const 字们 = x.设置 || [];
+    // 每件小功能自己的开关：点它就拨这一件的 enable（跟卡片上那颗总闸同一套）。
+    // 只设置的那几件（并发、备份…）没有 enable，只摆文字不给假控件。
+    const 可拨 = !x.只设置 && x.键;
     片们.push('<details class="pgrp pflat" open>'
       + '<summary><b>' + 转义(x.名) + '</b>'
       + '<span class="hint cnt">' + 字们.length + ' 项</span>'
       + '<span class="gtail"><span class="pst">'
-      + (x.只设置 ? '只设置' : (x.开 ? '启用' : '停用')) + '</span></span></summary>'
+      + (x.只设置 ? '只设置' : (x.开 ? '启用' : '停用')) + '</span>'
+      + (可拨 ? '<span class="gswitch"><md-switch data-扩展="' + 转义(x.键)
+          + '" aria-label="' + 转义(x.名 + ' 启用') + '"' + (x.开 ? ' selected' : '')
+          + '></md-switch></span>' : '')
+      + '</span></summary>'
       + (字们.length
           ? 字们.map(function (字) {
               return '<div class="pitem"><div class="lbl"><b>' + 转义(参数显示名(字)) + '</b>'
@@ -5193,11 +5207,15 @@ function 开信息(层) {
   }
   $('infobody').innerHTML = 行.join('') || '<div class="empty">没有信息</div>';
 
-  /* 记忆学习 / 情绪引擎这两个有**实时状态**（学到的 lesson、心情/感觉值），
+  /* 记忆学习 / 情绪引擎 / 生活现场 这三个有**实时状态**（学到的 lesson、
+     心情/感觉值、今天排的事/做过的事/欠的账）——
      「现在的样子」从隐藏源容器搬进信息弹层（只搬一次，id 不变，
      拉记忆() / 拉情绪() 照旧按 id 填）。别的插件没有这一块。 */
   const 含 = function (名) { return 项们.some(function (x) { return x.名 === 名; }); };
-  const 块 = 含('记忆') ? '记忆' : (含('情绪') ? '情绪' : '');
+  // 记忆学习 / 情绪引擎 / 生活现场 都有「现在的样子」——
+  // 生活现场那块是 日程 / 今天做过 / 欠的账，复用情绪那个容器（它本来就含这三样）
+  // （2026-12-04 用户：「生活插件里面不像情绪插件一样有状态显示」）。
+  const 块 = 含('记忆') ? '记忆' : (含('情绪') ? '情绪' : (含('生活') ? '情绪' : ''));
   const 记忆区 = $('blk_mem'), 情绪区 = $('blk_mood');
   if (记忆区) 记忆区.hidden = 块 !== '记忆';
   if (情绪区) 情绪区.hidden = 块 !== '情绪';
@@ -5275,6 +5293,13 @@ $('prov_models').addEventListener('click', function (e) {
 });
 
 $('ext_list').addEventListener('change', function (e) {
+  const 钮 = e.target.closest ? e.target.closest('md-switch[data-扩展]') : null;
+  if (!钮) return;
+  拨扩展(钮.dataset.扩展, !!钮.selected);
+});
+// 配置弹层里每件小功能的开关（2026-12-04 用户：「那你也没有开关啊」）：
+// 跟卡片上那颗总闸同一套，点它就拨这一件的 enable。
+$('extdlgform').addEventListener('change', function (e) {
   const 钮 = e.target.closest ? e.target.closest('md-switch[data-扩展]') : null;
   if (!钮) return;
   拨扩展(钮.dataset.扩展, !!钮.selected);
