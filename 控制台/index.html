@@ -1206,6 +1206,9 @@ md-outlined-select.selbox {
   font: 400 12.5px/1.6 "JetBrains Mono", "Noto Sans Mono CJK SC", ui-monospace, monospace;
 }
 .pitem > .ptext { min-height: 96px; }
+/* 分节里的字段行：上下留白，别一行贴一行 */
+.pgrp > .pitem { padding: 10px 16px; }
+.pgrp > .pitem + .pitem { border-top: 1px solid color-mix(in srgb, var(--outline-variant) 22%, transparent); }
 .pfoot {
   display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
   margin-top: 14px; padding-top: 12px;
@@ -1213,12 +1216,12 @@ md-outlined-select.selbox {
 }
 .pgrp {
   border: 1px solid color-mix(in srgb, var(--outline-variant) 40%, transparent);
-  border-radius: var(--m3-r-xl); padding: 0; margin-bottom: 10px; background: var(--surface-container);
+  border-radius: var(--m3-r-xl); padding: 0; margin-bottom: 14px; background: var(--surface-container);
   /* 内边距不给容器、给下面的行：容器留白会让 hover 底色左右各缺一刀，
      看着像「一块没铺满的灰」——要么整块，要么别铺。 */
 }
 .pgrp > summary {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 12px 14px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 14px 16px;
   cursor: pointer; font-size: 13.5px; font-weight: 500; list-style: none;
   border-radius: var(--m3-r-xl); transition: var(--过);
 }
@@ -1306,13 +1309,13 @@ md-outlined-select.selbox {
 /* 一件本事的字段表（画字段表 用这个容器）：2026-11-26 起数值都进配置弹层，
    「折在行下面」的那两层（.func / .pset）连同它们的箭头一起撤了 ——
    现在页面上是卡片，点「打开配置」才摊字段。 */
-.psetform { padding: 0 0 2px 10px; }
+.psetform { padding: 4px 0 2px 10px; }
 .psetform > .pgrp { margin-bottom: 0; }
 .pitem {
   /* 自适应：不再写死「标签 | 控件」两列。窗口宽就并排，窄到放不下就自动上下叠 ——
      把面板拉到半屏、或者字号调大时，不会挤成一条缝。 */
   display: flex; flex-wrap: wrap; align-items: center;
-  gap: 8px 14px; margin-inline: 14px; padding: 9px 6px 9px 10px; position: relative;
+  gap: 8px 16px; margin-inline: 16px; padding: 12px 8px 12px 12px; position: relative;
   border-top: 1px solid color-mix(in srgb, var(--outline-variant) 30%, transparent);
   border-radius: var(--m3-r-md); transition: var(--过);
 }
@@ -1323,10 +1326,10 @@ md-outlined-select.selbox {
    标签字数不一，后面那列原名就一列一列地参差不齐。同一层（同一组）里字数对齐，
    整组的中文名都撑到同一根竖线上 —— 2026-12-03 用户：「同一层的字数一致」。
    兜底 4.6em（旧的四字定宽），变量没给到时不至于散。 */
-.pitem > .lbl > b { flex: none; inline-size: var(--名宽, 4.6em); }
+.pitem > .lbl > b { flex: none; inline-size: var(--名宽, 4.6em); line-height: 1.5; }
 .pitem > .lbl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0; }
 .pitem > .lbl .rawkey {
-  display: inline-block; margin-inline-start: 8px; max-width: 58%;
+  display: inline-block; margin-inline-start: 10px; max-width: 58%;
   font-family: ui-monospace, "JetBrains Mono", Consolas, monospace;
   font-size: 11.5px; line-height: 1.4; color: var(--on-surface-variant);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: baseline;
@@ -5120,7 +5123,7 @@ function 开配置(层) {
                 + (参数显示名(字) === 字.路径 ? '' : '<code class="rawkey">' + 转义(字.路径) + '</code>')
                 + '</div>' + 参数控件(字) + '</div>';
             }).join('')
-          : '<div class="pdim">这一件没有可改的数值</div>')
+          : '')
       + '</details>');
   });
   $('extdlgform').innerHTML = 片们.join('') || '<div class="empty">这一层没有可改的参数</div>';
