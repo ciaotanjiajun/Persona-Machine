@@ -1086,7 +1086,7 @@ def life_events_passed():
     # 就接「说好睡回笼觉」的剧本（2026-12-02 早上就是这么来的）。
     # 一律按 at <= now 过滤，done 只是「标记已发生」，不能拿来猜时间。
     return [e for e in today_events()
-            if str(e.get("at") or "99:99") <= now_hm]
+            if _时刻(e.get("at")) <= now_hm]
 
 
 def _life_scene():
@@ -1238,7 +1238,7 @@ def life_block(numbered=False):
     cur = current_activity() or {}
     now_hm = time.strftime("%H:%M")
     cur_evs = [e for e in (cur.get("events") or [])
-               if isinstance(e, dict) and str(e.get("at") or "99:99") <= now_hm]
+               if isinstance(e, dict) and _时刻(e.get("at")) <= now_hm]
     if cur_evs:
         _e = cur_evs[-1]
         lines.append("你现在：%s%s" % (
@@ -1362,7 +1362,7 @@ def add_event(at, what, place="", follow="", done=False, extra=None):
         ev.update(extra)
     evs = b.get("events") if isinstance(b.get("events"), list) else []
     evs.append(ev)
-    evs.sort(key=lambda e: str(e.get("at") or "99:99"))
+    evs.sort(key=lambda e: _时刻(e.get("at")))
     b["events"] = evs
     save_schedule_state(state)
     return True
@@ -1506,7 +1506,7 @@ def _settle_by_at(hm):
             for e in (b.get("events") or []):
                 if not isinstance(e, dict) or e.get("settled"):
                     continue
-                if str(e.get("at") or "") != str(hm):
+                if _时刻(e.get("at")) != _时刻(hm):
                     continue
                 e["done"] = True
                 rows.append(e)
@@ -1538,7 +1538,7 @@ def schedule_event_hooks():
             for e in (b.get("events") or []):
                 if not isinstance(e, dict) or e.get("settled") or e.get("done"):
                     continue
-                at = str(e.get("at") or "")
+                at = _时刻(e.get("at"))
                 delay = _seconds_until(at)
                 if delay <= 0:
                     continue
@@ -1643,6 +1643,18 @@ def live_event(reason="心里堵得慌"):
     return {"at": at, "what": what, "place": place}
 
 
+def _时刻(at):
+    """把 at 统一成 'HH:MM'：老卡里混着 '07:00' 和 610（分钟数）两种写法。
+
+    以前直接 str(e.get("at")) 比字符串，'610' > '09:30'（'6' > '0'），
+    整数格式的事件永远不被算作「已发生」—— 日程看着就没信息（2026-12-04 用户）。
+    """
+    if isinstance(at, (int, float)):
+        return _min_to_clock(int(at))
+    t = str(at or "").strip()
+    return t if (":" in t and len(t) >= 4) else "99:99"
+
+
 def all_events():
     """今天所有具体的小事（带上它属于哪一段）。"""
     out = []
@@ -1651,9 +1663,10 @@ def all_events():
             if not isinstance(e, dict):
                 continue
             item = dict(e)
+            item["at"] = _时刻(e.get("at"))        # 统一成 HH:MM，下面的比较才对
             item["block"] = str(b.get("title") or "")
             out.append(item)
-    out.sort(key=lambda e: str(e.get("at") or "99:99"))
+    out.sort(key=lambda e: e.get("at") or "99:99")
     return out
 
 
@@ -1672,7 +1685,7 @@ def mark_events_done(now_hm=None):
         for e in (b.get("events") or []):
             if not isinstance(e, dict):
                 continue
-            if str(e.get("at") or "99:99") > now_hm:
+            if _时刻(e.get("at")) > now_hm:
                 continue
             if not e.get("done"):
                 e["done"] = True
