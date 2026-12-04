@@ -5105,10 +5105,16 @@ function 开配置(层) {
   const 片们 = [];
   项们.forEach(function (x) {
     const 字们 = x.设置 || [];
+    /* 标签列按这一件最宽的字段名定宽（跟 参数表单 画字段表 同一套 --名宽 口径）：
+       不算的话落进 CSS 默认 4.6em，「每天事件数」这种 5 字名会折成两行。 */
+    const 最宽 = 字们.reduce(function (m, 字) {
+      return Math.max(m, Array.from(String(参数显示名(字) || '')).length);
+    }, 0);
+    const 名宽 = (Math.max(2, Math.min(8, 最宽)) + 0.55) + 'em';
     // 每件小功能自己的开关：点它就拨这一件的 enable（跟卡片上那颗总闸同一套）。
     // 只设置的那几件（并发、备份…）没有 enable，只摆文字不给假控件。
     const 可拨 = !x.只设置 && x.键;
-    片们.push('<details class="pgrp pflat" open>'
+    片们.push('<details class="pgrp pflat" open style="--名宽:' + 名宽 + '">'
       + '<summary><b>' + 转义(x.名) + '</b>'
       + '<span class="hint cnt">' + 字们.length + ' 项</span>'
       + '<span class="gtail"><span class="pst">'
