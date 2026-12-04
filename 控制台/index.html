@@ -1289,6 +1289,10 @@ md-outlined-select.selbox {
 .pflat > summary { cursor: default; pointer-events: none; }
 .pflat > summary::before { display: none; }
 .pflat > summary > b { margin-inline-start: 2px; }
+/* 标题行虽然不给点（不折叠），但「启用」开关就长在 summary 里 ——
+   上面那条 pointer-events: none 会连坐把开关也废掉（2026-12-04 用户：「按钮连按都按不了」），
+   单独把开关这一小块放回来。 */
+.pflat > summary > .gswitch { pointer-events: auto; }
 /* 服务商那张卡：地址与模型名一行一个框，下面一排候选（点一下填进模型名那个框）。 */
 .provrow {
   display: flex; flex-wrap: wrap; gap: 10px 14px; margin: 12px 14px 0;
@@ -1310,7 +1314,7 @@ md-outlined-select.selbox {
    「折在行下面」的那两层（.func / .pset）连同它们的箭头一起撤了 ——
    现在页面上是卡片，点「打开配置」才摊字段。 */
 .psetform { padding: 4px 0 2px 10px; }
-.psetform > .pgrp { margin-bottom: 0; }
+.psetform > .pgrp { margin-bottom: 14px; }
 .pitem {
   /* 自适应：不再写死「标签 | 控件」两列。窗口宽就并排，窄到放不下就自动上下叠 ——
      把面板拉到半屏、或者字号调大时，不会挤成一条缝。 */
@@ -1954,6 +1958,13 @@ md-dialog {
   --md-dialog-container-shape: var(--m3-r-2xl);
   --md-dialog-headline-color: var(--on-surface);
   --md-dialog-supporting-text-color: var(--on-surface-variant);
+}
+/* 动作行压在内容之上：组件里 .scroller 是 z-index:1、内容长了会跟底栏抢点击
+   （2026-12-04 用户：「按钮连按都按不了」）。给槽里的动作行一个更高层级 + 实底，
+   溢出内容盖不住按钮；圆角由 .container 的 overflow:hidden 裁出来。 */
+md-dialog > [slot="actions"] {
+  position: relative; z-index: 2;
+  background: var(--surface-container-high);
 }
 /* 宽度：宿主的 max-width/width 会被里面那个 <dialog> 继承，所以在宿主上写一档就够。
    460 是建人格/配号表单的排版宽度；asksheet 只放一句正文，窄一点更好读。 */
@@ -4741,7 +4752,8 @@ function 画字段表(靶, 字段们, 位, 组开, 单组名, 平铺) {
     const 名 = 参数显示名(字);
     // 原名跟着中文名一起显示，不再挂在 title 上 —— 浏览器原生悬停框规格里是禁用的，
     // 而原键又确实有用（保存、原文里都对得上），所以摆成一行里的一部分。
-    return '<div class="pitem"><div class="lbl"><b>' + 转义(名) + '</b>'
+    return '<div class="pitem"' + (字.文件 ? ' data-f="' + 转义(字.文件) + '"' : '')
+      + '><div class="lbl"><b>' + 转义(名) + '</b>'
       + (名 === 字.路径 ? '' : '<code class="rawkey">' + 转义(字.路径) + '</code>')
       + '</div>' + 参数控件(字) + '</div>';
   };
@@ -4843,8 +4855,14 @@ function 位Of靶(靶) {
 }
 
 function 表单改动(靶) {
-  const 改 = {};
+  // 返回 {文件: {键: 值}}：配置弹层的字段来自好几份 yaml（行为规则/各插件/换装皮肤…），
+  // 每行 .pitem 的 data-f 记着它在哪份文件里，保存按文件分组各写各的。
+  // 没带 data-f 的老表单全落 '' 这一组，由 存表 退回该页默认文件。
+  const 组 = {};
   $(靶).querySelectorAll('[data-k]').forEach(function (el) {
+    const 行 = el.closest('.pitem');
+    const f = (行 && 行.dataset.f) || '';
+    const 改 = 组[f] || (组[f] = {});
     if (el.dataset.kind === 'list') {
       const 条目 = 读列表控件(el);
       if (JSON.stringify(条目) !== el.dataset.old) 改[el.dataset.k] = 条目;
@@ -4855,22 +4873,36 @@ function 表单改动(靶) {
     if (el.dataset.密 && !新) return;
     if (新 !== String(el.dataset.old || '').trim()) 改[el.dataset.k] = 新;
   });
-  return 改;
+  Object.keys(组).forEach(function (f) {
+    if (!Object.keys(组[f]).length) delete 组[f];
+  });
+  return 组;
 }
 
 async function 存表(位, 容器) {
   // 「插件扩展」的字段在配置弹层里（一件本事的数值点开它自己的卡才摊出来）
   const 靶 = 容器 || (位 === 'ext' ? 'ext_list' : 位 + '_form');
   const 说 = 位 + '_hint';
-  let 改;
-  try { 改 = 表单改动(靶); }
+  let 组;
+  try { 组 = 表单改动(靶); }
   catch (e) { 提示(e.message, true); return; }
-  if (!Object.keys(改).length) { 提示('没有改动'); return; }
-  const d = await 发('/api/params', {档: 当前档(位).档, 文件: 当前档(位).文件,
-    人格: 看得(位), 改动: 改});
-  提示(d.输出 || d.message || '', !d.ok);
-  $(说).textContent = (d.ok ? '✓ ' : '✗ ') + String(d.输出 || d.message || '').slice(0, 60);
-  if (d.ok) { 刷页(位, true); }
+  const 文件们 = Object.keys(组);
+  if (!文件们.length) { 提示('没有改动'); return; }
+  const 档 = 当前档(位).档;
+  const 兜 = 当前档(位).文件;
+  let 总 = 0, 坏 = '';
+  for (let i = 0; i < 文件们.length; i++) {
+    const f = 文件们[i] || 兜;
+    try {
+      const d = await 发('/api/params', {档: 档, 文件: f, 人格: 看得(位), 改动: 组[文件们[i]]});
+      if (!d.ok) { 坏 = f + '：' + (d.message || '存失败'); }
+      else { 总 += Object.keys(组[文件们[i]]).length; }
+    } catch (e) { 坏 = f + '：' + e; }
+  }
+  const 话 = 坏 ? ('✗ ' + 坏) : ('✓ 存了 ' + 总 + ' 项');
+  提示(话, !!坏);
+  $(说).textContent = 话.slice(0, 60);
+  if (!坏) { 刷页(位, true); }
 }
 
 function 当前档(位) {
@@ -5125,7 +5157,8 @@ function 开配置(层) {
       + '</span></summary>'
       + (字们.length
           ? 字们.map(function (字) {
-              return '<div class="pitem"><div class="lbl"><b>' + 转义(参数显示名(字)) + '</b>'
+              return '<div class="pitem"' + (字.文件 ? ' data-f="' + 转义(字.文件) + '"' : '')
+                + '><div class="lbl"><b>' + 转义(参数显示名(字)) + '</b>'
                 + (参数显示名(字) === 字.路径 ? '' : '<code class="rawkey">' + 转义(字.路径) + '</code>')
                 + '</div>' + 参数控件(字) + '</div>';
             }).join('')
