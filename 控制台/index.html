@@ -1130,12 +1130,20 @@ md-outlined-select.selbox {
 @media (max-width: 1100px) { #ext_search { inline-size: 168px; } }
 @media (max-width: 860px) { #ext_search { inline-size: 132px; } }
 /* 配置弹层：一个本事自己的那几张字段，加上记忆 / 情绪这两个块「现在的样子」。
-   弹层宽度按下面这一行走，窄屏自动吃满宿主的 max-width。 */
-#extdlg { --md-dialog-container-min-width: 520px; }
+   弹层宽度按下面这一行走，窄屏自动吃满宿主的 max-width。
+   高度封顶 + content 自己滚：生活现场 20 件小功能一摊开能顶到屏外，
+   底下那两颗「撤销改动/保存改动」就被挤没了（2026-12-04 用户：「配置还是没有按钮」）。 */
+#extdlg {
+  --md-dialog-container-min-width: 520px;
+  --md-dialog-container-max-block-size: min(86vh, 900px);
+}
+#infodlg {
+  --md-dialog-container-min-width: 480px;
+  --md-dialog-container-max-block-size: min(86vh, 900px);
+}
 .extdlgtip { margin: 0 0 10px; }
 /* 插件信息弹层：一列「标签 / 值」两栏，标签列固定宽、值列吃满换行 ——
    照 .lookrow / .stat .kv 那套「标签一列、值一列」的规矩，长短中文标签不打架。 */
-#infodlg { --md-dialog-container-min-width: 480px; }
 .infogrid {
   display: grid; grid-template-columns: max-content minmax(0, 1fr);
   gap: 12px 18px; align-items: baseline;
@@ -5139,6 +5147,25 @@ function 开信息(层) {
   一对('平台', 转义(平台们.join('、') || '通用'));
   一对('配置落盘', '<code>' + 转义((扩展表 && 扩展表.文件) || '行为规则.yaml') + '</code>');
   一对('包几件', 项们.length + ' 件小功能 · ' + 参数数 + ' 个参数');
+  // 插件代码（.py 文件清单 + 大小 + 改动时间）：「它是谁」的一部分
+  // （2026-12-04 用户：「我说的是插件信息」—— 看信息时要知道是哪个文件在跑）。
+  const 文件们 = (插件表 || []).filter(function (p) {
+    return String(p.名 || '').split('/')[0] === String(段.台);
+  });
+  if (文件们.length) {
+    行.push('<div class="ilab">插件代码</div><div class="ival">');
+    文件们.forEach(function (p) {
+      const 大 = p.大小 ? (p.大小 > 1024 * 1024
+        ? (p.大小 / 1024 / 1024).toFixed(1) + ' MB'
+        : (p.大小 / 1024).toFixed(1) + ' KB') : '—';
+      const 时 = p.时间 ? new Date(p.时间 * 1000).toLocaleString('zh-CN', {hour12: false}) : '—';
+      行.push('<div style="margin:4px 0">'
+        + '<code>' + 转义(p.文件 || p.名) + '</code>'
+        + '<span style="margin-inline-start:10px;color:var(--on-surface-variant);font-size:12px">'
+        + 转义(大) + ' · 改于 ' + 转义(时) + '</span></div>');
+    });
+    行.push('</div>');
+  }
   // 开关状态：整层的汇总（N/M 开着）+ 每件的启用/停用
   if (可拨.length) {
     一对('开关', '<span class="st' + (开数 ? ' on' : '') + '">'
