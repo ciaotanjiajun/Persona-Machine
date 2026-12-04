@@ -421,18 +421,33 @@ def deepseek_quick(prompt, max_tokens=8, temperature=0.2):
     _th = _thinking_param(CFG["模型"].get("quick_thinking", "disabled"))
     if _th:
         payload["thinking"] = _th
-    try:
-        data = http_json(url, payload, key, timeout=float(cfg_get("框架.超时.接口长请求")))
-        return (data["choices"][0]["message"].get("content") or "").strip()
-    except Exception as e:
-        if "429" in str(e):
-            FAST_COOLDOWN["until"] = time.time() + FAST_COOLDOWN_SECONDS
-            FAST_COOLDOWN["hits"] += 1
-            if FAST_COOLDOWN["hits"] % 10 == 1:
-                log("[限流] 中转站 429，短任务停 %d 秒（累计 %d 次）"
-                    % (FAST_COOLDOWN_SECONDS, FAST_COOLDOWN["hits"]))
-        log("deepseek_quick 失败: %s" % e)
-        return ""
+    # 502/503/504/断连是中转站抖一下，过几秒就活 —— 主回复路径 _调模型带重试 早就在退避重试，
+    # 这条判断路径以前一次失败就返回空（读空气拿到空 → 兜底「不接」），等于她一抖就装死。
+    # 2026-12-05 用户：「我发消息都不回复」——81 次 deepseek_quick 失败里大半是 502。
+    # 退避 2s / 5s 两次，短判定不能像正文那样等 5/15/30 秒。
+    _可重试 = ("timed out", "timeout", "temporarily", "connection reset",
+               "connection aborted", "remote end closed", "502", "503", "504")
+    last = ""
+    for _i in range(3):
+        try:
+            data = http_json(url, payload, key,
+                             timeout=float(cfg_get("框架.超时.接口长请求")))
+            return (data["choices"][0]["message"].get("content") or "").strip()
+        except Exception as e:
+            last = str(e)
+            if _i < 2 and any(k in last.lower() for k in _可重试):
+                time.sleep((2, 5)[_i])
+                continue
+            break
+    e = last
+    if "429" in str(e):
+        FAST_COOLDOWN["until"] = time.time() + FAST_COOLDOWN_SECONDS
+        FAST_COOLDOWN["hits"] += 1
+        if FAST_COOLDOWN["hits"] % 10 == 1:
+            log("[限流] 中转站 429，短任务停 %d 秒（累计 %d 次）"
+                % (FAST_COOLDOWN_SECONDS, FAST_COOLDOWN["hits"]))
+    log("deepseek_quick 失败: %s" % e)
+    return ""
 
 def maybe_auto_memory(key, uid, hist):
     """每聊 N 轮，让模型提炼一句人话存进记忆卡片。"""

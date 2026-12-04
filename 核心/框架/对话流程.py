@@ -288,8 +288,17 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
     _uid_now = str(event.get("user_id") or "")
     from 核心.框架.运行状态 import 谁在回 as _谁在回
     _owner = _谁在回(_ep_key)
+    # 主人说话必须能打断她正在回的路人 —— 2026-12-05 用户：「我发消息都不回复」，
+    # 抖音那条被记成「别人（7607058137280283697）说话，不打断她正在回 …」直接丢掉，
+    # 而那个号明明在 owners 名单里（参数配置.yaml）。主人不是「别人」。
+    _说话的是主人 = False
+    try:
+        _说话的是主人 = is_admin(event.get("user_id"))
+    except Exception:                         # noqa: BLE001
+        pass
     if _has_words:
-        if mtype != "group" or not _owner or _owner == _uid_now:
+        if (mtype != "group" or not _owner or _owner == _uid_now
+                or _说话的是主人):
             my_epoch = bump_epoch(_ep_key, _uid_now)   # 认领：这条回复正替谁说
         else:
             my_epoch = send_epoch(_ep_key)
@@ -516,6 +525,8 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
         _ph = _st.get("phase")
         _is_cmd = _is_owner_command(_strip_my_mentions(text, self_id),
                                     is_admin(event.get("user_id")))
+        # 主人（owners 名单）点名/叫她：不掷骰子（2026-12-05「我发消息都不回复」）
+        _is_owner_cmd_or_owner = bool(_is_cmd or is_admin(event.get("user_id")))
         _busy_now = bool(not _is_cmd
                          and (_ph in ("sleep", "busy") or _st.get("wind_down")))
         at_follow = False
@@ -565,8 +576,10 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
                 _点名类 = "group_at"
             else:
                 _点名类 = "group_at_soft"
+            # 主人点名不掷骰子 —— chance=0.4 时 60% 的 @ 被「没轮到」丢掉，
+            # 2026-12-05 用户：「我发消息都不回复」。主人叫她就得应。
             from 核心.框架.运行状态 import 过闸 as _过闸_点名
-            _闸_点名 = _过闸_点名(_点名类)
+            _闸_点名 = None if _is_owner_cmd_or_owner else _过闸_点名(_点名类)
             if _闸_点名 is False:
                 log("[节奏] 群里点名这档是「预设」，这条没轮到，不回")
                 return False

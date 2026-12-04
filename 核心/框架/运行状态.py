@@ -2069,6 +2069,11 @@ def private_guard(key, text, mtype, target_id, quote_id, is_owner=False):
 
     # 5) 回不回按「私聊」那档定：必回 / 模型判断 / 预设概率。
     #    指令不归这儿管：日程 / 提醒 / 忘记这些在 private_guard 之前就 return 了。
+    #    主人不过概率闸 —— chance=0.4 时 60% 的消息被掷骰子静默丢掉，
+    #    2026-12-05 用户：「我发消息都不回复」（跟 12-01「忙」那个坑同一个病根）。
+    #    主人找她有事，跟「忙也得应一声」同一条规矩：不掷骰子、不问模型，直接交给大模型。
+    if is_owner:
+        return None
     _闸 = 过闸("private")
     if _闸 is False:
         return "drop"
