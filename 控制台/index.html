@@ -1277,7 +1277,7 @@ md-outlined-select.selbox {
 .pgrp[open] > summary::before { transform: rotate(45deg); }
 /* 分组开关 | 组标题右边那颗开关拨的是配置里**真的** enable 键（后端只给真有它的组摆）。
    停用的组整块压淡：值照样能改、开关也照样能拨回来 —— 不是「藏起来」，是「这一块现在不干活」。 */
-.pgrp > summary > .gswitch {
+.pgrp > summary .gswitch {
   display: inline-flex; align-items: center; flex: 0 0 auto;
   padding-inline-start: 4px; cursor: default;
 }
@@ -1291,8 +1291,9 @@ md-outlined-select.selbox {
 .pflat > summary > b { margin-inline-start: 2px; }
 /* 标题行虽然不给点（不折叠），但「启用」开关就长在 summary 里 ——
    上面那条 pointer-events: none 会连坐把开关也废掉（2026-12-04 用户：「按钮连按都按不了」），
-   单独把开关这一小块放回来。 */
-.pflat > summary > .gswitch { pointer-events: auto; }
+   单独把开关这一小块放回来。注意 .gswitch 不是 summary 的直接子元素（中间隔着 .gtail），
+   必须用后代选择器 —— 写 > 会匹配不到，等于没修。 */
+.pflat > summary .gswitch { pointer-events: auto; }
 /* 服务商那张卡：地址与模型名一行一个框，下面一排候选（点一下填进模型名那个框）。 */
 .provrow {
   display: flex; flex-wrap: wrap; gap: 10px 14px; margin: 12px 14px 0;
@@ -5151,7 +5152,7 @@ function 开配置(层) {
       + '<span class="hint cnt">' + 字们.length + ' 项</span>'
       + '<span class="gtail"><span class="pst">'
       + (x.只设置 ? '只设置' : (x.开 ? '启用' : '停用')) + '</span>'
-      + (可拨 ? '<span class="gswitch"><md-switch data-扩展="' + 转义(x.键)
+      + (可拨 ? '<span class="gswitch" onclick="event.stopPropagation()"><md-switch data-扩展="' + 转义(x.键)
           + '" aria-label="' + 转义(x.名 + ' 启用') + '"' + (x.开 ? ' selected' : '')
           + '></md-switch></span>' : '')
       + '</span></summary>'
