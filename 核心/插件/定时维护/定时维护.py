@@ -882,12 +882,14 @@ def check_followup():
     if send_text("private", uid, line, trim=True):
         from 核心.框架.运行状态 import set_active_lock
         set_active_lock()            # 刚追过就别让规划器马上再补一句
-    note_bot_msg(key, line)          # 记下追的这句，下次追问才不会重复
-    marks[stamp] = done + 1
-    if len(marks) > 50:              # 只留最近的锚点，别让内存里的字典无限长
-        for old in sorted(marks, key=lambda x: int(x))[:-20]:
-            marks.pop(old, None)
-    log("[追问] %d 分钟没回音，追了一句：%s" % ((now - last_bot) / 60, line))
+        note_bot_msg(key, line)      # 记下追的这句，下次追问才不会重复
+        marks[stamp] = done + 1      # 发送成功才记账：失败不标，下轮重试
+        if len(marks) > 50:          # 只留最近的锚点，别让内存里的字典无限长
+            for old in sorted(marks, key=lambda x: int(x))[:-20]:
+                marks.pop(old, None)
+        log("[追问] %d 分钟没回音，追了一句：%s" % ((now - last_bot) / 60, line))
+    else:
+        log("[追问] 发送失败（%s），不记账，下轮再试" % uid)
 
 
 def check_backlog():

@@ -2613,8 +2613,6 @@ def 网页(端口=0, 地址="", 开浏览器=True):
                 return self._安全(lambda: 扩展页(参.get("人格") or ""), "扩展页拼不出来")
             if 路 == "/api/params":
                 return self._安全(lambda: 参数页(参.get("人格") or ""), "参数页拼不出来")
-            if 路 == "/api/ext":
-                return self._安全(lambda: 扩展页(参.get("人格") or ""), "扩展页拼不出来")
             if 路 == "/api/params/raw":
                 return self._安全(lambda: {"ok": True, "文本": 读原文(
                     参.get("档") or "机器", 参.get("文件"), 参.get("人格") or "")},
