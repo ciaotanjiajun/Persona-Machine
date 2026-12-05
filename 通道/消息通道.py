@@ -71,6 +71,14 @@ def onebot_api(action, timeout=None, **params):
         pass
     if not action:
         return None
+    # 名单里的「号@平台」混进 user_id/group_id 时出口剥成裸号（桥接端只认数字）
+    try:
+        from 核心.框架.配置加载 import 剥台 as _剥台
+        for _k in ("user_id", "group_id"):
+            if _k in params and params[_k] is not None:
+                params[_k] = _剥台(params[_k])
+    except Exception:                       # noqa: BLE001
+        pass
     # 用哪个号发：这条线程正在替谁干活就用谁的地址（协议端投递进来时按 self_id 设好）。
     # 以前这里恒用 CFG["onebot_url"] —— 第二个号一接上，回复就会从小号的嘴里出来。
     条 = 端点当前()
@@ -1038,7 +1046,8 @@ def input_status(user_id, on):
     真人是先亮"正在输入"再出字的，她要是凭空弹出一整段，一眼就是机器。
     """
     try:
-        return onebot_api("set_input_status", user_id=int(user_id),
+        from 核心.框架.配置加载 import 剥台 as _剥台
+        return onebot_api("set_input_status", user_id=int(_剥台(user_id)),
                           event_type=0 if on else 1)
     except Exception as e:                        # noqa: BLE001
         log("[输入] 状态设置失败: %s" % e)
@@ -1049,6 +1058,13 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
               trim=False, force_ref=False):
     # trim 仅用于聊天回复：主对话、忙时与睡时代回、主动开口、分享文案。
     # 菜单、指令回执、命令输出、维护报告原样发送，不做长度处理。
+    # 目标号可能是名单里的「号@平台」：出口统一剥成裸号，
+    # 不剥的话桥接端 int('2135498758@qq') 当场炸（2026-12-01 名单改格式后冲浪分享全哑）。
+    try:
+        from 核心.框架.配置加载 import 剥台 as _剥台
+        target_id = _剥台(target_id)
+    except Exception:                    # noqa: BLE001
+        pass
     if trim:
         text = 人味一句(trim_human(text))
     # 出口统一兜一次「不念 QQ 号」：以前只有正常回复那条路清洗过，

@@ -391,7 +391,11 @@ def 主人抖音号():
     if _主缓存["v"] and time.time() - float(_主缓存["ts"] or 0) < 600:
         return _主缓存["v"]
     try:
-        名单 = {str(x).strip() for x in (cfg_get("owners") or []) if str(x).strip()}
+        from 核心.框架.配置加载 import 名单条目
+        # owners 是「号@平台」（2026-12-01 起）：只认抖音那条（或没标平台的），
+        # 拿整串跟会话里的裸 uid 比，永远撞不上（跟 主人B站号 同一个断法）。
+        名单 = {号 for 号, 台 in 名单条目(cfg_get("owners"))
+                if 号 and (not 台 or 台 == "抖音")}
     except Exception:                                  # noqa: BLE001
         名单 = set()
     出 = ""

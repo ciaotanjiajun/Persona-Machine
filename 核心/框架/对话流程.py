@@ -765,7 +765,8 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
             _feel("闷", -40, "他来了")
         except Exception:        # noqa: BLE001
             pass
-        if str(uid) in [str(x) for x in CFG.get("owners")] and HELP_STATE.get("suspended"):
+        # is_admin 认「号@平台」；裸比对整串永远撞不上（2026-12-01 名单改格式后这里失效）
+        if is_admin(uid) and HELP_STATE.get("suspended"):
             HELP_STATE.update(suspended=False, ts=time.time())
             log("[求助] 主人回话了，解除挂起，继续")
         if not private_allowed(uid):

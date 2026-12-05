@@ -1271,7 +1271,12 @@ def scrub_qq(text):
     # 她的每一个号都不念（多号时两个号都得遮，不然换个号照样漏出去）
     nums = {str(x.get("uin") or "") for x in 端点表()}
     nums.add(str(SELF_QQ.get("v") or ""))
-    nums |= {str(x) for x in (CFG.get("owners") or [])}
+    # owners 是「号@平台」：裸号也进表，不然主人的号在话里漏出去没人洗
+    try:
+        from 核心.框架.配置加载 import 剥台 as _剥台
+        nums |= {str(_剥台(x)) for x in (CFG.get("owners") or [])}
+    except Exception:                                   # noqa: BLE001
+        nums |= {str(x) for x in (CFG.get("owners") or [])}
     for members in GROUP_MEMBERS.values():
         nums |= {str(k) for k in members}
     for num in sorted((n for n in nums if n and len(n) >= 5), key=len, reverse=True):

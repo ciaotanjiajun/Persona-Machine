@@ -386,7 +386,11 @@ def 主人B站号():
     if _主缓存["v"] is not None and time.time() - float(_主缓存["ts"] or 0) < 600:
         return _主缓存["v"]
     try:
-        名单 = {str(x).strip() for x in (cfg_get("owners") or []) if str(x).strip()}
+        from 核心.框架.配置加载 import 名单条目
+        # owners 是「号@平台」（2026-12-01 起）：只认 B 站那条（或没标平台的），
+        # 拿整串跟互关里的裸 uid 比，永远撞不上 —— B 站私信分享就是这么断的。
+        名单 = {号 for 号, 台 in 名单条目(cfg_get("owners"))
+                if 号 and (not 台 or 台 == "哔哩哔哩")}
     except Exception:                                  # noqa: BLE001
         名单 = set()
     出 = ""
