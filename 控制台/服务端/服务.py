@@ -40,6 +40,7 @@ import glob
 import json
 import os
 import re
+import secrets
 import socket
 import subprocess
 import sys
@@ -2494,10 +2495,45 @@ def 构建号():
         return 0
 
 
+# ---------------------------------------------------------------- CSRF 令牌
+# 「本机免访问令牌」只是**鉴权**口径，不是免 CSRF：网页里藏一段 fetch 就能
+# 以 127.0.0.1 的身份 POST —— /api/plugins/import 等价于直接装任意插件（RCE）。
+# 所以写操作（POST）一律另要一把「页面令牌」：
+#   1. Origin/Referer 对得上自己（浏览器总会带，带上就查）；
+#   2. X-CSRF-Token 带的是页面加载时下发的那把（防表单/简单请求伪造）。
+# 命令行想写就先 `GET /api/csrf` 取一把，再带上。
+_csrf表 = {}
+_csrf锁 = threading.Lock()
+
+
+def 发csrf():
+    """发一把写操作令牌。**每次加载页面发一把新的**（不是一次请求一把 ——
+    页面一次会话要写很多回，一把用到关页）。旧的留 24 小时再清。"""
+    令 = secrets.token_urlsafe(32)
+    现 = time.time()
+    with _csrf锁:
+        for k, 时 in list(_csrf表.items()):
+            if 现 - float(时 or 0) > 86400:
+                _csrf表.pop(k, None)
+        _csrf表[令] = 现
+    return 令
+
+
+def 验csrf(值):
+    """这把令牌是不是我们发出去的。"""
+    令 = str(值 or "").strip()
+    if not 令:
+        return False
+    with _csrf锁:
+        return 令 in _csrf表
+
+
 def 页面():
     try:
         with open(os.path.join(本层, "index.html"), encoding="utf-8") as f:
-            return f.read().replace("__构建__", str(构建号()))
+            return (f.read()
+                    .replace("__构建__", str(构建号()))
+                    .replace("__CSRF__", 发csrf()))
     except OSError:
         return "<h1>index.html 不见了</h1>"
 
@@ -2564,9 +2600,9 @@ def 网页(端口=0, 地址="", 开浏览器=True):
             except (BrokenPipeError, ConnectionResetError):
                 self.close_connection = True
 
-        def _回(self, 体, 类型="application/json; charset=utf-8"):
+        def _回(self, 体, 类型="application/json; charset=utf-8", 状态=200):
             原 = 体.encode("utf-8") if isinstance(体, str) else 体
-            self.send_response(200)
+            self.send_response(状态)
             self.send_header("Content-Type", 类型)
             self.send_header("Cache-Control", "no-store, must-revalidate")
             self.send_header("Pragma", "no-cache")
@@ -2624,6 +2660,41 @@ def 网页(端口=0, 地址="", 开浏览器=True):
                 self.close_connection = True
             return False
 
+        def _csrf闸(self):
+            """写操作的 CSRF 闸。放行返回 True；不放行回 403 并 return False。
+
+            两道，都要过：
+              1. Origin/Referer 是不是自己（浏览器跨站 POST 一定带攻击源）；
+              2. X-CSRF-Token 是不是页面加载时下发的那把（表单/简单请求带不了自定义头）。
+            """
+            自 = str(self.headers.get("Host") or "").strip()
+            for 键 in ("Origin", "Referer"):
+                来 = str(self.headers.get(键) or "").strip()
+                if not 来 or 来 == "null":
+                    continue
+                主 = urllib.parse.urlsplit(来).netloc
+                if 主 and 主 != 自:
+                    self._回(json.dumps(
+                        {"ok": False,
+                         "message": "跨站请求被拒（%s 不是这个控制台）" % 主},
+                        ensure_ascii=False), 状态=403)
+                    return False
+            # 浏览器自己声明的来源：跨站一律拒（比 Origin 更严，老浏览器没有就跳过）
+            站 = str(self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+            if 站 in ("cross-site", "same-site"):
+                self._回(json.dumps(
+                    {"ok": False, "message": "跨站请求被拒（Sec-Fetch-Site: %s）" % 站},
+                    ensure_ascii=False), 状态=403)
+                return False
+            if not 验csrf(self.headers.get("X-CSRF-Token")):
+                self._回(json.dumps(
+                    {"ok": False,
+                     "message": ("缺写操作令牌：页面带上 X-CSRF-Token"
+                                 "（加载时已下发）；命令行先 GET /api/csrf 取一把")},
+                    ensure_ascii=False), 状态=403)
+                return False
+            return True
+
         def do_GET(self):
             路 = self.path.split("?")[0]
             # 浏览器发中文路径时是百分号编码的（/api/%E5%90%8C%E6%AD%A5），
@@ -2634,6 +2705,10 @@ def 网页(端口=0, 地址="", 开浏览器=True):
                 return
             if 路 == "/api/访问":
                 return self._回(json.dumps(dict(self._访问信息(参), ok=True),
+                                           ensure_ascii=False))
+            if 路 == "/api/csrf":
+                # 给命令行/脚本发一把写操作令牌（页面自己的在 HTML 里）
+                return self._回(json.dumps({"ok": True, "csrf": 发csrf()},
                                            ensure_ascii=False))
             if 路 in ("/", "/index.html"):
                 return self._回(页面(), "text/html; charset=utf-8")
@@ -2719,6 +2794,8 @@ def 网页(端口=0, 地址="", 开浏览器=True):
             路 = self.path.split("?")[0]
             路 = urllib.parse.unquote(路)
             if not self._令牌闸(self._参()):
+                return
+            if not self._csrf闸():
                 return
             try:
                 长 = int(self.headers.get("Content-Length") or 0)

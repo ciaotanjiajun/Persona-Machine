@@ -87,16 +87,15 @@
   }
 
   /* ============================================================
-     0.5 | 远程访问的令牌
-     ============================================================
-     控制台默认只听 127.0.0.1，此时这一段完全不做事。
-     只有两种情况下它才有意义：
-       · 监听地址被改成非回环（想用手机/别的机器看）；
-       · 并且配置文件里写了「访问令牌」。
-     那时候从外面进来必须带令牌：页面用 `?令牌=…` 打开一次，记进 sessionStorage，
-     之后这里给每个同源 fetch 自动补一个 `X-控制台令牌` 头 —— 页面代码一行都不用改。
-     本机访问永远不要令牌，所以「自己把自己锁在门外」这件事不会发生。
+     0.5 | 远程访问的令牌 + 写操作的 CSRF 令牌
      ============================================================ */
+  // —— 访问令牌（只在「监听非回环 + 配了访问令牌」时有意义）：
+  //   页面用 `?令牌=…` 打开一次，记进 sessionStorage，之后每个同源 fetch
+  //   自动补一个 `X-Console-Token` 头 —— 页面代码一行都不用改。
+  //   本机访问永远不要访问令牌，所以「自己把自己锁在门外」不会发生。
+  // —— CSRF 令牌（**本机也要**）：网页里藏一段 fetch 就能以 127.0.0.1 的身份
+  //   POST（/api/plugins/import = RCE）。写操作一律要 X-CSRF-Token，
+  //   那把在页面加载时由服务端塞进 <meta name="csrf">，这里自动带给每个 fetch。
 
   const 牌键 = '控制台令牌';
   function 记令牌() {
@@ -112,14 +111,24 @@
     if (内存牌.值) return 内存牌.值;
     try { return sessionStorage.getItem(牌键) || ''; } catch (e) { return ''; }
   }
+  function 取写令牌() {
+    try {
+      const 标 = document.querySelector('meta[name="csrf"]');
+      if (标 && 标.content) return 标.content;
+    } catch (e) { /* 没有 document 就算了 */ }
+    return (typeof window !== 'undefined' && window.__CSRF__) || '';
+  }
   if (typeof window.fetch === 'function') {
     const 原取 = window.fetch;
     window.fetch = function (址, 选) {
-      const 牌 = 取令牌();
-      if (!牌) return 原取.apply(this, arguments);
-      const 新选 = Object.assign({}, 选 || {});
+      const 头 = Object.assign({}, (选 && 选.headers) || {});
       // 头名必须是 ASCII（中文头名服务端不认），值可以是任意字
-      新选.headers = Object.assign({}, (选 && 选.headers) || {}, {'X-Console-Token': 牌});
+      const 访牌 = 取令牌();
+      if (访牌) 头['X-Console-Token'] = 访牌;
+      const 写牌 = 取写令牌();
+      if (写牌) 头['X-CSRF-Token'] = 写牌;
+      if (!Object.keys(头).length) return 原取.apply(this, arguments);
+      const 新选 = Object.assign({}, 选 || {}, {headers: 头});
       return 原取.call(this, 址, 新选);
     };
   }
