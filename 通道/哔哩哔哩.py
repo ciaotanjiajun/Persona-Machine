@@ -17,15 +17,14 @@
    所以全部走上限，且只在她明确要做的时候才调 —— 不在这里自作主张。
 """
 
-import threading
 import time
 from contextlib import contextmanager
 
 from 核心.框架.运行状态 import (cfg_get, 设当前号, 设平台, 端点表, log,
-                           yaml_dump, yaml_load, _data_path)
+                           _data_path)
+from 通道.配额账本 import 每日配额
 
 状态路径 = _data_path("B站状态.yaml")
-锁 = threading.Lock()
 
 # 每天最多做几次。**币会花掉、评论和动态别人看得见**，宁可少不可多。
 默认上限 = {"like": 30, "coin": 3, "fav": 10, "comment": 5,
@@ -118,76 +117,45 @@ def _调(动作, **参数):
 
 
 # ---------------------------------------------------------------- 记账
-def _状态():
-    文 = yaml_load(状态路径, {}) or {}
-    文.setdefault("今日", {})
-    文.setdefault("日期", "")
-    文.setdefault("看过", [])
-    日 = time.strftime("%Y-%m-%d")
-    if 文.get("日期") != 日:                          # 换天就清计数，记录留着
-        文["日期"] = 日
-        文["今日"] = {}
-    return 文
+# 计数/换天/上限/摘要在 通道/配额账本.py（跟抖音共用一份），这里只留
+# B 站自己的明细格式：互动（给谁点的赞/评论了啥）、看过（今天看了什么）。
+_账 = 每日配额(
+    状态路径=状态路径, 默认上限=默认上限,
+    配置路径="生活现场.auto.bili.上限",
+    摘要前缀="今天在 B 站：", 标签="B站",
+    显示名={"like": "赞", "coin": "币", "fav": "藏", "comment": "评论",
+           "dynamic": "动态", "danmaku": "弹幕", "dm": "私信"})
 
-
-def _存(文):
-    try:
-        yaml_dump(状态路径, 文)
-    except Exception as e:                            # noqa: BLE001
-        log("[B站] 状态写盘失败：%s" % e)
-
-
-def 上限(类):
-    限 = dict(默认上限)
-    try:
-        配 = cfg_get("生活现场.auto.bili.上限") or {}
-    except Exception:                                  # noqa: BLE001
-        配 = {}
-    if isinstance(配, dict):
-        for k, v in 配.items():
-            try:
-                if k in 限:
-                    限[k] = int(v)
-            except (TypeError, ValueError):
-                pass
-    return int(限.get(类, 0) or 0)
-
-
-def 今日次数(类):
-    return int((_状态().get("今日") or {}).get(类, 0) or 0)
-
-
-def 还剩(类):
-    return max(0, 上限(类) - 今日次数(类))
+上限 = _账.上限
+今日次数 = _账.今日次数
+还剩 = _账.还剩
+今日摘要 = _账.今日摘要
 
 
 def _记一笔(类, 东西=""):
-    with 锁:
-        文 = _状态()
-        文["今日"][类] = int((文["今日"].get(类) or 0)) + 1
-        if 东西 and 类 in ("like", "coin", "fav", "comment", "danmaku"):
-            记 = {"类": 类, "什么": str(东西)[:80], "ts": time.time()}
-            文.setdefault("互动", [])
-            文["互动"] = (文["互动"] + [记])[-200:]
-        _存(文)
+    记 = None
+    if 东西 and 类 in ("like", "coin", "fav", "comment", "danmaku"):
+        记 = {"类": 类, "什么": str(东西)[:80], "ts": time.time()}
+    _账.记一笔(类, 明细键="互动" if 记 else None, 明细=记)
 
 
 def 记看过(条):
     """把「今天看过什么」记一笔 —— 她后面聊天会自己想起来看过。"""
     if not 条:
         return
-    with 锁:
-        文 = _状态()
+    with _账.锁:
+        文 = _账.读()
+        文.setdefault("看过", [])
         观 = [x for x in (文.get("看过") or []) if isinstance(x, dict)]
         观.append({"bvid": str(条.get("bvid") or ""), "标题": str(条.get("标题") or "")[:80],
                    "UP": str(条.get("UP") or ""), "ts": time.time()})
         文["看过"] = 观[-60:]
-        _存(文)
+        _账.存(文)
 
 
 def 看过(limit=5):
     """最近看过什么：[{标题, UP, 时间}]，新的在前（ts 在盘上是可读时间，读回来是浮点）。"""
-    观 = [x for x in (_状态().get("看过") or []) if isinstance(x, dict)]
+    观 = [x for x in (_账.读().get("看过") or []) if isinstance(x, dict)]
     出 = []
     for x in list(reversed(观))[:max(1, int(limit))]:
         条 = dict(x)
@@ -201,7 +169,7 @@ def 看过(limit=5):
 
 def 看过的标题们(limit=40):
     """只要标题（用来避免反复看同一条）。"""
-    return {str(x.get("bvid") or "") for x in (_状态().get("看过") or [])
+    return {str(x.get("bvid") or "") for x in (_账.读().get("看过") or [])
             if isinstance(x, dict)}
 
 
@@ -440,15 +408,3 @@ def 未读():
         return _调("get_unread_count") or {}
     except Exception:                                  # noqa: BLE001
         return {}
-
-
-def 今日摘要():
-    """一行「今天在 B 站做了什么」，给提示词/心境用。"""
-    文 = _状态()
-    今日 = 文.get("今日") or {}
-    if not 今日:
-        return ""
-    名 = {"like": "赞", "coin": "币", "fav": "藏", "comment": "评论",
-         "dynamic": "动态", "danmaku": "弹幕", "dm": "私信"}
-    段 = ["%s %d" % (名.get(k, k), v) for k, v in 今日.items() if int(v or 0)]
-    return "今天在 B 站：" + "、".join(段) if 段 else ""

@@ -12,15 +12,14 @@
    给一个从没聊过的人分享，面板里根本没有那一行 —— 所以先发一句话，再分享。
 """
 
-import threading
 import time
 from contextlib import contextmanager
 
 from 核心.框架.运行状态 import (cfg_get, 设当前号, 设平台, 端点表, log,
-                           yaml_dump, yaml_load, _data_path)
+                           _data_path)
+from 通道.配额账本 import 每日配额
 
 状态路径 = _data_path("抖音状态.yaml")
-锁 = threading.Lock()
 
 # 每天最多做几次。评论、点赞、分享都是别人看得见的公开动作，宁可少不可多。
 默认上限 = {"comment": 3, "like": 10, "share": 5, "frame": 30}
@@ -121,53 +120,22 @@ def _调(动作, 超时=None, **参数):
 
 
 # ---------------------------------------------------------------- 记账
-def _状态():
-    文 = yaml_load(状态路径, {}) or {}
-    文.setdefault("今日", {})
-    文.setdefault("日期", "")
-    日 = time.strftime("%Y-%m-%d")
-    if 文.get("日期") != 日:
-        文["日期"] = 日
-        文["今日"] = {}
-    return 文
+# 计数/换天/上限/摘要在 通道/配额账本.py（跟 B 站共用一份），这里只留
+# 抖音自己的明细格式：记录（今天干了啥，一条一行）。
+_账 = 每日配额(
+    状态路径=状态路径, 默认上限=默认上限,
+    配置路径="生活现场.auto.douyin.上限",
+    摘要前缀="今天在抖音：", 标签="抖音",
+    显示名={"comment": "评论", "like": "赞", "share": "分享", "frame": "看懂"})
 
-
-def _存(文):
-    try:
-        yaml_dump(状态路径, 文)
-    except Exception as e:                            # noqa: BLE001
-        log("[抖音] 状态写盘失败：%s" % e)
-
-
-def 上限(类):
-    限 = dict(默认上限)
-    try:
-        配 = cfg_get("生活现场.auto.douyin.上限") or {}
-    except Exception:                                  # noqa: BLE001
-        配 = {}
-    if isinstance(配, dict):
-        for k, v in 配.items():
-            try:
-                if k in 限:
-                    限[k] = int(v)
-            except (TypeError, ValueError):
-                pass
-    return int(限.get(类) or 0)
-
-
-def 还剩(类):
-    return max(0, 上限(类) - int((_状态().get("今日") or {}).get(类) or 0))
+上限 = _账.上限
+还剩 = _账.还剩
+今日摘要 = _账.今日摘要
 
 
 def _记一笔(类, 说明=""):
-    with 锁:
-        文 = _状态()
-        今日 = 文.setdefault("今日", {})
-        今日[类] = int(今日.get(类) or 0) + 1
-        记 = 文.setdefault("记录", [])
-        记.append({"时间": time.strftime("%Y-%m-%d %H:%M"), "类": 类, "说明": str(说明)[:80]})
-        文["记录"] = 记[-200:]
-        _存(文)
+    记 = {"时间": time.strftime("%Y-%m-%d %H:%M"), "类": 类, "说明": str(说明)[:80]}
+    _账.记一笔(类, 明细键="记录", 明细=记)
 
 
 # ---------------------------------------------------------------- 只读：刷 / 看懂
@@ -419,13 +387,3 @@ def 主人抖音号():
     if 出:
         _主缓存.update(v=出, ts=time.time())
     return 出
-
-
-def 今日摘要():
-    """一行「今天在抖音做了什么」，给提示词/心境用。"""
-    今日 = (_状态().get("今日") or {})
-    if not 今日:
-        return ""
-    名 = {"comment": "评论", "like": "赞", "share": "分享", "frame": "看懂"}
-    段 = ["%s %d" % (名.get(k, k), v) for k, v in 今日.items() if int(v or 0)]
-    return "今天在抖音：" + "、".join(段) if 段 else ""
