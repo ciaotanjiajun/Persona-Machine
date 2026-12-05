@@ -71,6 +71,8 @@ class 消息上下文:
     fwd_text: str = ""
     saved_files: list = field(default_factory=list)
     saved_images: list = field(default_factory=list)
+    saved_stickers: list = field(default_factory=list)   # 表情包本机路径
+    saved_videos: list = field(default_factory=list)     # 视频本机路径
 
     # ---- 打断/跟进状态 ----
     my_epoch: Any = None

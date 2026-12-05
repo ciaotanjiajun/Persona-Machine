@@ -413,6 +413,9 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
     ctx.fwd_text = fwd_text
     ctx.saved_files = saved_files
     ctx.saved_images = saved_images
+    ctx.saved_stickers = saved_stickers    # 本机路径，别让下游拿 sticker_urls 顶替
+    ctx.saved_videos = saved_videos
+    ctx.files = _files                     # 原始 URL：保存失败时「没下下来」兜底要用
     ctx.my_epoch = my_epoch
     ctx._ep_key = _ep_key
     return True
@@ -448,7 +451,7 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
     image_text = ctx.image_text
     video_note = ctx.video_note
     saved_images = ctx.saved_images
-    saved_videos = ctx.videos
+    saved_videos = ctx.saved_videos
     _prev_speaker = ctx._prev_speaker
     nickname = ctx.nickname
     pre_key = "%s:%s" % (mtype, gid or ctx.uid)
@@ -817,6 +820,7 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
     ctx.image_text = image_text
     ctx.video_note = video_note
     ctx.saved_images = saved_images
+    ctx.saved_videos = saved_videos     # 群 @ 补图路径里 _pm 会覆盖它，得写回
     ctx.interject = interject
     return True
 
@@ -1318,10 +1322,10 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
     at_me = ctx.at_me
     quote_me = ctx.quote_me
     interject = ctx.interject
-    saved_stickers = ctx.sticker_urls
+    saved_stickers = ctx.saved_stickers
     raw = ctx.raw
     _gid = ctx.gid
-    _files = ctx.saved_files
+    _files = ctx.files                       # 原始 URL：和 saved_files 一起判「没下下来」
     at_qq = event.get("user_id") if mtype == "group" else None
     sem = ctx.信号量
     _ep_key = ctx._ep_key                      # 这条会话的 key（用来清「正在回」）
@@ -1802,6 +1806,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         # 记忆自己管容量：没到上限就用全量，到 1M 的 80% 会强制压一遍
         # （记忆卡片.enforce_cap：最老的对话转记忆 + 记忆卡强制降一档）
         _hist = get_history(key)
+        _cap_note = ""                   # 能力没挂上时下面 if _cap_note 会 NameError
         try:
             from 核心.框架.能力 import 取能力
             _enforce = 取能力("记忆.enforce_cap")
