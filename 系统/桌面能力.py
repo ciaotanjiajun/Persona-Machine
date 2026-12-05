@@ -1051,7 +1051,30 @@ def open_local_app_ex(query, local_only=False):
         focus_window_of(app)
         log("[桌面] 「%s」这会儿已经在跑，不再重复启动" % str(app.get("name") or ""))
         return app, None, False
-    run_shell(app["exec"] + " >/dev/null 2>&1 &")
+    # MCP 兜底清单的 exec 是空串（只有 .desktop 名）：拼出「 >/dev/null」空命令
+    # 也会 return True——假成功，软件其实没起来。空 exec 就老实报没启动方式。
+    import shlex as _shlex
+    _exec = str(app.get("exec") or "").strip()
+    if not _exec:
+        desk = str(app.get("desktop") or "").strip()
+        if desk:
+            _exec = "gtk-launch %s" % _shlex.quote(desk)
+        else:
+            return None, "「%s」没有可执行入口（exec 为空）" % str(app.get("name") or query), False
+    # exec 不进 shell 拼串：.desktop/MCP 来的内容含空格或特殊字符时会拼出
+    # 意外命令。拆词后直接 Popen，不解释 shell 元字符。
+    try:
+        _argv = _shlex.split(_exec)
+    except ValueError:
+        _argv = _exec.split()
+    if not _argv:
+        return None, "「%s」没有可执行入口（exec 为空）" % str(app.get("name") or query), False
+    try:
+        subprocess.Popen(_argv, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, env=_gui_env(),
+                         start_new_session=True)
+    except Exception as e:                       # noqa: BLE001
+        return None, "「%s」启动失败：%s" % (str(app.get("name") or query), e), False
     return app, None, True
 
 
@@ -1274,12 +1297,13 @@ def close_local_app(query):
 
 #### 三、系统设置与日程 ####
 
-ENV = dict(os.environ)
-
+# ENV 在文件头建好（含 TESSDATA_PREFIX）；这里只补系统设置用的默认值。
+# 以前这里是 ENV = dict(os.environ) 重新拷贝一份，把前面补的 TESSDATA_PREFIX
+# 覆盖丢了——后面 env=ENV 的 tesseract 全退回 eng，中文 OCR 乱码。
 # 系统接口的超时写死在模块里：这些跟这台机器的硬件/服务快慢绑定，
 # 不是"可以随手调的业务参数"，不往 数据/参数配置.yaml 里搬。
 ENV.setdefault("DISPLAY", os.environ.get("DISPLAY") or ":0")
-ENV.setdefault("XDG_RUNTIME_DIR", "/run/user/%s" % os.getuid())
+ENV.setdefault("XDG_RUNTIME_DIR", "/run/user/%s" % _uid())
 
 
 # ---------------------------------------------------------------- 底层
