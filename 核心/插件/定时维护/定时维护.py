@@ -141,12 +141,8 @@ def reminder_loop():
         now = time.time()
         with REM_LOCK:
             due = [r for r in REMINDERS if not r.get("sent") and float(r.get("when", 0)) <= now]
-            for r in due:
-                r["sent"] = True
-        if not due:
-            continue
-        save_reminders()
         for r in due:
+            # 发送成功才记账：以前先标 sent 落盘再发，发送失败提醒就永远丢了
             try:
                 # 提醒的话也让她自己说：把要提醒的事当内容给她，模型挂了就只发内容本身
                 from 核心.插件.情绪引擎.情绪引擎 import compose
@@ -155,11 +151,19 @@ def reminder_loop():
                 line = compose(ASK_REMIND % (when, body), max_tokens=40)
                 out = (line or "").strip() or body
                 if not out:
+                    with REM_LOCK:
+                        r["sent"] = True          # 空提醒没有可发的，销掉，别每轮重试
+                    save_reminders()
                     continue
-                send_text("private", r["uid"], out)
-                log("[提醒] 到点推送 %s：%s" % (r.get("uid"), out))
+                if send_text("private", r["uid"], out):
+                    log("[提醒] 到点推送 %s：%s" % (r.get("uid"), out))
+                    with REM_LOCK:
+                        r["sent"] = True
+                    save_reminders()
+                else:
+                    log("[提醒] 推送失败（%s），这条还挂着，下轮重试" % r.get("uid"))
             except Exception as e:
-                log("[提醒] 推送失败: %s" % e)
+                log("[提醒] 推送失败: %s（这条还挂着，下轮重试）" % e)
 
 #### 自主动作的账（自动状态.yaml，含问候段）####
 # 谁的动作谁记账：这一整张卡归调度它的这个模块。
@@ -261,7 +265,8 @@ def do_auto_signature():
         return
     # 签名不是凭空编一句漂亮话：照着她今天过的日子和此刻的状态写
     from 核心.插件.网络梗库.网络梗库 import today_material as _mat
-    own = str((CFG.get("owners") or [""])[0])
+    from 核心.框架.配置加载 import 剥台 as _剥台
+    own = _剥台(str((CFG.get("owners") or [""])[0]))   # 名单是「号@平台」，素材键是裸号
     material = ""
     try:
         material = (_mat(own, with_chat=False, with_memory=False) or "").strip()
@@ -600,10 +605,12 @@ def check_daily_greet():
     cfg = cfg_get("生活现场.auto.daily_greet")
     if not cfg["enable"]:
         return
-    from 核心.框架.配置加载 import 主人号 as _主号
+    from 核心.框架.配置加载 import 主人号 as _主号, 剥台 as _剥台
     from 通道.消息通道 import 平台 as _当前台
-    _默认 = _主号(_当前台()) or str((CFG.get("owners") or [""])[0])
-    targets = [str(x) for x in (cfg["targets"] or [_默认])]
+    # 名单条目是「号@平台」，dm/会话历史的键是裸号（private:2135498758），
+    # 不剥台就永远查不到状态、写不进历史（2026-12-01 名单改格式后的回归）
+    _默认 = _主号(_当前台()) or _剥台(str((CFG.get("owners") or [""])[0]))
+    targets = [_剥台(str(x)) for x in (cfg["targets"] or [_默认])]
     if not targets:
         return
     now = time.time()
@@ -756,21 +763,22 @@ def check_daily_greet():
             log("[问候] 自己开口·%s（%s）→ %s：%s"
                 % ("报备" if kind == "report" else "找他",
                    reason or "没写理由", u, text))
+            # 主动开口（报备/找他）也要进会话历史：不然下次他问「你不是修好了吗」，
+            # LLM 根本不知道她说过「去磨坊修风车」（2026-12-02 13:03 就是这么丢的）。
+            # push_turn 需要 user+reply 成对，这里单独 append 一条 assistant（她主动说）。
+            # 记在循环里逐个目标写：以前这句在循环外用残留的 u，多目标时只记最后一个。
+            try:
+                from 核心.框架.运行状态 import SESSIONS, SESS_LOCK
+                key = "private:%s" % u
+                with SESS_LOCK:
+                    SESSIONS.setdefault(key, []).append(
+                        {"role": "assistant", "content": str(text)})
+            except Exception as e:                # noqa: BLE001
+                log("[问候] 写入会话历史失败: %s" % e)
         else:
             log("[问候] 发送失败（可能掉线），下轮再说")
     if sent_to:
         _greet_picture(sent_to, text)          # 说的是今天的事，值不值得配一张，她定
-        # 主动开口（报备/找他）也要进会话历史：不然下次他问「你不是修好了吗」，
-        # LLM 根本不知道她说过「去磨坊修风车」（2026-12-02 13:03 就是这么丢的）。
-        # push_turn 需要 user+reply 成对，这里单独 append 一条 assistant（她主动说）。
-        try:
-            from 核心.框架.运行状态 import SESSIONS, SESS_LOCK
-            key = "private:%s" % u
-            with SESS_LOCK:
-                SESSIONS.setdefault(key, []).append(
-                    {"role": "assistant", "content": str(text)})
-        except Exception as e:                # noqa: BLE001
-            log("[问候] 写入会话历史失败: %s" % e)
     if sent:
         st["count"] = int(st.get("count") or 0) + 1
         st["last_send"] = now
@@ -798,7 +806,8 @@ def daily_greet_loop():
 
 def check_followup():
     """她问完话、对方长时间没回 → 让 AI 决定要不要再追一句（最多两次）。"""
-    owners = [str(x) for x in CFG.get("owners")]
+    from 核心.框架.配置加载 import 剥台 as _剥台
+    owners = [_剥台(str(x)) for x in CFG.get("owners")]   # 名单是「号@平台」，dm 键是裸号
     if not owners:
         return
     uid = owners[0]
@@ -1281,16 +1290,22 @@ def _night_key():
 
     她的作息是"22:30 睡到 24:00，接着 00:00 睡到 07:10"，跨了零点还是同一夜。
     以前按"凌晨 4 点前算前一天"，于是 00:10 干一遍、04:10 又干一遍（备份、梗库、
-    向量全来两次）。现在认睡段：当前睡段是从 00:00 开始的，就认作接了昨晚上那一段。
+    向量全来两次）；后来段键带 " 22:30" 后缀，22:30 段和 00:00 段还是对不上，
+    一夜照样跑两遍。现在统一成「夜的归属日」：中午 12 点前算昨天那夜，
+    之后算今天这夜——22:30 段和 00:00 段拿到同一个键，一夜只干一遍。
     """
     try:
         from 核心.插件.生活现场.生活现场 import current_activity
         act = current_activity() or {}
         if act.get("sleep"):
             start = str(act.get("start") or "")
-            if start in ("00:00", "0:00"):
+            try:
+                _hour = int(start.split(":")[0])
+            except Exception:                            # noqa: BLE001
+                _hour = 12
+            if _hour < 12:
                 return time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400))
-            return time.strftime("%Y-%m-%d") + " " + start
+            return time.strftime("%Y-%m-%d")
     except Exception as e:                             # noqa: BLE001
         log("[维护] 取睡段失败，退回按日算: %s" % e)
     return time.strftime("%Y-%m-%d")
@@ -1500,9 +1515,11 @@ def _log(msg):
 
 
 def _cfg(path, default):
+    """带默认值取配置。cfg_get 只收一个参数且缺项抛 KeyError（配置是唯一真相），
+    以前这里写成 cfg_get(path, default) 直接 TypeError 被下面吞掉，永远返回 default。"""
     try:
         from 核心.框架.运行状态 import cfg_get
-        val = cfg_get(path, default)
+        val = cfg_get(path)
         return default if val is None else val
     except Exception:                             # noqa: BLE001
         return default
@@ -1575,7 +1592,7 @@ def create_backup():
         stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         dest = os.path.join(BACKUP_ROOT, stamp)
         prev = _list_backups()[-1][1] if _list_backups() else None
-        include_media = bool(_cfg("backup.include_media", True))
+        include_media = bool(_cfg("框架.backup.include_media", True))
         keep = KEEP
         missing = []
         try:
