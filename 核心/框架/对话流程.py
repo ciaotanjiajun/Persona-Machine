@@ -1553,35 +1553,6 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                     GROUP_CLIP_CACHE[str(event.get("group_id"))] = (_ck, _群近况)
                 system_prompt += ("\n\n【群里最近在聊】先看懂这些再说话，别答非所问，也别重复别人说过的：\n"
                                   + _群近况)
-        else:
-            # 私聊也带着他在群里说过的话：同一个人，不该一进私聊就断片
-            _pl = []
-            for _x in list(USER_LINES.get(str(event.get("user_id")), [])):
-                _x = str(_x)
-                if not _x.strip():
-                    continue
-                # 〔私聊〕这个标只给群聊那边看，私聊里不用摆出来
-                _txt = _x.replace("〔私聊〕", "", 1)
-                if _txt == str(text):
-                    continue          # 这条就是他现在说的
-                _pl.append(_txt)
-            # 这两段以前是裸奔的：谁说话多、她说得多，就一直涨（有一天单人是 8 万字，
-            # 加上她自己 3 万字，光提示词就 11 万）。现在跟群近况一个待遇 ——
-            # 按「预算 × 压缩线 - 历史 - 已经拼进去的提示词」把剩下的额度分给它们。
-            _额度 = _私聊剩余额度(key, system_prompt)
-            if _pl:
-                system_prompt += ("\n\n【他最近在群里／别处说过的话】"
-                                  "同一个人，不一定是跟你说的：\n"
-                                  + _截行(["- " + x for x in _pl], _额度 // 2))
-            _mine_in_groups = []
-            for _g, _lines in GROUP_RECENT.items():
-                for _ln in list(_lines):
-                    if str(_ln).startswith("我："):
-                        _mine_in_groups.append(str(_ln))
-            if _mine_in_groups:
-                system_prompt += ("\n\n【你最近在群里说过】\n"
-                                  + _截行(["- " + x[2:] for x in _mine_in_groups],
-                                          _额度 // 2))
             # 群聊里的分寸不写死：归学习层的 lessons 管（她从那边的样本里学）
             if at_blank:
                 system_prompt += (
@@ -1616,6 +1587,35 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                 "没看懂就先问一句「啥意思」，或者干脆不接，别硬接、别自己圆；\n"
                 "别编他们没说过的话，也别猜谁是谁；拿不准的事就说不知道，"
                 "你只是群里一个嘴碎的旅人，不是什么都知道。")
+        else:
+            # 私聊也带着他在群里说过的话：同一个人，不该一进私聊就断片
+            _pl = []
+            for _x in list(USER_LINES.get(str(event.get("user_id")), [])):
+                _x = str(_x)
+                if not _x.strip():
+                    continue
+                # 〔私聊〕这个标只给群聊那边看，私聊里不用摆出来
+                _txt = _x.replace("〔私聊〕", "", 1)
+                if _txt == str(text):
+                    continue          # 这条就是他现在说的
+                _pl.append(_txt)
+            # 这两段以前是裸奔的：谁说话多、她说得多，就一直涨（有一天单人是 8 万字，
+            # 加上她自己 3 万字，光提示词就 11 万）。现在跟群近况一个待遇 ——
+            # 按「预算 × 压缩线 - 历史 - 已经拼进去的提示词」把剩下的额度分给它们。
+            _额度 = _私聊剩余额度(key, system_prompt)
+            if _pl:
+                system_prompt += ("\n\n【他最近在群里／别处说过的话】"
+                                  "同一个人，不一定是跟你说的：\n"
+                                  + _截行(["- " + x for x in _pl], _额度 // 2))
+            _mine_in_groups = []
+            for _g, _lines in GROUP_RECENT.items():
+                for _ln in list(_lines):
+                    if str(_ln).startswith("我："):
+                        _mine_in_groups.append(str(_ln))
+            if _mine_in_groups:
+                system_prompt += ("\n\n【你最近在群里说过】\n"
+                                  + _截行(["- " + x[2:] for x in _mine_in_groups],
+                                          _额度 // 2))
         # 走过一次就记住：以前办过类似的事，把旧路摆出来（走不通让它自己重探）
         try:
             from 核心.框架.能力 import 取能力
@@ -2057,6 +2057,17 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         log("处理消息出错:\n" + _tb.format_exc())
         try:
             _typing(mtype, target_id, False)
+        except Exception:                      # noqa: BLE001
+            pass
+        # LLM 阶段炸了也得放会话锁、清「正在回」—— 原来只有发送段的 finally
+        # 才调 _conv_done，走到这儿锁就永远攥着，后面的消息排队 3 分钟全放弃。
+        try:
+            _conv_done()
+        except Exception:                      # noqa: BLE001
+            pass
+        try:
+            from 核心.框架.运行状态 import 收工 as _收工
+            _收工(_ep_key, _ep_谁)
         except Exception:                      # noqa: BLE001
             pass
         return False
