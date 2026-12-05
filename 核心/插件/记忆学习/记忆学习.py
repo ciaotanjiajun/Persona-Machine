@@ -276,9 +276,9 @@ def absorb_dropped(rows, uid="", tag="上下文压缩"):
     body = "\n".join("%s：%s" % ("对方" if r.get("role") == "user" else "我",
                                  str(r.get("content"))) for r in rows)
     try:
-        from 核心.框架.对话大脑 import deepseek_quick
+        from 核心.框架.对话大脑 import llm_quick
         question = ASK_DISTILL_MEM % (CFG.get("名字") or "你", body)
-        text = deepseek_quick(question, max_tokens=int(CFG["模型"]["max_tokens"]),
+        text = llm_quick(question, max_tokens=int(CFG["模型"]["max_tokens"]),
                               temperature=0.3) or ""
     except Exception as e:                        # noqa: BLE001
         log("[记忆] 压缩内容提炼失败: %s" % e)
@@ -550,8 +550,8 @@ def _distill_text(text, level):
         return ""
     level = max(1, min(3, int(level or 1)))
     try:
-        from 核心.框架.对话大脑 import deepseek_quick
-        out = deepseek_quick({"压缩一档": ASK_S1, "压缩二档": ASK_S2,
+        from 核心.框架.对话大脑 import llm_quick
+        out = llm_quick({"压缩一档": ASK_S1, "压缩二档": ASK_S2,
                               "压缩三档": ASK_S3}[_LEVEL_KEY[level]] + "\n" + body,
                              max_tokens=320, temperature=0.3) or ""
         out = " ".join(str(out).split()).strip(' "「」')
@@ -911,9 +911,9 @@ def nightly_three():
             return ""
     prompt = ASK_SELF_THREE
     try:
-        from 核心.框架.对话大脑 import deepseek_quick
+        from 核心.框架.对话大脑 import llm_quick
         import re as _re, json as _json
-        raw = deepseek_quick(prompt, max_tokens=200, temperature=0.8) or ""
+        raw = llm_quick(prompt, max_tokens=200, temperature=0.8) or ""
         m = _re.search(r"\[.*\]", raw, _re.S)
         lines = []
         if m:
@@ -1161,7 +1161,7 @@ def _shrink_text(text, keep):
 
 
 def clip(text, budget=None):
-    """单条 prompt（deepseek_quick 那种）超预算时截断。"""
+    """单条 prompt（llm_quick 那种）超预算时截断。"""
     budget = int(budget or budget_chars())
     text = str(text or "")
     if len(text) <= budget:
@@ -1991,7 +1991,7 @@ def summarize(force=False):
         other_lines.append("[%s] %s" % (tag, text))
 
     try:
-        from 核心.框架.对话大脑 import deepseek_quick
+        from 核心.框架.对话大脑 import llm_quick
     except Exception:                             # noqa: BLE001
         return 0
 
@@ -2043,7 +2043,7 @@ def summarize(force=False):
     try:
         # 300 个 token 装不下 revise/merge 的 JSON，会被截断在那里解析失败——
         # 以前就是静默 return 0，样本堆了 200 多条一条经验都没更新。
-        raw = deepseek_quick(prompt, max_tokens=2000, temperature=0.6) or ""
+        raw = llm_quick(prompt, max_tokens=2000, temperature=0.6) or ""
     except Exception as e:                        # noqa: BLE001
         log("[学习] 总结失败: %s" % e)
         return 0

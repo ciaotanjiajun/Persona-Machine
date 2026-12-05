@@ -495,7 +495,7 @@ def compose(instruction, max_tokens=60, temperature=0.9, avoid_repeat=True,
     就会和自己前后矛盾——比如刚催人家快去上班，转头又吃醋"上班和我谁重要"。
     """
     try:
-        from 核心.框架.对话大脑 import deepseek_quick          # 延迟导入，避免循环
+        from 核心.框架.对话大脑 import llm_quick          # 延迟导入，避免循环
         from 通道.消息通道 import tidy_text
     except Exception:                             # noqa: BLE001
         return ""
@@ -537,7 +537,7 @@ def compose(instruction, max_tokens=60, temperature=0.9, avoid_repeat=True,
                 _p = _wl(prompt + extra)
             except Exception:                     # noqa: BLE001
                 _p = prompt + extra
-            text = deepseek_quick(_p, max_tokens=max_tokens,
+            text = llm_quick(_p, max_tokens=max_tokens,
                                   temperature=temperature) or ""
         except Exception as e:                    # noqa: BLE001
             log("[生成] 失败，这条不说: %s" % e)

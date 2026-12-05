@@ -1352,8 +1352,8 @@ def is_reply_to_me(gid, nickname, text, hint=""):
             prompt = _wl(prompt)
     except Exception:                          # noqa: BLE001
         pass
-    from 核心.框架.对话大脑 import deepseek_quick          # 延迟导入，避免循环依赖
-    ans = deepseek_quick(prompt, max_tokens=4, temperature=0.2)
+    from 核心.框架.对话大脑 import llm_quick          # 延迟导入，避免循环依赖
+    ans = llm_quick(prompt, max_tokens=4, temperature=0.2)
     if not ans:
         return False
     yes = ans.strip().startswith("接")
@@ -1511,8 +1511,8 @@ def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
             prompt = _wl(prompt)
     except Exception:                          # noqa: BLE001
         pass
-    from 核心.框架.对话大脑 import deepseek_quick          # 延迟导入，避免循环依赖
-    ans = deepseek_quick(prompt, max_tokens=4, temperature=0.2)
+    from 核心.框架.对话大脑 import llm_quick          # 延迟导入，避免循环依赖
+    ans = llm_quick(prompt, max_tokens=4, temperature=0.2)
     if not ans:
         from 核心.框架.模型判断 import yes_no
         fallback = yes_no("刚才没接上，这条你要接吗？", default=False, tag="群接话(兜底)")

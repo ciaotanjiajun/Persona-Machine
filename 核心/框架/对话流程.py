@@ -853,12 +853,12 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
     (status_text, set_signature, post_qzone, delete_qzone, maybe_write_diary,
      get_history, reset_history, add_lesson, drop_lesson, load_lessons,
      add_memory, MEMORY, DIARY, forget_memory, record_expectation,
-     schedule_text, parse_when, add_reminder, deepseek_balance) = (
+     schedule_text, parse_when, add_reminder, llm_balance) = (
         脑.status_text, 脑.set_signature, 脑.post_qzone, 脑.delete_qzone,
         脑.maybe_write_diary, 脑.get_history, 脑.reset_history, 脑.add_lesson,
         脑.drop_lesson, 脑.load_lessons, 脑.add_memory, 脑.MEMORY, 脑.DIARY,
         脑.forget_memory, 脑.record_expectation, 脑.schedule_text,
-        脑.parse_when, 脑.add_reminder, 脑.deepseek_balance)
+        脑.parse_when, 脑.add_reminder, 脑.llm_balance)
     # menu_text / _title 在段内延迟 import（核心.框架.指令解析），不在这解包
 
     prefix = CFG.get("trigger_prefix")
@@ -1180,7 +1180,7 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
         return False
 
     if cmd in ("余额",):
-        info, err = deepseek_balance()
+        info, err = llm_balance()
         if err:
             send_notice(mtype, target_id,
                      "余额查不到：%s" % err)
@@ -1196,8 +1196,9 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
     if cmd in ("充值",):
         if is_owner:
             err = ""
+            _充值页 = str(CFG["模型"].get("balance_url") or CFG["模型"]["base_url"]).rstrip("/")
             try:
-                subprocess.Popen(["xdg-open", "https://platform.deepseek.com/"],
+                subprocess.Popen(["xdg-open", _充值页],
                                  env=dict(os.environ, DISPLAY=os.environ.get("DISPLAY", ":0")),
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             except Exception as e:            # noqa: BLE001
@@ -1205,10 +1206,10 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
             if err:
                 instr = ("你想在主人电脑上打开模型充值页，但没打开成功，"
                          "原因是「%s」。用一句话告诉他，"
-                         "并把网址 platform.deepseek.com 提一下。" % err)
+                         "让他自己去模型接口的站点充值。" % err)
             else:
-                instr = ("你刚在主人电脑上打开了模型充值页"
-                         "（platform.deepseek.com，左侧「充值」）。"
+                instr = ("你刚在主人电脑上打开了模型接口的站点"
+                         "（让他找「充值」入口）。"
                          "用一句话叫他去充值，充完说一声你给他查余额。")
             send_notice(mtype, target_id, _voice(instr, max_tokens=60))
         return False
@@ -1894,7 +1895,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             user_content += "（他发来的是 B 站视频链接，内容你已经看过了，见上面那一段）"
         elif _bili_link:
             user_content += "（他发来的是一个 B 站视频链接，你这会儿没点开）"
-        # 普通网页链接：照官方 deepseek_read_url 的做法，先把正文抓下来再让她说话
+        # 普通网页链接：照官方 read_url 工具的做法，先把正文抓下来再让她说话
         if text and not _bili_link:
             _u = re.search(r"https?://\S+", text)
             if _u:

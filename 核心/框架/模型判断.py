@@ -42,7 +42,7 @@ def _extract_json(text):
 def _query(instruction, format_hint, max_tokens=120):
     """问模型要一个 JSON 结论；失败返回 None。"""
     try:
-        from 核心.框架.对话大脑 import deepseek_quick          # 延迟导入，避免循环
+        from 核心.框架.对话大脑 import llm_quick          # 延迟导入，避免循环
     except Exception:                             # noqa: BLE001
         return None
 
@@ -56,7 +56,7 @@ def _query(instruction, format_hint, max_tokens=120):
     except Exception:                       # noqa: BLE001
         pass
     try:
-        text = deepseek_quick(prompt, max_tokens=max_tokens, temperature=0.7)
+        text = llm_quick(prompt, max_tokens=max_tokens, temperature=0.7)
     except Exception as e:                        # noqa: BLE001
         log("[判断] 调用失败: %s" % e)
         return None

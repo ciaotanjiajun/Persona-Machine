@@ -916,13 +916,13 @@ def _bed_time(blocks):
 def _ask_plan():
     """问模型要今天的一整天；两次都不成，就返回空（不塞任何预设）。"""
     try:
-        from 核心.框架.对话大脑 import deepseek_quick
+        from 核心.框架.对话大脑 import llm_quick
     except Exception as e:                        # noqa: BLE001
         log("[日程] 拿不到模型: %s" % e)
         return []
     prompt = _plan_prompt()
     for attempt in (1, 2, 3, 4):
-        text = deepseek_quick(prompt, max_tokens=1200, temperature=0.9)
+        text = llm_quick(prompt, max_tokens=1200, temperature=0.9)
         if not text:
             log("[日程] 第 %d 次问模型，没回话" % attempt)
             continue

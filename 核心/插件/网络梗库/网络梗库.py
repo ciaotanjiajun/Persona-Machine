@@ -20,7 +20,7 @@ from 系统 import 桌面能力 as gui
 from 核心.框架.指令解析 import find_app, gui_action, gui_help, is_browser_intent, local_client_for
 from 系统.桌面能力 import app_pids, close_local_app, focus_window_of, open_local_app_ex
 from 通道.消息通道 import friend_uins, get_self_qq, onebot_api, send_image, send_text, tidy_text, post_qzone
-from 核心.框架.对话大脑 import deepseek_quick, deepseek_chat
+from 核心.框架.对话大脑 import llm_quick, llm_chat
 from 核心.插件.记忆学习.记忆学习 import _tokenize, MEMORY, DIARY
 from 核心.插件.生活现场.生活现场 import current_activity
 from 核心.框架.模型判断 import want_picture as _want_picture
@@ -1069,7 +1069,7 @@ def do_auto_qzone_comment():
         content = (feed.get("content") or "").replace("\n", " ")
         cap = int(cfg["max_chars"] or 30)
         prompt = ASK_COMMENT % (used_today, content)
-        text = tidy_text(deepseek_quick(prompt, max_tokens=80, temperature=0.9) or "")
+        text = tidy_text(llm_quick(prompt, max_tokens=80, temperature=0.9) or "")
         text = text.replace("\n", " ").strip()
         if len(text) < 2:
             continue
@@ -1374,10 +1374,10 @@ def _do_bili_play(owner, used=0):
 
     # 有时候她真想插一嘴：弹幕（短）或评论（长一点）。都有每日上限，宁可少。
     try:
-        from 核心.框架.对话大脑 import deepseek_quick
+        from 核心.框架.对话大脑 import llm_quick
         弹 = "；".join([str(x) for x in (详.get("弹幕") or [])][:12])
         if random.random() < 0.3 and _bili.还剩("danmaku") > 0:
-            短 = deepseek_quick(
+            短 = llm_quick(
                 "你在 B 站看「%s」（UP 主 %s）。简介：%s\n弹幕里在说：%s\n"
                 "写一条**弹幕**发出去：不超过 20 个字，像真人看的时候随口一句，"
                 "别写「哈哈」这种废话、别客套、别带引号，只输出这一句。"
@@ -1387,7 +1387,7 @@ def _do_bili_play(owner, used=0):
             if 短 and len(短) <= 30 and _bili.发弹幕(详.get("aid") or 详.get("bvid"), 短):
                 做.append("发了条弹幕：「%s」" % 短)
         elif random.random() < 0.2 and _bili.还剩("comment") > 0:
-            评 = deepseek_quick(
+            评 = llm_quick(
                 "你在 B 站看完「%s」（UP 主 %s）。简介：%s\n弹幕里在说：%s\n"
                 "写一条视频评论：一句到两句，像真人看完随口说的，别提自己是 AI，"
                 "别客套、别求关注，只输出评论正文。"
@@ -1405,8 +1405,8 @@ def _do_bili_play(owner, used=0):
     情报 = _bili.说明(详)
     文案 = ""
     try:
-        from 核心.框架.对话大脑 import deepseek_quick
-        文案 = deepseek_quick(
+        from 核心.框架.对话大脑 import llm_quick
+        文案 = llm_quick(
             "你刚在 B 站刷到这条，想私信发给老主顾（他也在 B 站）。\n%s\n"
             "按你的口气说一两句：说清是什么、你觉得哪儿有意思，别念数据、"
             "别列清单、别提 AI，也别写「分享」这种词。只输出这一两句。"
@@ -1437,7 +1437,7 @@ def _do_bili_play(owner, used=0):
     # B 站上主动留痕：够有意思就发条动态（公开动作，有每日上限）
     try:
         if 文案 and random.random() < float(cfg_get("生活现场.auto.bili.post_dynamic_p") or 0.25):
-            动 = deepseek_quick(
+            动 = llm_quick(
                 "把这条视频写成一条你自己的 B 站动态：两三句，口语，"
                 "带上你自己的想法，最后贴链接 %s。别用「分享」这个词、别提 AI。"
                 % (详.get("链接") or ""), max_tokens=140, temperature=0.9)
@@ -1468,7 +1468,7 @@ OWN_UI = ("小u同学", "uos-ai", "uos ai", "deepin ai", "uosai",
           "ai 助手", "agent")
 
 def _ask_json(prompt, max_tokens=120):
-    raw = deepseek_quick(prompt, max_tokens=max_tokens, temperature=0.7)
+    raw = llm_quick(prompt, max_tokens=max_tokens, temperature=0.7)
     raw = (raw or "").strip().strip("`")
     m = re.search(r"\{.*\}", raw, re.S)
     if not m:
@@ -1548,7 +1548,7 @@ def share_text(intel, trail, owner, app_hint=""):
     forbidden = (_chat_words(owner) - onscreen) - _SHARE_STOP
     text = ""
     for attempt in range(2):
-        raw = deepseek_quick(_share_prompt(intel, trail, app_hint, retry=attempt > 0),
+        raw = llm_quick(_share_prompt(intel, trail, app_hint, retry=attempt > 0),
                              max_tokens=180, temperature=0.8) or ""
         text = tidy_text(raw).replace("\n", " ").strip()
         if not text:
@@ -2123,7 +2123,7 @@ def gen_auto_text(instruction, limit=None, max_tokens=None):
         {"role": "user", "content": instruction},
     ]
     try:
-        text = deepseek_chat(messages, max_tokens=max_tokens) or ""
+        text = llm_chat(messages, max_tokens=max_tokens) or ""
     except Exception as e:                          # noqa: BLE001
         log("自动生成内容失败: %s" % e)
         return ""
@@ -2221,7 +2221,7 @@ def do_auto_qzone():
                      + "".join("- %s\n" % x for x in _recent))
     if material:
         prompt = ASK_QZONE % (material, act_line)
-        text = tidy_text(deepseek_quick(
+        text = tidy_text(llm_quick(
             prompt, max_tokens=int(CFG["模型"]["max_tokens"]),
             temperature=0.9) or "")
     else:

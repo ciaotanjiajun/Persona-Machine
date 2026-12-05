@@ -292,8 +292,8 @@ def web_fetch(url, timeout=30):
         return ""
 
 
-def deepseek_balance():
-    """查账户余额。接口地址可配（`deepseek.balance_url`），没配就按 base_url 推。"""
+def llm_balance():
+    """查账户余额。接口地址可配（`模型.balance_url`），没配就按 base_url 推。"""
     key = CFG["模型"].get("api_key", "").strip()
     if not key:
         return None, "没配置 API Key"
@@ -328,7 +328,7 @@ def deepseek_balance():
             "granted": b.get("granted_balance"),
             "topped": b.get("topped_up_balance")}, None
 
-def deepseek_chat(messages, max_tokens=None):
+def llm_chat(messages, max_tokens=None):
     messages = [({"role": "system", "content": _name_fixed(m.get("content") or "")}
                  if m.get("role") == "system" else m) for m in messages]
     key = CFG["模型"].get("api_key", "").strip()
@@ -363,7 +363,7 @@ def deepseek_chat(messages, max_tokens=None):
 def _thinking_param(mode):
     """要不要关掉"思考"。
 
-    推理模型（deepseek-v4 这类）在中转站上会把 max_tokens 全用在推理上，
+    推理模型（带思考的那类）在中转站上会把 max_tokens 全用在推理上，
     判定只要两个字的场景正文就是空的。支持 {"thinking":{"type":"disabled"}}。
     """
     mode = str(mode or "auto").strip().lower()
@@ -396,7 +396,7 @@ FAST_COOLDOWN = {"until": 0.0, "hits": 0}
 FAST_COOLDOWN_SECONDS = 45
 
 
-def deepseek_quick(prompt, max_tokens=8, temperature=0.2):
+def llm_quick(prompt, max_tokens=8, temperature=0.2):
     """轻量调用：判定要不要接话、提炼记忆这类短任务。"""
     if time.time() < FAST_COOLDOWN["until"]:
         return ""
@@ -423,7 +423,7 @@ def deepseek_quick(prompt, max_tokens=8, temperature=0.2):
         payload["thinking"] = _th
     # 502/503/504/断连是中转站抖一下，过几秒就活 —— 主回复路径 _调模型带重试 早就在退避重试，
     # 这条判断路径以前一次失败就返回空（读空气拿到空 → 兜底「不接」），等于她一抖就装死。
-    # 2026-12-05 用户：「我发消息都不回复」——81 次 deepseek_quick 失败里大半是 502。
+    # 2026-12-05 用户：「我发消息都不回复」——81 次 llm_quick 失败里大半是 502。
     # 退避 2s / 5s 两次，短判定不能像正文那样等 5/15/30 秒。
     _可重试 = ("timed out", "timeout", "temporarily", "connection reset",
                "connection aborted", "remote end closed", "502", "503", "504")
@@ -446,7 +446,7 @@ def deepseek_quick(prompt, max_tokens=8, temperature=0.2):
         if FAST_COOLDOWN["hits"] % 10 == 1:
             log("[限流] 中转站 429，短任务停 %d 秒（累计 %d 次）"
                 % (FAST_COOLDOWN_SECONDS, FAST_COOLDOWN["hits"]))
-    log("deepseek_quick 失败: %s" % e)
+    log("llm_quick 失败: %s" % e)
     return ""
 
 def maybe_auto_memory(key, uid, hist):
@@ -482,7 +482,7 @@ def _summarize_memory(uid, hist):
         "没有新事实就什么都不输出。\n\n"
         "已有记忆：\n%s\n\n聊天记录：\n%s" % ("\n".join(existing) or "（无）", convo)
     )
-    out = deepseek_quick(prompt, max_tokens=180, temperature=0.2)
+    out = llm_quick(prompt, max_tokens=180, temperature=0.2)
     added = 0
     for line in (out or "").splitlines():
         line = line.strip(" -•·\t*0123456789.、")
@@ -710,7 +710,7 @@ def _write_diary(uid, hist, reason):
            old or "（还没有）")
     )
     # 日记写多长是她自己的事，不设字数；这里只是接口的令牌上限
-    raw = (deepseek_quick(prompt, max_tokens=3000, temperature=0.8) or "").strip()
+    raw = (llm_quick(prompt, max_tokens=3000, temperature=0.8) or "").strip()
     raw = re.sub(r"^```[a-zA-Z]*\s*|```$", "", raw, flags=re.M).strip()
     page, text = None, ""
     try:                      # AI 直接给的带注释 YAML：能解析就用原文写盘
@@ -1407,7 +1407,7 @@ def light_turn(messages, uid=""):
     """普通聊天回复：给 web_search 和梗词典，最多两轮。"""
     tools = [WEB_SEARCH_TOOL, MEME_TOOL]
     for _ in range(2):
-        msg = deepseek_raw(messages, tools=tools)
+        msg = llm_raw(messages, tools=tools)
         if not msg:
             log("[生成] 接口没给正文（重试过了），这次拿不到回复")
             return ""
@@ -1436,7 +1436,7 @@ def light_turn(messages, uid=""):
             else:
                 out = web_search_tool_run(args.get("query"))
             messages.append({"role": "tool", "tool_call_id": call.get("id"), "content": out})
-    msg = deepseek_raw(messages, tools=None)
+    msg = llm_raw(messages, tools=None)
     return (msg.get("content") or "").strip() or "……"
 
 def apps_prompt():
@@ -1501,7 +1501,7 @@ def _调模型带重试(url, payload, key, 尝试=4):
     return None
 
 
-def deepseek_raw(messages, tools=None):
+def llm_raw(messages, tools=None):
     messages = [({"role": "system", "content": _name_fixed(m.get("content") or "")}
                  if m.get("role") == "system" else m) for m in messages]
     key = CFG["模型"].get("api_key", "").strip()
@@ -1673,7 +1673,7 @@ def agent_turn(messages, key, mtype, target_id, uid="", goal=""):
     rounds = int(cfg["max_rounds"] or 3)
     used = []                       # 这一轮走过哪几步：成功就记成路线
     for _ in range(rounds + 1):
-        msg = deepseek_raw(messages, tools=_tools_now())
+        msg = llm_raw(messages, tools=_tools_now())
         if not msg:
             log("[生成] 接口没给正文（重试过了），这次拿不到回复")
             _route_result(goal, used, "")
@@ -2997,7 +2997,7 @@ def handle_message(event, sem):
             return
 
         if cmd in ("余额",):
-            info, err = deepseek_balance()
+            info, err = llm_balance()
             if err:
                 send_notice(mtype, target_id, "余额查不到：%s" % err)
             else:
@@ -3012,18 +3012,19 @@ def handle_message(event, sem):
         if cmd in ("充值",):
             if is_owner:
                 err = ""
+                _充值页 = str(CFG["模型"].get("balance_url") or CFG["模型"]["base_url"]).rstrip("/")
                 try:
-                    subprocess.Popen(["xdg-open", "https://platform.deepseek.com/"],
+                    subprocess.Popen(["xdg-open", _充值页],
                                      env=dict(os.environ, DISPLAY=os.environ.get("DISPLAY", ":0")),
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 except Exception as e:            # noqa: BLE001
                     err = str(e)
                 if err:
                     send_notice(mtype, target_id,
-                                "充值页没打开：%s（自己去 platform.deepseek.com）" % err)
+                                "充值页没打开：%s（自己去模型接口的站点充）" % err)
                 else:
                     send_notice(mtype, target_id,
-                                "打开了充值页：platform.deepseek.com，左侧「充值」。")
+                                "打开了充值页：模型接口站点，找到「充值」。")
             return
 
         if cmd in ("日程",):
@@ -3590,7 +3591,7 @@ def handle_message(event, sem):
                 user_content += "（他发来的是 B 站视频链接，内容你已经看过了，见上面那一段）"
             elif _bili_link:
                 user_content += "（他发来的是一个 B 站视频链接，你这会儿没点开）"
-            # 普通网页链接：照官方 deepseek_read_url 的做法，先把正文抓下来再让她说话
+            # 普通网页链接：照官方 read_url 工具的做法，先把正文抓下来再让她说话
             if text and not _bili_link:
                 _u = re.search(r"https?://\S+", text)
                 if _u:
