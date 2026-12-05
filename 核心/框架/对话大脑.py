@@ -424,8 +424,11 @@ def llm_quick(prompt, max_tokens=8, temperature=0.2):
     # 这条判断路径以前一次失败就返回空（读空气拿到空 → 兜底「不接」），等于她一抖就装死。
     # 2026-12-05 用户：「我发消息都不回复」——81 次 llm_quick 失败里大半是 502。
     # 退避 2s / 5s 两次，短判定不能像正文那样等 5/15/30 秒。
+    # eof/ssl 断连（UNEXPECTED_EOF_WHILE_READING）也是抖一下，得进重试表 ——
+    # 2026-12-05 日志里 deepseek_quick 就这么一次没接话。
     _可重试 = ("timed out", "timeout", "temporarily", "connection reset",
-               "connection aborted", "remote end closed", "502", "503", "504")
+               "connection aborted", "remote end closed", "502", "503", "504",
+               "eof", "ssl", "handshake")
     last = ""
     for _i in range(3):
         try:
@@ -1454,9 +1457,11 @@ def apps_prompt():
 
 # 中转站时不时抽一下（502/503/504/超时）：一次失败就沉默，等于她一抖就装死。
 # 这三种是「服务临时不可用」，过几秒就活；429/400 这种重试也没用，不重试。
+# eof/ssl/handshake 是 TLS 层抖（UNEXPECTED_EOF / handshake timeout），同样要退避重试。
 _可重试码 = (502, 503, 504)
 _可重试异常 = ("timed out", "timeout", "temporarily", "connection reset",
-              "connection aborted", "remote end closed")
+              "connection aborted", "remote end closed",
+              "eof", "ssl", "handshake")
 
 
 def _调模型带重试(url, payload, key, 尝试=4):

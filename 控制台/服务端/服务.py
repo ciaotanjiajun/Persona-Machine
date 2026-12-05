@@ -2494,6 +2494,12 @@ def 取色(强制=False):
 
 def 构建号():
     """页面每隔几秒问一次：这个数变了就整页刷（改了文件不用手动 F5）。"""
+    # 优先 Flutter 构建产物的 index.html
+    flutter入口 = os.path.join(本层, "客户端", "build", "web", "index.html")
+    try:
+        return int(os.stat(flutter入口).st_mtime)
+    except OSError:
+        pass
     try:
         return int(os.stat(os.path.join(本层, "index.html")).st_mtime)
     except OSError:
@@ -2534,6 +2540,14 @@ def 验csrf(值):
 
 
 def 页面():
+    # 优先 Flutter 构建产物（客户端/build/web/index.html）
+    flutter入口 = os.path.join(本层, "客户端", "build", "web", "index.html")
+    try:
+        with open(flutter入口, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        pass
+    # 兜底：老 HTML
     try:
         with open(os.path.join(本层, "index.html"), encoding="utf-8") as f:
             return (f.read()
@@ -2717,6 +2731,42 @@ def 网页(端口=0, 地址="", 开浏览器=True):
                                            ensure_ascii=False))
             if 路 in ("/", "/index.html"):
                 return self._回(页面(), "text/html; charset=utf-8")
+            # Flutter 构建产物：/main.dart.js /flutter.js /assets/... 等静态文件
+            # 只从 客户端/build/web/ 里取，防穿目录（绝不拿 路 拼绝对路径）。
+            flutter根 = os.path.join(本层, "客户端", "build", "web")
+            if os.path.isdir(flutter根) and 路 != "/" and not 路.startswith("/api/"):
+                相对 = 路.lstrip("/")
+                if 相对 and not 相对.startswith("..") and not os.path.isabs(相对):
+                    实际 = os.path.normpath(os.path.join(flutter根, 相对))
+                    if 实际.startswith(os.path.normpath(flutter根) + os.sep):
+                        if os.path.isfile(实际):
+                            类型表 = {
+                                ".js": "text/javascript; charset=utf-8",
+                                ".html": "text/html; charset=utf-8",
+                                ".css": "text/css; charset=utf-8",
+                                ".json": "application/json",
+                                ".png": "image/png",
+                                ".jpg": "image/jpeg",
+                                ".svg": "image/svg+xml",
+                                ".ico": "image/x-icon",
+                                ".woff2": "font/woff2",
+                                ".wasm": "application/wasm",
+                                ".ttf": "font/ttf",
+                                ".otf": "font/otf",
+                            }
+                            扩 = os.path.splitext(实际)[1].lower()
+                            类型 = 类型表.get(扩, "application/octet-stream")
+                            try:
+                                with open(实际, "rb") as f:
+                                    原 = f.read()
+                            except OSError:
+                                return self.send_error(404)
+                            self.send_response(200)
+                            self.send_header("Content-Type", 类型)
+                            self.send_header("Cache-Control", "no-store, must-revalidate")
+                            self.send_header("Content-Length", str(len(原)))
+                            self.end_headers()
+                            return self._写(原)
             if 路.startswith("/assets/"):
                 表 = {"material.js": ("text/javascript; charset=utf-8", "material.js"),
                       "material-symbols-rounded.woff2": ("font/woff2",
