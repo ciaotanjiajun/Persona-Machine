@@ -675,21 +675,10 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
             if not (text or "").strip():
                 return False
             if _is_cmd:
+                # menu_text 12-03 已随「不要菜单」砍掉，这里曾漏删：import 必失败、
+                # except 吞掉后 return False——帮助/菜单/指令 在群里永远没人回。
+                # 现在没有菜单可渲染，这句就当普通话交给 LLM。
                 log("[指令] 主人发的指令，跳过读空气")
-                _cmd_now = (_strip_my_mentions(text, self_id).strip()
-                            if mtype == "group" else str(text or "").strip())
-                if _cmd_now in ("帮助", "菜单", "指令"):
-                    _tid = (event.get("group_id") if mtype == "group"
-                            else event.get("user_id"))
-                    try:
-                        from 核心.框架.指令解析 import menu_text
-                        if ctx.is_owner:
-                            send_notice(mtype, _tid, menu_text())
-                        else:
-                            send_notice(mtype, _tid, "🎀 我只听主人的，指令表不外借。")
-                    except Exception as e:            # noqa: BLE001
-                        log("[指令] 菜单渲染失败: %s" % e)
-                    return False
             if quote_me:
                 log("[引用] 有人引用了她的话，交给读空气判断")
             addressed = bool(ctx.is_owner)
@@ -851,19 +840,12 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
     import os
     import re
     import time
-    import threading
     import subprocess
-    # 对话大脑的指令功能函数（动态取，避免逐个 import）
-    (status_text, set_signature, post_qzone, delete_qzone, maybe_write_diary,
-     get_history, reset_history, add_lesson, drop_lesson, load_lessons,
-     add_memory, MEMORY, DIARY, forget_memory, record_expectation,
-     schedule_text, parse_when, add_reminder, llm_balance) = (
-        脑.status_text, 脑.set_signature, 脑.post_qzone, 脑.delete_qzone,
-        脑.maybe_write_diary, 脑.get_history, 脑.reset_history, 脑.add_lesson,
-        脑.drop_lesson, 脑.load_lessons, 脑.add_memory, 脑.MEMORY, 脑.DIARY,
-        脑.forget_memory, 脑.record_expectation, 脑.schedule_text,
-        脑.parse_when, 脑.add_reminder, 脑.llm_balance)
-    # menu_text / _title 在段内延迟 import（核心.框架.指令解析），不在这解包
+    # 指令的实现都在 指令面板 插件里（调指令 派发）；这里只留没有插件的
+    # 充值/日程/忘记 三个分支，它们用到的函数动态取。
+    forget_memory = 脑.forget_memory
+    schedule_text = 脑.schedule_text
+    # _title 在段内延迟 import（核心.框架.指令解析），不在这解包
 
     # 触发词检查要按「剥掉 @机器人 之后」的正文判：群里「@机器人 触发词指令」
     # 原文以 @ 开头、startswith 触发词永远 False，整条被 return False 静默丢掉。
@@ -937,270 +919,25 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
             return ("%s %s%s" % (e, n, (" · " + x) if x else "")) + "\n" + "─" * 20
 
     # ---- 插件指令钩子：先让 @on_command 插件接，谁返回 dict 谁短路 ----
+    # ctx.cmd/key/… 必须在派发前就位：插件全靠 ctx.cmd 切参数、ctx.key 找会话，
+    # 以前这两项到段尾（return True 前）才写，指令插件一碰就 AttributeError，
+    # 被 _跑 吞掉后静默落到内置分支——插件成了摆设、内置成了影子正本。
+    ctx.cmd = cmd
+    ctx.key = key
+    ctx.is_owner = is_owner
+    ctx.target_id = target_id
+    ctx.text = text
     try:
         from 核心.框架.插件加载器 import 取加载器
         _插件回 = 取加载器().调指令(cmd, ctx)
         if isinstance(_插件回, dict):
-            return False      # 插件已处理（或已发通知），不再走下面的原指令分支
+            return False      # 插件已处理（或已发通知），不再走下面的内置分支
     except Exception as e:                        # noqa: BLE001
         log("[插件] 指令钩子调度出错: %s" % e)
 
-    if cmd in ("更新梗库", "更新梗词典"):
-        if not is_owner:
-            send_notice(mtype, target_id, "🔒 这个只有主人能开。")
-            return False
-        send_notice(mtype, target_id, "📚 去拉新词库了，十几兆，稍等。")
-
-        def _upd():
-            try:
-                from 核心.框架.能力 import 取能力
-                _udb = 取能力("梗.update_db")
-                if not _udb:
-                    send_text("private", str((CFG.get("owners") or [""])[0]),
-                              "📚 梗词典插件没装。")
-                    return
-                ok, msg = _udb()
-                send_text("private", str((CFG.get("owners") or [""])[0]),
-                          ("📚 " if ok else "📚 没成：") + msg)
-            except Exception as e:            # noqa: BLE001
-                log("[梗百科] 更新失败: %s" % e)
-                send_text("private", str((CFG.get("owners") or [""])[0]),
-                          "📚 更新出错了：%s" % e)
-
-        threading.Thread(target=_upd, daemon=True, name="meme-update").start()
-        return False
-
-    if cmd in ("她的私梗", "私梗"):
-        try:
-            from 核心.框架.能力 import 取能力
-            _or = 取能力("梗.own_report")
-            send_notice(mtype, target_id, _or() if _or else "私梗插件没装。")
-        except Exception as e:                # noqa: BLE001
-            log("[梗百科] 私梗清单失败: %s" % e)
-            send_notice(mtype, target_id, "📚 私梗读不出来：%s" % e)
-        return False
-
-    if cmd in ("帮助", "菜单", "指令"):
-        try:
-            from 核心.框架.指令解析 import menu_text
-            if is_owner:
-                send_notice(mtype, target_id, menu_text())
-            else:
-                send_notice(mtype, target_id, "🎀 我只听主人的，指令表不外借。")
-        except Exception as e:                        # noqa: BLE001
-            log("[指令] 菜单渲染失败: %s" % e)
-        return False
-
-    if cmd in ("状态",):
-        # 状态类指令：只有主人能看到输出，其他人不回
-        if is_owner:
-            send_notice(mtype, target_id,
-                      _voice("", _title("📊", "状态",
-                                    time.strftime("%m-%d %H:%M")) + "\n" + status_text()))
-        else:
-            log("[权限] 非主人 %s 发了状态指令，已忽略" % event.get("user_id"))
-        return False
-
-    if is_owner:
-        for prefix in ("改签名", "签名"):
-            if cmd.startswith(prefix):
-                value = cmd[len(prefix):].strip(" :：")
-                if not value:
-                    send_notice(mtype, target_id,
-                              "没说要改成什么。")
-                    return False
-                ok, info = set_signature(value)
-                if ok:
-                    out = "已改签名：%s" % info
-                else:
-                    out = "改签名没改成：%s" % info
-                send_notice(mtype, target_id, out)
-                return False
-
-        for prefix in ("发说说", "说说"):
-            if cmd.startswith(prefix):
-                value = cmd[len(prefix):].strip(" :：")
-                if not value:
-                    send_notice(mtype, target_id,
-                              "没说要写什么。")
-                    return False
-                ok, info = post_qzone(value, routine=True)  # 老主顾当场让发的
-                if ok:
-                    out = "已发说说：%s" % info
-                else:
-                    out = "说说没发出去：%s" % info
-                send_notice(mtype, target_id, out)
-                return False
-
-        for prefix in ("删说说",):
-            if cmd.startswith(prefix):
-                tid = text[len(prefix):].strip(" :：")
-                ok, info = delete_qzone(tid)
-                if ok:
-                    out = "已删说说：%s" % info
-                else:
-                    out = "说说没删掉：%s" % info
-                send_notice(mtype, target_id, out)
-                return False
-
-    if cmd in ("上下文", "上下文用量", "用量"):
-        if is_owner:
-            try:
-                from 核心.框架.能力 import 取能力
-                _cu = 取能力("记忆.context_usage")
-                u = _cu() if _cu else {}
-                window = u.get("模型上限") or 0
-                used = u.get("总字数") or 0
-                warn = u.get("压缩阈值", 0.8)
-                pct = ("%.2f" % (used * 100.0 / window)).rstrip("0").rstrip(".") if window else "0"
-                send_notice(mtype, target_id,
-                          _title("📈", "上下文用量") + "\n"
-                          + "已用 %s 字 ≈ %s token，占上限 %s 的 %s%%\n"
-                          "到 %s 也就是八成时开始自动压缩"
-                          % ("{:,}".format(used), "{:,}".format(used),
-                             "{:,}".format(window), pct,
-                             "{:,}".format(int(window * warn))))
-            except Exception as e:                        # noqa: BLE001
-                log("[上下文] 查询失败: %s" % e)
-        return False
-    if cmd in ("重置对话", "清空对话"):
-        maybe_write_diary(key, event.get("user_id"),
-                          list(get_history(key)), "reset", force=True)
-        reset_history(key)
-        send_notice(mtype, target_id, "这段对话的记忆清空了。")
-        return False
-
-    uid = str(event.get("user_id") or "")
-    for prefix in ("教 ", "教："):
-        if cmd.startswith(prefix):
-            body = text[len(prefix):].strip(" :：，,")
-            n, dup = add_lesson(body)
-            if dup:
-                instr = ("老主顾又教了你一条你早就会的经验。用一句话应一声，"
-                         "别显得不耐烦也别啰嗦。")
-            elif n:
-                send_notice(mtype, target_id, "收下了，现在攒着第 %d 条。" % n)
-            else:
-                send_notice(mtype, target_id, "太空或没内容，没收。")
-            return False
-
-    for prefix in ("示范 ", "示范："):
-        if cmd.startswith(prefix):
-            body = text[len(prefix):].strip(" :：，,")
-            ok = record_expectation(body, "来自 %s" % uid)
-            send_notice(mtype, target_id, "收下了。" if ok else "没说清要示范什么。")
-            return False
-
-    if text.strip() in ("/示范", "#示范", "／示范"):
-        send_notice(mtype, target_id, "/示范 不带内容，示范不了。")
-        return False
-
-    if text.strip() in ("/教", "#教", "／教"):
-        lessons = load_lessons()
-        if not lessons:
-            send_notice(mtype, target_id,
-                      "现在一条经验都没有。")
-            return False
-        lines = ["%d. %s" % (i + 1, x) for i, x in enumerate(lessons)]
-        # 经验不再设条数上限，清单会很长：分条发，别截断也别撑爆一条消息
-        head = _title("📚", "经验", "%d 条" % len(lessons))
-        send_notice(mtype, target_id, head)
-        _buf = ""
-        for ln in lines:
-            if len(_buf) + len(ln) + 1 > 1200:
-                send_notice(mtype, target_id, _buf)
-                _buf = ""
-            _buf += ln + "\n"
-        if _buf.strip():
-            send_notice(mtype, target_id, _buf)
-        return False
-
-    for prefix in ("忘教 ", "忘教："):
-        if cmd.startswith(prefix):
-            arg = text[len(prefix):].strip()
-            if not arg.isdigit():
-                send_notice(mtype, target_id, "没给序号，写法是 /忘教 序号。")
-                return False
-            item = drop_lesson(int(arg))
-            if item:
-                send_notice(mtype, target_id, "删了：%s" % item)
-            else:
-                send_notice(mtype, target_id, "没有第 %s 条。" % arg)
-            return False
-
-    for prefix in ("记住",):
-        if cmd.startswith(prefix):
-            fact = text[len(prefix):].strip(" :：，,")
-            if not fact:
-                send_notice(mtype, target_id, "没说要记什么。")
-                return False
-            n = add_memory(uid, fact)
-            if n > 0:
-                log("[记忆] %s -> %s" % (uid, fact))
-                send_notice(mtype, target_id, "记下了，这是第 %d 条。" % n)
-            elif n == -1:
-                send_notice(mtype, target_id, "这条记过了。")
-            else:
-                send_notice(mtype, target_id, "没记成。")
-            return False
-
-    if cmd in ("记忆",):
-        items = MEMORY.get(uid) or []
-        if not items:
-            send_notice(mtype, target_id,
-                      "一条都没记。")
-            return False
-        cap = int(cfg_get("记忆学习.memory_max_per_user"))
-        recent = sorted(items, key=lambda x: float(x.get("last_used") or 0))[:]
-        cap_text = ("上限 %d" % cap) if cap else "不限条数"
-        lines = ["共 %d 条，%s，这里列最近提过的 %d 条："
-                 % (len(items), cap_text, len(recent))]
-        for i, it in enumerate(recent, 1):
-            age = (time.time() - float(it.get("last_used") or 0)) / 86400
-            lines.append("%d. %s（%.0f 天前提过）" % (i, it["text"], age))
-        send_notice(mtype, target_id,
-                  _voice("", _title("🧠", "记忆", "%d 条" % len(items))
-                         + "\n" + "\n".join(lines)))
-        return False
-
-    if cmd in ("日记",):
-        items = DIARY.get(uid) or []
-        if not items:
-            send_notice(mtype, target_id,
-                      "还没给自己写过日记。")
-            return False
-        body = "\n\n".join("%s\n%s" % (it.get("date", ""), it["text"]) for it in items)
-        send_notice(mtype, target_id,
-                  _voice("", _title("📖", "日记", "%d 篇" % len(items))
-                         + "\n" + body))
-        return False
-
-    if cmd in ("写日记",):
-        maybe_write_diary(key, uid, list(get_history(key)), "manual", force=True)
-        send_notice(mtype, target_id,
-                  "写好了。")
-        return False
-
-    if cmd in ("换日程",):
-        send_notice(mtype, target_id,
-                 _voice("", _title("🔄", "换日程", time.strftime("%m-%d %H:%M"))
-                        + "\n" + schedule_text(force_new=True)))
-        return False
-
-    if cmd in ("余额",):
-        info, err = llm_balance()
-        if err:
-            send_notice(mtype, target_id,
-                     "余额查不到：%s" % err)
-        else:
-            send_notice(mtype, target_id,
-                     _voice("", _title("💰", "余额")
-                            + "\n余额 %s %s\n其中充值 %s，赠送 %s\n账户可用：%s"
-                            % (info["total"], info["currency"], info["topped"],
-                               info["granted"],
-                               "是" if info["available"] else "否（已欠费）")))
-        return False
-
+    # （更新梗库/私梗/状态/帮助 等指令已全部由 指令面板 插件实现，不再内置影子分支
+    #  ——插件被「插件 停用 X」关掉就该真的不响，留内置会让停用变成假成功。
+    #  帮助/菜单/指令 没有插件：12-03「不要菜单」后 menu_text 已删，交给 LLM 直接回。）
     if cmd in ("充值",):
         if is_owner:
             err = ""
@@ -1233,22 +970,9 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
                      "今天没排什么安排。")
         return False
 
-    for prefix in ("提醒",):
-        if cmd.startswith(prefix):
-            arg = cmd[len(prefix):].strip(" :：")
-            when, rest = parse_when(arg)
-            if not when or not rest:
-                send_notice(mtype, target_id,
-                          "格式没写对。写法：/提醒 18:30 吃饭、/提醒 +30m 喝水、"
-                          "/提醒 2026-10-30 09:00 开会。")
-                return False
-            add_reminder(uid, when, rest)
-            send_notice(mtype, target_id,
-                      "记下了：%s %s"
-                      % (time.strftime("%m-%d %H:%M", time.localtime(when)), rest))
-            return False
-
-    forget = re.match(r"^[/#／]忘记\s*(\d+)$", text)
+    # 忘记没有插件版，留内置；按 cmd 认（剥过 @ 的正文）——用 text 的话群里
+    # 「@机器人 /忘记1」永远匹配不上 ^[/#／]忘记。
+    forget = re.match(r"^[/#／]忘记\s*(\d+)$", cmd)
     if forget:
         idx = int(forget.group(1)) - 1
         item = forget_memory(uid, idx)
@@ -1259,12 +983,7 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
         return False
 
     # ---- 活人感：静默期 / 刷屏收尾 / 忙闲敷衍 / 睡觉装死 ----
-    # 不是指令：交给 LLM
-    ctx.cmd = cmd
-    ctx.key = key
-    ctx.is_owner = is_owner
-    ctx.target_id = target_id
-    ctx.text = text
+    # 不是指令：交给 LLM（ctx.cmd/key 等在上面派发前已写好）
     return True
 
 

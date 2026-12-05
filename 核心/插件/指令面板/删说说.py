@@ -31,7 +31,8 @@ class 删说说(插件):
                 return (e + " " + n + ((" · " + x) if x else "")) + "\n" + "─" * 20
         _ = (time, log, cfg_get, key, is_owner, _voice, _title)   # 模板共享解包，各指令按需用
         if not is_owner:
-            return {"已处理": True}
+            # 非主人不删说说，但也不吞话——跟老内置分支一样放给 LLM 接一句
+            return None
         tid = ctx.cmd[len(指令名):].strip(" :：")
         ok, info = 脑.delete_qzone(tid)
         out = ("已删说说：%s" % info) if ok else ("说说没删掉：%s" % info)

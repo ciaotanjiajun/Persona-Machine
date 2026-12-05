@@ -16,6 +16,29 @@ class 示范(插件):
     def c_2296(self, ctx):
         return self._跑(ctx, "示范：")
 
+    @on_command("/示范")
+    def 空0(self, ctx):
+        return self._空参(ctx, "/示范")
+
+    @on_command("#示范")
+    def 空1(self, ctx):
+        return self._空参(ctx, "#示范")
+
+    @on_command("／示范")
+    def 空2(self, ctx):
+        return self._空参(ctx, "／示范")
+
+    def _空参(self, ctx, 指令名):
+        """老内置分支的「/示范 不带内容」提示；带内容的 /示范 xxx 不归这里（落 LLM）。"""
+        rest = (getattr(ctx, "cmd", "") or "")[len(指令名):].strip()
+        if rest:
+            return None
+        import 核心.框架.对话大脑 as 脑
+        mtype = ctx.mtype
+        target_id = ctx.target_id or (ctx.gid or ctx.uid)
+        脑.send_notice(mtype, target_id, "/示范 不带内容，示范不了。")
+        return {"已处理": True}
+
     def _跑(self, ctx, 指令名):
         import time
         import 核心.框架.对话大脑 as 脑
