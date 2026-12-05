@@ -154,6 +154,21 @@ def _截行(rows, budget):
     return "\n".join(rows[cut:])
 
 
+def raw_有艾特(r):
+    """原始消息里有没有 @（不管 @ 的是谁）——判断接否的两处提示都要用。
+
+    以前两处各写了一份嵌套函数，逻辑漂过一回（一边 `"@" in s or "CQ:at" in s`
+    一边拆两个 if），收成一处。
+    """
+    s = str(r or "")
+    if "@" in s or "CQ:at" in s:
+        return True
+    if isinstance(r, list):
+        return any(isinstance(x, dict) and x.get("type") == "at"
+                   for x in r)
+    return False
+
+
 def 阶段_预处理(ctx: 消息上下文) -> bool:
     """handle_message 预处理段（原 1878-2118）：好友提示拦截 + 媒体落地 + 归档 +
     重复检测 + 打断 epoch + 跨频道感知 + 群记账 + @识别。
@@ -554,16 +569,8 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
             _sg = _sit_fn()
             _quiet = _sg.get("phase") in ("sleep", "busy") or _sg.get("wind_down")
 
-            def _raw_有艾特_1(r):
-                s = str(r or "")
-                if "@" in s or "CQ:at" in s:
-                    return True
-                if isinstance(r, list):
-                    return any(isinstance(x, dict) and x.get("type") == "at"
-                               for x in r)
-                return False
             _irt_hint = ""
-            if _raw_有艾特_1(raw) and not at_me:
+            if raw_有艾特(raw) and not at_me:
                 _irt_hint = "这条 @ 的是别人，不是叫你。"
             if quote_me:
                 _irt_hint += "这条引用了你刚说的一句话（顺手引一下而已，不一定在问你）。"
@@ -700,17 +707,7 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
                 _hint += ("\n又及：这句是在催你回话（等你应一声），别装死——"
                           "回一句短的就行，不用解释。\n")
 
-            def _raw_有艾特(r):
-                s = str(r or "")
-                if "@" in s:
-                    return True
-                if "CQ:at" in s:
-                    return True
-                if isinstance(r, list):
-                    return any(isinstance(x, dict) and x.get("type") == "at"
-                               for x in r)
-                return False
-            if not at_me and not quote_me and _raw_有艾特(raw):
+            if not at_me and not quote_me and raw_有艾特(raw):
                 _hint += ("\n又及：这条 @ 的是别人，不是叫你——别当成在跟你说话；"
                           "真想插一句也行，但那不是回他。\n")
             _want = _is_cmd
