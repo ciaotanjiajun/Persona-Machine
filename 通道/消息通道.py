@@ -1079,6 +1079,12 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
     key = "user_id" if kind == "private" else "group_id"
     all_ok = True
     chunks = split_reply(text, 0) if split else [str(text).strip()]
+    # split_reply 对空文本/纯占位符返回 []，下面 chunks[0] 直接 IndexError；
+    # 非分条路径的 [str(text).strip()] 也可能是 ['']——空消息不发，返回假
+    chunks = [c for c in chunks if str(c).strip()]
+    if not chunks:
+        log("[发送] %s %s: 空消息，不发" % (kind, target_id))
+        return False
     if (split and len(chunks) > 1 and _平台现在() == "抖音"
             and not cfg_get("平台专属.抖音.split")):
         # 抖音发一条私信要**起一次无头浏览器点前端**（实测一条 20~35 秒）。

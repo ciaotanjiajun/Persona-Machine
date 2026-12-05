@@ -108,7 +108,11 @@ def _调(动作, 超时=None, **参数):
         raise RuntimeError("没有抖音端点（网络配置.yaml 的 端点 里缺这个号）")
     from 通道.消息通道 import onebot_api
     with _以号(号):
-        回 = onebot_api(动作, timeout=超时, **参数) or {}
+        回 = onebot_api(动作, timeout=超时, **参数)
+    # onebot_api 失败（没端点/网络断/超时）返回 None：以前 `or {}` 把它吞成空回包，
+    # 状态空串不抛，副作用动作照样记账 return True——假成功就是这么来的
+    if not isinstance(回, dict):
+        raise RuntimeError("抖音动作 %s 没成：接口没回话（%s）" % (动作, 回))
     状态 = str(回.get("status") or "")
     if 状态 and 状态 != "ok":
         raise RuntimeError("抖音动作 %s 没成：%s"
@@ -336,7 +340,11 @@ def 私信(到, 文字):
     with _以号(抖音号()):
         回 = onebot_api("send_private_msg", user_id=str(到),
                         message=[{"type": "text", "data": {"text": 文字}}])
-    return bool(回)
+    # 失败回包也是非空 dict，以前 return bool(回) 恒真——发送失败被当成功上报
+    if not isinstance(回, dict):
+        return False
+    状态 = str(回.get("status") or "")
+    return (not 状态) or 状态 == "ok"
 
 
 def 评论(作品, 文字):
