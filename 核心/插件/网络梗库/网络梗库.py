@@ -829,14 +829,17 @@ def seen_record(app, title, text):
     text = " ".join(str(text or "").split())
     if not text and not title:
         return False
-    doc = _seen_load()
-    rows = list(doc.get("看过") or [])
-    # ts 是项目里的时间字段：内存里放 epoch 浮点，落盘自动写成可读时间
-    rows.append({"ts": time.time(), "app": str(app or ""),
-                 "title": title, "text": text})
-    doc["看过"] = rows[-KEEP:]
+    # 改动建在回调入参（锁内新鲜段）上：以前锁外读快照、回调丢弃 _s 返回旧快照，
+    # 并发写互相覆盖丢更新
+    def _patch(sec):
+        rows = list(sec.get("看过") or [])
+        # ts 是项目里的时间字段：内存里放 epoch 浮点，落盘自动写成可读时间
+        rows.append({"ts": time.time(), "app": str(app or ""),
+                     "title": title, "text": text})
+        sec["看过"] = rows[-KEEP:]
+        return sec
     try:
-        _social_patch("屏幕", lambda _s: doc)
+        _social_patch("屏幕", _patch)
     except Exception as e:                             # noqa: BLE001
         log("[看过] 写失败: %s" % e)
         return False
@@ -902,14 +905,19 @@ def _qz_section(name):
 
 def _qz_bump(name, n=1):
     """当日计数 +n，写回同一张卡（不动 history）。"""
-    doc = _qz_doc()
     today = time.strftime("%Y-%m-%d")
-    sec = doc.get(name) if isinstance(doc.get(name), dict) else {}
-    used = int(sec.get("count", 0)) if sec.get("date") == today else 0
-    sec.update({"date": today, "count": used + n})
-    doc[name] = sec
-    _social_patch("空间", lambda _s: doc)
-    return used + n
+    out = {}
+    # 读-改全在回调里做（回调入参是 SOCIAL_LOCK 内重读的新鲜段）：
+    # 以前锁外读旧快照、回调丢弃 _s 返回旧快照，并发写丢更新
+    def _patch(sec):
+        s = sec.get(name) if isinstance(sec.get(name), dict) else {}
+        used = int(s.get("count", 0)) if s.get("date") == today else 0
+        s.update({"date": today, "count": used + n})
+        sec[name] = s
+        out["n"] = used + n
+        return sec
+    _social_patch("空间", _patch)
+    return out.get("n", n)
 
 
 def qz_like_used_today():
@@ -932,12 +940,13 @@ def qz_comment_add(n=1):
 
 def qz_history_add(kind, uin="", text=""):
     """记一笔最近的互动（点了谁、评了什么），跟状态同一张卡。"""
-    doc = _qz_doc()
-    items = doc.get("history") if isinstance(doc.get("history"), list) else []
-    items.append({"ts": round(time.time(), 3), "kind": str(kind),
-                  "uin": str(uin), "text": str(text)})
-    doc["history"] = items[:]
-    _social_patch("空间", lambda _s: doc)
+    def _patch(sec):
+        items = sec.get("history") if isinstance(sec.get("history"), list) else []
+        items.append({"ts": round(time.time(), 3), "kind": str(kind),
+                      "uin": str(uin), "text": str(text)})
+        sec["history"] = items[:]
+        return sec
+    _social_patch("空间", _patch)
 
 
 # 冲浪的状态和记录也放同一张卡：date/count 是今日次数，history 是最近逛过什么
@@ -952,12 +961,16 @@ def _play_used_today():
 
 
 def _play_add():
-    doc = _play_doc()
-    n = _play_used_today() + 1
-    doc["date"] = time.strftime("%Y-%m-%d")
-    doc["count"] = n
-    _social_patch("冲浪", lambda _s: doc)
-    return n
+    today = time.strftime("%Y-%m-%d")
+    out = {}
+    def _patch(sec):
+        used = int(sec.get("count", 0)) if sec.get("date") == today else 0
+        sec["date"] = today
+        sec["count"] = used + 1
+        out["n"] = used + 1
+        return sec
+    _social_patch("冲浪", _patch)
+    return out.get("n", 1)
 
 
 def load_explore():
@@ -966,11 +979,12 @@ def load_explore():
 
 
 def add_explore(entry):
-    doc = _play_doc()
-    items = doc.get("history") if isinstance(doc.get("history"), list) else []
-    items.append(entry)
-    doc["history"] = items[:]
-    _social_patch("冲浪", lambda _s: doc)
+    def _patch(sec):
+        items = sec.get("history") if isinstance(sec.get("history"), list) else []
+        items.append(entry)
+        sec["history"] = items[:]
+        return sec
+    _social_patch("冲浪", _patch)
 
 
 ASK_PLAY = (
@@ -1068,7 +1082,11 @@ def do_auto_qzone_comment():
     for feed in pick:
         content = (feed.get("content") or "").replace("\n", " ")
         cap = int(cfg["max_chars"] or 30)
-        prompt = ASK_COMMENT % (used_today, content)
+        # ASK_COMMENT 的两个 %s 是「发帖人、内容」——以前传成 (used_today, content)，
+        # 发帖人没进 prompt，模型看到「这条是3发的」
+        prompt = ASK_COMMENT % (feed.get("nickname") or feed.get("uin"), content)
+        if used_today:
+            prompt += "\n（今天已经评论过 %d 条了。）" % used_today
         text = tidy_text(llm_quick(prompt, max_tokens=80, temperature=0.9) or "")
         text = text.replace("\n", " ").strip()
         if len(text) < 2:
@@ -1641,7 +1659,8 @@ def _do_auto_play():
         return
     used = _play_used_today()             # 今天分享过几次：当上下文，不硬停
 
-    owner = str(cfg_get("owners")[0])
+    from 核心.框架.配置加载 import 剥台
+    owner = 剥台(str(cfg_get("owners")[0]))   # 名单是「号@平台」，素材/会话键是裸号
     hist = load_explore()[:]
     # 先筛出「她确实能玩、用途说得清」的软件；括号里带上它是干什么的
     cand = play_candidates()
@@ -1943,7 +1962,8 @@ def do_auto_bili():
         log("[B站] 这轮不去：%s" % _why)
         return
     try:
-        owner = str(cfg_get("owners")[0])
+        from 核心.框架.配置加载 import 剥台
+        owner = 剥台(str(cfg_get("owners")[0]))   # 名单是「号@平台」，素材/会话键是裸号
     except Exception:                                  # noqa: BLE001
         owner = str(get_self_qq() or "")
     try:
@@ -2197,7 +2217,8 @@ def do_auto_qzone():
     if act and act.get("busy"):
         log("[自动] 正在「%s」，忙，这轮不发说说" % act.get("title"))
         return
-    owner = str(cfg_get("owners")[0])
+    from 核心.框架.配置加载 import 剥台
+    owner = 剥台(str(cfg_get("owners")[0]))   # 名单是「号@平台」，素材/会话键是裸号
     material = today_material(owner)
     if not material:                     # 今天没日记没记忆没聊过：那就照她此刻的日子写
         try:
