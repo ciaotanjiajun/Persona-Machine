@@ -868,9 +868,13 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
         脑.parse_when, 脑.add_reminder, 脑.llm_balance)
     # menu_text / _title 在段内延迟 import（核心.框架.指令解析），不在这解包
 
+    # 触发词检查要按「剥掉 @机器人 之后」的正文判：群里「@机器人 触发词指令」
+    # 原文以 @ 开头、startswith 触发词永远 False，整条被 return False 静默丢掉。
+    _裸文 = _strip_my_mentions(text, self_id).strip() if mtype == "group" else str(text or "").strip()
     prefix = CFG.get("trigger_prefix")
-    if prefix and text.startswith(prefix):
-        text = text[len(prefix):].strip()
+    if prefix and _裸文.startswith(prefix):
+        text = _裸文[len(prefix):].strip()
+        ctx.text = text          # 剥掉的前缀别留给下游（消息钩子/LLM 看到的是干净正文）
     elif prefix:
         return False
     if not text and not images and not videos and not sticker_urls:
