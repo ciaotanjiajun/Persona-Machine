@@ -909,7 +909,7 @@ def nightly_three():
         if str(it.get("date") or "").startswith(today):
             log("[自我层] 今天的三行已经写过了")
             return ""
-    prompt = ASK_SELF_THREE
+    prompt = ASK_SELF_THREE % (CFG.get("名字") or "你",)
     try:
         from 核心.框架.对话大脑 import llm_quick
         import re as _re, json as _json
@@ -1404,9 +1404,13 @@ def cmd_verify(mem_path, ledger_path, quiet=False):
 
 
 def _keys_for(qq, text):
-    """按账号+正文算出可能对应的账本键（含重复出现的那几个序号）。"""
+    """按账号+正文算出可能对应的账本键（含重复出现的那几个序号）。
+
+    键必须和 _scan 记账口径一致（qq:全量sha256:nth）：早先这里截 digest[:16]，
+    和账本键永远对不上，drop() 一条都命不中，合法删除被 verify 当成「丢了」。
+    """
     digest = _sha(str(text or "").strip())
-    return ["%s:%s:%d" % (qq, digest[:16], n) for n in range(0, 5)]
+    return ["%s:%s:%d" % (qq, digest, n) for n in range(0, 5)]
 
 
 def drop(qq, text, ledger_path=None, reason="forget"):
@@ -2005,7 +2009,8 @@ def summarize(force=False):
     old_text = ("你现在相信的（编号｜内容｜被印证次数）：\n%s\n"
                 % ("\n".join(numbered) or "（还没有）"))
     prompt = (
-        "你是 %s。下面是最近**别人发来的**消息、好友动态和网页内容。\n"
+        ("你是 %s。下面是最近**别人发来的**消息、好友动态和网页内容。\n"
+         % (CFG.get("名字") or "你",)) +
         "这不是写报告，是**学东西**：经验不是每轮重贴一遍的清单，而是——\n"
         "· 被一次次印证的，才越来越可信；\n"
         "· 说错了的要改，而且要记住自己原来错在哪；\n"
