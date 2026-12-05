@@ -175,7 +175,7 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
     (collect_images, collect_sticker_urls, collect_videos, collect_files,
      collect_records, forward_text, _ocr_images, _real_words,
      _media_arrive, _media_fill, media_gate_take, collect_stickers,
-     group_allowed, member_blocked, is_admin, _is_owner_command,
+     group_allowed, member_blocked, _is_owner_command,
      _strip_my_mentions, bump_epoch, send_epoch, touch_private, touch_group,
      jealous_message, note_group_message, save_incoming_files,
      save_incoming_images, save_incoming_records, save_incoming_videos,
@@ -185,7 +185,7 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
         脑.collect_files, 脑.collect_records, 脑.forward_text, 脑._ocr_images,
         脑._real_words, 脑._media_arrive, 脑._media_fill,
         脑.media_gate_take, 脑.collect_stickers, 脑.group_allowed,
-        脑.member_blocked, 脑.is_admin, 脑._is_owner_command,
+        脑.member_blocked, 脑._is_owner_command,
         脑._strip_my_mentions, 脑.bump_epoch, 脑.send_epoch, 脑.touch_private,
         脑.touch_group, 脑.jealous_message, 脑.note_group_message,
         脑.save_incoming_files, 脑.save_incoming_images,
@@ -252,7 +252,7 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
             # 照旧进档留证，但打上 sys，派生会话历史时跳过——
             # 不然她下一轮会以为"上下文"是他发来的一句话（真发生过）。
             _sys = bool(_is_owner_command(_strip_my_mentions(_arch_text, self_id),
-                                          is_admin(event.get("user_id"))))
+                                          ctx.is_owner))
             _archive(mtype, nickname or str(event.get("user_id")), _arch_text,
                      me=False, sys=_sys,
                      chat=str(event.get("group_id") if mtype == "group"
@@ -293,7 +293,7 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
     # 而那个号明明在 owners 名单里（参数配置.yaml）。主人不是「别人」。
     _说话的是主人 = False
     try:
-        _说话的是主人 = is_admin(event.get("user_id"))
+        _说话的是主人 = ctx.is_owner
     except Exception:                         # noqa: BLE001
         pass
     if _has_words:
@@ -308,7 +308,7 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
         my_epoch = send_epoch(_ep_key)
 
     # ---- 跨频道感知：先记账，再做任何"要不要回"的判断 ----
-    if is_admin(event.get("user_id")):
+    if ctx.is_owner:
         if mtype == "private":
             touch_private()
         elif mtype == "group":
@@ -452,7 +452,6 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
     _prev_speaker = ctx._prev_speaker
     nickname = ctx.nickname
     pre_key = "%s:%s" % (mtype, gid or ctx.uid)
-    is_admin = 脑.is_admin
     _is_owner_command = 脑._is_owner_command
     _strip_my_mentions = 脑._strip_my_mentions
     should_interject = 脑.should_interject
@@ -524,9 +523,9 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
         _st = _sit_fn()
         _ph = _st.get("phase")
         _is_cmd = _is_owner_command(_strip_my_mentions(text, self_id),
-                                    is_admin(event.get("user_id")))
+                                    ctx.is_owner)
         # 主人（owners 名单）点名/叫她：不掷骰子（2026-12-05「我发消息都不回复」）
-        _is_owner_cmd_or_owner = bool(_is_cmd or is_admin(event.get("user_id")))
+        _is_owner_cmd_or_owner = bool(_is_cmd or ctx.is_owner)
         _busy_now = bool(not _is_cmd
                          and (_ph in ("sleep", "busy") or _st.get("wind_down")))
         at_follow = False
@@ -658,7 +657,7 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
             log("被 @ 了（群 %s）" % gid)
         elif cfg_get("群聊.at_only"):
             if not _is_owner_command(_strip_my_mentions(text, self_id),
-                                     is_admin(event.get("user_id"))):
+                                     ctx.is_owner):
                 return False
         else:
             if not text and not images and not videos and not sticker_urls:
@@ -674,7 +673,7 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
                             else event.get("user_id"))
                     try:
                         from 核心.框架.指令解析 import menu_text
-                        if is_admin(event.get("user_id")):
+                        if ctx.is_owner:
                             send_notice(mtype, _tid, menu_text())
                         else:
                             send_notice(mtype, _tid, "🎀 我只听主人的，指令表不外借。")
@@ -683,7 +682,7 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
                     return False
             if quote_me:
                 log("[引用] 有人引用了她的话，交给读空气判断")
-            addressed = bool(is_admin(event.get("user_id")))
+            addressed = bool(ctx.is_owner)
             _hint = ""
             _words = re.sub(r"\[(图片|表情包|视频|语音|@)\]", "",
                             _strip_my_mentions(text, self_id)).strip()
@@ -765,11 +764,13 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
             _feel("闷", -40, "他来了")
         except Exception:        # noqa: BLE001
             pass
-        # is_admin 认「号@平台」；裸比对整串永远撞不上（2026-12-01 名单改格式后这里失效）
-        if is_admin(uid) and HELP_STATE.get("suspended"):
+        # is_admin 认「号@平台」；裸比对整串永远撞不上（2026-12-01 名单改格式后这里失效）。
+        # ctx.is_owner 在 从事件 里已按 (平台, 号) 判好，别再裸调 is_admin(uid)。
+        if ctx.is_owner and HELP_STATE.get("suspended"):
             HELP_STATE.update(suspended=False, ts=time.time())
             log("[求助] 主人回话了，解除挂起，继续")
-        if not private_allowed(uid):
+        from 核心.框架.配置加载 import _事件台 as _认台_事件
+        if not private_allowed(uid, _认台_事件(event)):
             log("私聊不在允许名单，忽略 %s" % uid)
             return False
         _ph_priv = ""
@@ -779,7 +780,7 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
             _ph_priv = str(_sit_p().get("phase") or "")
         except Exception:        # noqa: BLE001
             _ph_priv = ""
-        _is_cmd_priv = _is_owner_command(str(text or ""), is_admin(uid))
+        _is_cmd_priv = _is_owner_command(str(text or ""), ctx.is_owner)
         if _ph_priv == "sleep" and not _is_cmd_priv:
             try:
                 from 核心.框架.能力 import 取能力
@@ -804,6 +805,8 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
 
     # ---- 段尾：把跨段状态写回 ctx ----
     ctx.to_me = to_me
+    ctx.at_me = at_me            # 群里算完要写回：LLM 阶段靠它挂「对方引用了你」等提示
+    ctx.quote_me = quote_me
     ctx.at_blank = at_blank
     ctx._prev_ask = _prev_ask
     ctx._media_ask = _media_ask
@@ -837,7 +840,6 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
     videos = ctx.videos
     sticker_urls = ctx.sticker_urls
     quote_id = ctx.quote_id
-    is_admin = 脑.is_admin
     _strip_my_mentions = 脑._strip_my_mentions
     send_notice = 脑.send_notice
     send_text = 脑.send_text
@@ -871,7 +873,7 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
         return False
 
     key = "%s:%s" % (mtype, event.get("group_id") if mtype == "group" else event.get("user_id"))
-    is_owner = is_admin(event.get("user_id"))
+    is_owner = ctx.is_owner
 
 
     # 群里 @ 她的时候，正文前面会挂着「@机器人QQ」；指令要按剥掉它的文本认，
