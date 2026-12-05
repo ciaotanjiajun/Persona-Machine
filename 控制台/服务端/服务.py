@@ -1031,9 +1031,8 @@ def _搬走人格(名):
     挪走之后 人格们() 立刻看不见她（页面刷新就没了），要找回就把目录搬回来。
     """
     import shutil
-    名 = str(名 or "").strip()
-    if not 名:
-        raise RuntimeError("没说删哪个人格")
+    from 人格 import _查名            # 人格名校验（挡 / \ .. 和 . 开头，防路径穿越）
+    名 = _查名(名)                    # 不校验的话 `名=../..` 能把整个 数据根 搬进备份
     目 = os.path.join(数据根, 名)
     if not os.path.isdir(目):
         raise RuntimeError("没有这个人格目录：%s" % 目)
