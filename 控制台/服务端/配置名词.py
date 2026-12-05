@@ -19,11 +19,14 @@
 表里没有的键，界面上就照原样显示英文键（前端会把它摆成小号等宽的「原名」），
 **绝不回头去读注释**。
 
-## 三张表，查找顺序就是路径 → 末段键 → 分组
+## 查找顺序
 
-    路径名   完整路径（`auto.qzone_comment.max_chars`）—— 同名字段不同意思时用这张
-    键名     末段键（`max_chars`）—— 绝大多数够用
-    分组名   顶层键（`sticker`）—— 给 <details> 那个组标题用
+    完整路径（`auto.qzone_comment.max_chars`）—— 同名字段不同意思时用这张
+    剥掉层名前缀的旧路径 —— 「一个插件一个文件」之后 yaml 路径都带层名前缀
+      （`diary.max_chars` 记成了旧路径，实际是 `记忆学习.diary.max_chars`），
+      前缀剥掉再查一遍，别让表里的专名落空、掉回通用词或英文键
+    末段键（`max_chars`）—— 绝大多数够用
+    分组（顶层键）—— 给 <details> 那个组标题用
 
 ## 规矩
 
@@ -31,6 +34,8 @@
 - 符号用 `|` 和「」；不用英文括号、不用波浪线。
 - 什么时候加：新配置键进了 yaml，就在这三张表里挑一张添一行。
   没添也不报错，界面上显示原键 + 小号原名，一眼能看出漏了。
+- 改名搬家的键（reply_* → 出话.*、rules.* → 各插件文件）要按**新路径**补一行，
+  旧路径那行留着不动 —— 老配置还能查到。
 """
 
 # ---------------------------------------------------------------- 完整路径（优先）
@@ -461,6 +466,43 @@ _四字名 = {
     # 情绪这四档
     "情绪.凉得快慢": "凉得快慢", "情绪.疲惫恢复": "疲惫恢复",
     "情绪.开口基线": "开口基线", "情绪.信任起手": "信任起手",
+    # ---- 2026-11-30 照 AstrBot 重组：reply_* / group_* 搬进 平台配置.yaml 的
+    # 出话 / 群聊 两段。旧键那几行留着不动（老配置还查得到），这里按新路径补一遍；
+    # 不补的话界面上只剩英文键（2026-12-05 用户点出来的就是这一页）。
+    "出话.hard_chars": "回复字数",
+    "出话.piece_chars": "分段字数",
+    "出话.hard_messages": "连发条数",
+    "出话.delay.max": "打字上限",
+    "出话.quote_group": "群里引用",
+    "出话.quote_private": "私聊引用",
+    "出话.quote_streak_seconds": "引用窗口",
+    "出话.gate.private": "私聊回复",
+    "出话.gate.group_at": "群里点名",
+    "出话.gate.group_at_soft": "软性点名",
+    "出话.gate.group_free": "群里插话",
+    "出话.gate.poke": "戳一戳",
+    "出话.chance": "回话概率",
+    "群聊.at_only": "只认艾特",
+    "群聊.whitelist": "群白名单",
+    "群聊.blacklist": "群黑名单",
+    "群聊.memory": "群聊记忆",
+    "群聊.interject.quiet_messages": "安静条数",
+    "群聊.interject.quiet_minutes": "安静分钟",
+    "群聊.interject.at_follow_seconds": "艾特跟进",
+    "群聊.interject.min_interval_seconds": "两句间隔",
+    "群聊.interject.max_per_hour": "小时上限",
+    "群聊.interject.at_min_interval_seconds": "艾特间隔",
+    # ---- 2026-12-03 一个插件一个文件：rules.* 的几条规矩搬进各插件 yaml，
+    # 路径整个换了名（rules.play_apps → 网络梗库.play_apps），剥前缀也找不着，按新路径补。
+    "记忆学习.modern_words": "现代用语",
+    "网络梗库.play_apps": "娱乐应用",
+    "网络梗库.play_window": "娱乐时段",
+    "网络梗库.desktop_exclude": "排除桌面",
+    "网络梗库.login_windows": "登录时段",
+    "网络梗库.unknown_slang": "陌生用语",
+    "网络梗库.主动.proactive_gate": "主动开口",
+    # 模型配置.yaml 的字符预算（记忆检索用；不填就按模型窗口算）
+    "context_budget_chars": "字符预算",
 }
 路径名.update(_四字名)
 
@@ -611,10 +653,24 @@ _四字名 = {
 
 
 def 取(路径="", 键=""):
-    """一个键的中文名。查不到就返回原键（前端会把它当「原名」小号显示）。"""
+    """一个键的中文名。查不到就返回原键（前端会把它当「原名」小号显示）。
+
+    查找顺序：完整路径 → 剥掉层名前缀的路径 → 末段键 → 裸键 → 原键。
+    中间那一步是给「一个插件一个文件」搬家兜底的：yaml 路径多了一层插件名
+    （`diary.max_chars` → `记忆学习.diary.max_chars`），表里记的多是旧路径，
+    直接查会落空掉回通用词 —— 剥掉一两层前缀再查，旧表就重新找得着了。
+    """
     路 = str(路径 or "")
     末 = str(键 or (路.rsplit(".", 1)[-1] if 路 else ""))
-    return 路径名.get(路) or 键名.get(末) or 路径名.get(末) or 键名.get(路) or 末
+    名 = 路径名.get(路)
+    if 名:
+        return 名
+    段 = 路.split(".")
+    for i in range(1, min(3, len(段))):
+        名 = 路径名.get(".".join(段[i:])) or 键名.get(".".join(段[i:]))
+        if 名:
+            return 名
+    return 键名.get(末) or 路径名.get(末) or 键名.get(路) or 末
 
 
 def 组(键="", 路径=""):
