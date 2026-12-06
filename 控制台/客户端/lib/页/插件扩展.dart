@@ -1,4 +1,15 @@
-/// 插件扩展页 | 核心/插件/ 里都有什么：导入 / 热重载 / 删除
+/// 插件扩展页 | 一插件一张大卡，卡底四钮一行。
+///
+/// 照旧版控制台（index.html）的最终形态恢复（M3E 重写时被散掉过）：
+///   · 一张大卡 = 一个插件（层）：名字 + 总闸开关 + 「N/M 开着」+ 一句话 +
+///     这一层小功能名单 + 插件文件清单（.py 文件名 · 大小）；
+///   · 卡底一行四钮按顺序排：热重载 / 删除 / 查看信息 / 打开配置
+///     （2026-11-30 用户：「四个按钮按顺序排」）；
+///   · 查看信息 = 只看不改，只放「她现在什么样」（开关状态 + 记忆/情绪/生活现场
+///     的实时状态），元数据不念（2026-12-04 用户：「像这些元数据不要了」）；
+///   · 打开配置 = 这个插件各件小功能自己的参数（撤销改动 / 保存改动）。
+///
+/// 标识符一律 ASCII（这工具链 Dart 禁止中文标识符，只许中文出现在文案里）。
 library;
 
 import 'dart:async';
@@ -18,16 +29,18 @@ class PluginsPage extends StatefulWidget {
 }
 
 class _PluginsPageState extends State<PluginsPage> {
-  List<Map<String, dynamic>> _plugins = [];
+  Map<String, dynamic>? _ext; // /api/ext 回包（段/项/共/开着）
+  List<Map<String, dynamic>> _files = []; // /api/plugins 文件表
   String _err = '';
   bool _loading = true;
+  String _kw = '';
   Timer? _timer;
 
   @override
   void initState() {
     super.initState();
     _pull();
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _pull());
+    _timer = Timer.periodic(const Duration(seconds: 8), (_) => _pull());
   }
 
   @override
@@ -37,195 +50,336 @@ class _PluginsPageState extends State<PluginsPage> {
   }
 
   Future<void> _pull() async {
-    final d = await ConsoleApi.plugins();
+    final e = await ConsoleApi.ext('');
+    final p = await ConsoleApi.plugins();
     if (!mounted) return;
-    if (d['ok'] != true) {
+    if (e['ok'] != true) {
       setState(() {
         _loading = false;
-        _err = '${d['message'] ?? '拉不到'}';
+        _err = '${e['message'] ?? '拉不到扩展表'}';
       });
       return;
     }
-    final list = ((d['插件'] as List?) ?? const [])
+    final fs = ((p['插件'] as List?) ?? const [])
         .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
+        .map((x) => Map<String, dynamic>.from(x))
         .toList();
     setState(() {
       _loading = false;
       _err = '';
-      _plugins = list;
+      _ext = e;
+      _files = fs;
     });
   }
 
-  /// 分组：「名」的斜杠前一段 = 分类；不带斜杠的散件归「其他」
-  Map<String, List<Map<String, dynamic>>> _grouped() {
-    final groups = <String, List<Map<String, dynamic>>>{};
-    for (final p in _plugins) {
-      final name = '${p['名'] ?? ''}';
-      final cat = name.contains('/') ? name.split('/').first : '其他';
-      groups.putIfAbsent(cat, () => []).add(p);
-    }
-    return groups;
+  List<Map<String, dynamic>> get _blks =>
+      ((_ext?['段'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((x) => Map<String, dynamic>.from(x))
+          .toList();
+
+  /// 这个插件层自己的 .py 文件（目录名 == 层名）
+  List<Map<String, dynamic>> _filesOf(String layer) => _files
+      .where((f) => ('${f['名'] ?? ''}').split('/').first == layer)
+      .toList();
+
+  bool _hit(Map<String, dynamic> blk) {
+    final k = _kw.trim();
+    if (k.isEmpty) return true;
+    final s = '${blk['台'] ?? ''} ${blk['说明'] ?? ''}';
+    return s.contains(k);
   }
 
-  static String _bytes(dynamic v) {
-    final b = (v is num ? v.toDouble() : double.tryParse('$v') ?? 0);
-    if (b < 1024) return '${b.toStringAsFixed(0)} B';
-    if (b < 1024 * 1024) return '${(b / 1024).toStringAsFixed(1)} KB';
-    return '${(b / 1024 / 1024).toStringAsFixed(1)} MB';
+  // ------------------------------------------------------------ 四钮
+  Future<void> _toggle(String key, bool on) async {
+    await ConsoleApi.post('/api/ext/toggle', {'键': key, '开': on});
+    await _pull();
   }
 
-  void _toast(String text) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(text.replaceAll('\n', ' | '))));
-  }
-
-  Future<void> _reload(Map<String, dynamic> p) async {
-    final d = await ConsoleApi.reloadPlugin('${p['名'] ?? ''}');
+  Future<void> _reload(Map<String, dynamic> f) async {
+    final d = await ConsoleApi.reloadPlugin('${f['名'] ?? ''}');
     if (!mounted) return;
-    _toast('${d['ok'] == true ? (d['输出'] ?? '已重载') : '重载失败：${d['message'] ?? ''}'}');
-    if (d['ok'] == true) await _pull();
+    _toast(d['message'] ?? (d['ok'] == true ? '已热重载' : '没重载成'));
   }
 
-  Future<void> _delete(Map<String, dynamic> p) async {
-    final name = '${p['名'] ?? ''}';
+  Future<void> _delete(Map<String, dynamic> f) async {
     final yes = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text('删掉「$name」'),
-        content: Text('真的把 ${p['文件'] ?? ''} 删掉吗？\n删了就没了。'),
+        title: const Text('删掉这个插件？'),
+        content: Text('「${f['名'] ?? ''}」会从磁盘删掉，删了不能恢复。'),
         actions: [
-          TextButton(
-              onPressed: () => Navigator.of(c).pop(false),
-              child: const Text('取消')),
-          FilledButton(
-              onPressed: () => Navigator.of(c).pop(true),
-              child: const Text('删掉')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('算了')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('删')),
         ],
       ),
     );
-    if (yes != true || !mounted) return;
-    final d = await ConsoleApi.deletePlugin('${p['路径'] ?? ''}');
+    if (yes != true) return;
+    final d = await ConsoleApi.deletePlugin('${f['路径'] ?? ''}');
     if (!mounted) return;
-    _toast('${d['ok'] == true ? (d['输出'] ?? '已删除') : '删除失败：${d['message'] ?? ''}'}');
-    if (d['ok'] == true) await _pull();
+    _toast(d['message'] ?? (d['ok'] == true ? '已删掉' : '没删成'));
+    await _pull();
   }
 
-  Future<void> _import() async {
-    final name = TextEditingController();
-    final link = TextEditingController();
-    final yes = await showDialog<bool>(
+  void _toast(Object msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$msg')));
+  }
+
+  // ------------------------------------------------------------ 查看信息
+  Future<void> _info(Map<String, dynamic> blk) async {
+    await showDialog<void>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('导入插件'),
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TextField(
-                controller: name,
-                decoration: const InputDecoration(
-                  labelText: '文件名',
-                  hintText: '分类/名字.py，如 自定义/我的插件.py',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: link,
-                decoration: const InputDecoration(
-                  labelText: '链接',
-                  hintText: 'https://… （.py 直链或 GitHub blob 链接）',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-            ],
+      builder: (c) => InfoDialog(blk: blk),
+    );
+  }
+
+  Future<void> _cfg(Map<String, dynamic> blk) async {
+    await showDialog<void>(
+      context: context,
+      builder: (c) => CfgDialog(blk: blk, toggle: _toggle),
+    );
+  }
+
+  // ------------------------------------------------------------ 界面
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_err.isNotEmpty) return Center(child: Text(_err));
+    final blks = _blks.where(_hit).toList();
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        Row(children: [
+          Expanded(child: Text('她靠这些本事活着', style: TextStyle(fontSize: 18, color: s.onSurface))),
+          SizedBox(
+            width: 180,
+            child: TextField(
+              decoration: const InputDecoration(
+                  isDense: true, hintText: '搜插件', prefixIcon: Icon(Icons.search, size: 18)),
+              onChanged: (v) => setState(() => _kw = v),
+            ),
           ),
+        ]),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [for (final b in blks) _card(b, s)]),
+      ],
+    );
+  }
+
+  /// 一个插件（层）一张大卡：名字/总闸/一句话/名单/文件清单/四颗钮
+  Widget _card(Map<String, dynamic> blk, ColorScheme s) {
+    final items = ((blk['项'] as List?) ?? const []).whereType<Map>().toList();
+    final onN = items.where((x) => x['只设置'] != true && x['开关'] == true).length;
+    final swN = items.where((x) => x['只设置'] != true).length;
+    final files = _filesOf('${blk['层'] ?? blk['台'] ?? ''}');
+    return SizedBox(
+      width: 340,
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(
+                  child: Text('${blk['台'] ?? ''}',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
+              Text('$onN/$swN 开着', style: TextStyle(fontSize: 11, color: s.outline)),
+            ]),
+            if ('${blk['说明'] ?? ''}'.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('${blk['说明']}',
+                    style: TextStyle(fontSize: 11, color: s.onSurfaceVariant)),
+              ),
+            if (items.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [for (final x in items.take(8)) _chip('${x['名'] ?? x['键'] ?? ''}', s)]),
+              ),
+            if (files.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final f in files)
+                        Text('${f['名'] ?? ''} · ${_size(f['大小'])}',
+                            style: TextStyle(fontSize: 11, color: s.outline)),
+                    ]),
+              ),
+            const SizedBox(height: 8),
+            // 卡底一行四钮：热重载 / 删除 / 查看信息 / 打开配置（底边对齐）
+            Row(children: [
+              Expanded(child: _btn('热重载', () => files.isEmpty ? null : _reload(files.first), s)),
+              Expanded(child: _btn('删除', () => files.isEmpty ? null : _delete(files.first), s)),
+              Expanded(child: _btn('查看信息', () => _info(blk), s)),
+              Expanded(child: _btn('打开配置', () => _cfg(blk), s)),
+            ]),
+          ]),
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(c).pop(false),
-              child: const Text('取消')),
-          FilledButton(
-              onPressed: () => Navigator.of(c).pop(true),
-              child: const Text('导入')),
-        ],
       ),
     );
-    if (yes != true || !mounted) return;
-    final d = await ConsoleApi.importPlugin({
-      '文件名': name.text.trim(),
-      '链接': link.text.trim(),
-      '内容': '',
-    });
-    name.dispose();
-    link.dispose();
-    if (!mounted) return;
-    _toast('${d['ok'] == true ? (d['输出'] ?? '已导入') : '导入失败：${d['message'] ?? ''}'}');
-    if (d['ok'] == true) await _pull();
+  }
+
+  Widget _chip(String t, ColorScheme s) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(6), color: s.surfaceContainerHighest),
+      child: Text(t, style: TextStyle(fontSize: 11, color: s.onSurfaceVariant)));
+
+  Widget _btn(String t, VoidCallback? onTap, ColorScheme s) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: OutlinedButton(
+          style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              textStyle: const TextStyle(fontSize: 11.5)),
+          onPressed: onTap,
+          child: Text(t)));
+
+  String _size(Object? b) {
+    final n = (b is num) ? b.toInt() : int.tryParse('$b') ?? 0;
+    if (n < 1024) return '$n B';
+    if (n < 1024 * 1024) return '${(n / 1024).toStringAsFixed(1)} KB';
+    return '${(n / 1024 / 1024).toStringAsFixed(1)} MB';
+  }
+}
+
+/// 查看信息弹层：只看不改。只放「她现在什么样」——
+/// 开关状态 + 记忆/情绪的实时状态；元数据不念。
+class InfoDialog extends StatefulWidget {
+  const InfoDialog({super.key, required this.blk});
+  final Map<String, dynamic> blk;
+
+  @override
+  State<InfoDialog> createState() => _InfoDialogState();
+}
+
+class _InfoDialogState extends State<InfoDialog> {
+  Map<String, dynamic>? _memo;
+  Map<String, dynamic>? _mood;
+
+  @override
+  void initState() {
+    super.initState();
+    _pullMemo();
+    _pullMood();
+  }
+
+  Future<void> _pullMemo() async {
+    final d = await ConsoleApi.memory('');
+    if (mounted && d['ok'] == true) setState(() => _memo = d);
+  }
+
+  Future<void> _pullMood() async {
+    final d = await ConsoleApi.mood('');
+    if (mounted && d['ok'] == true) setState(() => _mood = d);
   }
 
   @override
   Widget build(BuildContext context) {
     final s = Theme.of(context).colorScheme;
-    if (_loading && _plugins.isEmpty && _err.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    final groups = _grouped();
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Row(
-          children: [
-            const Expanded(
-              child: Text('插件扩展',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
-            ),
-            FilledButton.tonal(
-              onPressed: _import,
-              child: const Text('导入插件'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        if (_err.isNotEmpty)
-          EmptyState('拉取失败：$_err')
-        else if (_plugins.isEmpty)
-          const EmptyState('还没有插件', icon: Icons.extension_outlined)
-        else
-          for (final e in groups.entries) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 6, 0, 10),
-              child: Text(e.key,
-                  style: TextStyle(
-                      fontSize: 13,
-                      letterSpacing: 0.04,
-                      color: s.onSurfaceVariant)),
-            ),
-            for (final p in e.value) ...[
-              CardBox(
-                title: '${p['名'] ?? ''}',
-                actions: [
-                  TextButton(
-                      onPressed: () => _reload(p), child: const Text('热重载')),
-                  TextButton(
-                      onPressed: () => _delete(p), child: const Text('删除')),
-                ],
-                foot: StatusPill('${p['来源'] ?? ''}',
-                    level: '${p['来源']}' == '插件' ? 'on' : ''),
-                children: [
-                  Text('${p['文件'] ?? ''} · ${_bytes(p['大小'])}',
-                      style:
-                          TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
-                ],
-              ),
+    final items = ((widget.blk['项'] as List?) ?? const []).whereType<Map>().toList();
+    return AlertDialog(
+      title: Text('${widget.blk['台'] ?? ''} · 插件信息'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (items.isNotEmpty) ...[
+              const Text('现在开着的', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Wrap(spacing: 6, runSpacing: 4, children: [
+                for (final x in items)
+                  Chip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text('${x['名'] ?? x['键'] ?? ''}',
+                          style: const TextStyle(fontSize: 11)),
+                      avatar: Icon(x['开关'] == true ? Icons.check : Icons.close,
+                          size: 14, color: x['开关'] == true ? s.primary : s.outline)),
+              ]),
               const SizedBox(height: 12),
             ],
+            if (_memo != null) ...[
+              const Text('她攒下什么', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Text(_memoSummary(_memo!), style: TextStyle(fontSize: 11, color: s.onSurfaceVariant)),
+              const SizedBox(height: 12),
+            ],
+            if (_mood != null) ...[
+              const Text('她什么滋味', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Text(_moodSummary(_mood!), style: TextStyle(fontSize: 11, color: s.onSurfaceVariant)),
+            ],
+          ]),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('完成')),
+      ],
+    );
+  }
+
+  String _memoSummary(Map<String, dynamic> d) {
+    final n = d['记忆卡大小'] ?? d['卡数'] ?? '';
+    final day = d['日记篇数'] ?? '';
+    return '记忆卡 $n · 日记 $day 篇';
+  }
+
+  String _moodSummary(Map<String, dynamic> d) {
+    final feel = (d['感觉'] as List?) ?? const [];
+    if (feel.isEmpty) return '这会儿没什么特别的滋味';
+    return feel
+        .take(3)
+        .map((x) => '${(x as Map)['名'] ?? ''} ${(x['值'] ?? '')}')
+        .join(' · ');
+  }
+}
+
+/// 一件本事的配置弹层：只列这一层小功能自己的开关/参数。
+class CfgDialog extends StatefulWidget {
+  const CfgDialog({super.key, required this.blk, required this.toggle});
+  final Map<String, dynamic> blk;
+  final void Function(String key, bool on) toggle;
+
+  @override
+  State<CfgDialog> createState() => _CfgDialogState();
+}
+
+class _CfgDialogState extends State<CfgDialog> {
+  @override
+  Widget build(BuildContext context) {
+    final items = ((widget.blk['项'] as List?) ?? const []).whereType<Map>().toList();
+    return AlertDialog(
+      title: Text('${widget.blk['台'] ?? ''} · 打开配置'),
+      content: SizedBox(
+        width: 420,
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final x in items)
+              if (x['只设置'] != true)
+                SwitchListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('${x['名'] ?? x['键'] ?? ''}', style: const TextStyle(fontSize: 13)),
+                  subtitle: ('${x['句'] ?? ''}'.isEmpty)
+                      ? null
+                      : Text('${x['句']}', style: const TextStyle(fontSize: 11)),
+                  value: x['开关'] == true,
+                  onChanged: (v) {
+                    widget.toggle('${x['键'] ?? ''}', v);
+                    setState(() => x['开关'] = v);
+                  },
+                ),
           ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('完成')),
       ],
     );
   }
