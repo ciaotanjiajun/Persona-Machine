@@ -1139,7 +1139,9 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         system_prompt = CFG.get("persona") + (
             "\n\n现在是%s，星期%s（%s）。"
             "涉及时间的问题就按这行说，别自己推算或编造；"
-            "也别把钟点说错档：0 点以前的深夜不算凌晨。"
+            "也别把钟点说错档：0 点以前的深夜不算凌晨；"
+            "他发「早上好」就按早上接，别反过来说中午/下午；"
+            "季节冷热按这个日期说，别凭感觉。"
             "**没事别主动报几点几分**——真人不会每句话都带时间，他问钟点才说。"
             % (clock_note(_now), "一二三四五六日"[_now.tm_wday],
                time.strftime("%Y-%m-%d", _now)))
@@ -1541,6 +1543,12 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             system_prompt += her_said_block(event.get("user_id"), mtype, target_id)
         except Exception as e:                # noqa: BLE001
             log("[跨频道] 注入失败: %s" % e)
+        # 口径收尾再钉一遍：上面块多，模型容易把开头的「现在是X」和「只认已发生」忘掉
+        system_prompt += (
+            "\n\n【口径】现在是%s。时间和时段就按这行说，别自己推算；"
+            "今天做过的事只认【你今天的日子】里标着「已经发生」的，"
+            "清单外的（日记场景、后面的安排、路上见闻）一个字都不许说成今天刚做的。"
+            % clock_note(_now))
         messages = [{"role": "system", "content": system_prompt}]
         messages += _hist
         user_content = text

@@ -779,6 +779,8 @@ def _ocr_images(paths):
             continue
         if text:
             got.append(text)
+        else:
+            log("[图片] OCR 空结果：%s" % os.path.basename(path))
     if got:
         log("[图片] 认出图上的字：%s" % " / ".join(got))
     return " / ".join(got)[:max_chars]

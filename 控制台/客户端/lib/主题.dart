@@ -4,6 +4,8 @@
 /// 色：种子色 → 全套 ColorScheme，走 flex_seed_scheme（PiliPlus 同款做法）。
 ///     变体两档：`expressive`（M3E）/ `tonalSpot`（MD3 基线）。默认 M3E。
 /// 形：卡片 20、对话框 28、字段 16、按钮=胶囊。
+/// 字：全站只有五档 —— 11 辅助 / 13 正文 / 15 小标题·操作 / 18 页标题 / 24 大数字。
+///     任何 Text 只能取档，别再发明第六种字号。
 /// 动：cubic-bezier(.2,0,0,1) 进 200 / 出 100。
 library;
 
@@ -94,7 +96,7 @@ ThemeData buildTheme({
         color: scheme.onSurface,
       ),
       contentTextStyle: TextStyle(
-        fontSize: 14,
+        fontSize: 13,
         fontWeight: FontWeight.w400,
         height: 1.5,
         color: scheme.onSurfaceVariant,
@@ -111,7 +113,7 @@ ThemeData buildTheme({
       behavior: SnackBarBehavior.floating,
       elevation: 6,
       backgroundColor: scheme.inverseSurface,
-      contentTextStyle: TextStyle(color: scheme.onInverseSurface, fontSize: 14),
+      contentTextStyle: TextStyle(color: scheme.onInverseSurface, fontSize: 13),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Shape.sm)),
     ),
     popupMenuTheme: PopupMenuThemeData(
@@ -131,7 +133,7 @@ ThemeData buildTheme({
         minimumSize: const Size(0, 40),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         shape: const StadiumBorder(),
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -141,7 +143,7 @@ ThemeData buildTheme({
         shape: const StadiumBorder(),
         side: BorderSide(color: scheme.outline),
         foregroundColor: scheme.primary,
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
@@ -149,7 +151,7 @@ ThemeData buildTheme({
         minimumSize: const Size(0, 40),
         padding: const EdgeInsets.symmetric(horizontal: 12),
         foregroundColor: scheme.primary,
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
@@ -171,10 +173,10 @@ ThemeData buildTheme({
         borderRadius: BorderRadius.circular(Shape.lg),
         borderSide: BorderSide(color: scheme.primary, width: 1.5),
       ),
-      hintStyle: TextStyle(fontSize: 13.5, color: scheme.outline),
+      hintStyle: TextStyle(fontSize: 13, color: scheme.outline),
       labelStyle: TextStyle(
-          fontSize: 12, letterSpacing: 0.02, color: scheme.onSurfaceVariant),
-      floatingLabelStyle: TextStyle(fontSize: 12, color: scheme.primary),
+          fontSize: 11, letterSpacing: 0.02, color: scheme.onSurfaceVariant),
+      floatingLabelStyle: TextStyle(fontSize: 11, color: scheme.primary),
     ),
     textTheme: Typography.material2021().black.apply(
           bodyColor: scheme.onSurface,

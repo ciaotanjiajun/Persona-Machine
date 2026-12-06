@@ -76,7 +76,7 @@ class _ChatPageState extends State<ChatPage> {
               ),
               if (_category.isNotEmpty)
                 Text('$_category · ${_lineCount}行 · ${_fmtSize(_sizeBytes)}',
-                    style: TextStyle(fontSize: 12, color: s.onSurfaceVariant)),
+                    style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
             ],
           ),
         ),
@@ -86,7 +86,7 @@ class _ChatPageState extends State<ChatPage> {
             children: [
               for (final p in _personas)
                 ChoiceChip(
-                  label: Text(p, style: const TextStyle(fontSize: 12)),
+                  label: Text(p, style: const TextStyle(fontSize: 13)),
                   selected: _persona == p,
                   onSelected: (_) {
                     setState(() => _persona = p);
@@ -137,7 +137,7 @@ class _ChatPageState extends State<ChatPage> {
         children: [
           Text(time,
               style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 11,
                   fontFamily: 'monospace',
                   color: s.outline,
                   fontFeatures: const [FontFeature.tabularFigures()])),
@@ -148,14 +148,14 @@ class _ChatPageState extends State<ChatPage> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 13,
                     fontWeight: FontWeight.w500,
                     color: me ? s.primary : s.onSurfaceVariant)),
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(text,
-                style: TextStyle(fontSize: 12.5, height: 1.5, color: s.onSurface)),
+                style: TextStyle(fontSize: 13, height: 1.5, color: s.onSurface)),
           ),
         ],
       ),

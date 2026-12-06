@@ -234,7 +234,7 @@ class _ModelPageState extends State<ModelPage> {
               child: Row(
                 children: [
                   Text('密钥',
-                      style: TextStyle(fontSize: 12.5, color: s.onSurfaceVariant)),
+                      style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
                   const Spacer(),
                   StatusPill(hasKey ? '已配置' : '未配置', level: hasKey ? 'on' : 'err'),
                 ],
@@ -251,7 +251,7 @@ class _ModelPageState extends State<ModelPage> {
                 SizedBox(
                   width: 72,
                   child: Text('温度',
-                      style: TextStyle(fontSize: 12.5, color: s.onSurfaceVariant)),
+                      style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
                 ),
                 Expanded(
                   child: Slider(
@@ -293,7 +293,7 @@ class _ModelPageState extends State<ModelPage> {
                 SizedBox(
                   width: 72,
                   child: Text('思考',
-                      style: TextStyle(fontSize: 12.5, color: s.onSurfaceVariant)),
+                      style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
                 ),
                 Seg<String>(
                   segments: const [
@@ -323,7 +323,7 @@ class _ModelPageState extends State<ModelPage> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(_testText,
-                        style: TextStyle(fontSize: 12.5, height: 1.5, color: s.onSurfaceVariant)),
+                        style: TextStyle(fontSize: 13, height: 1.5, color: s.onSurfaceVariant)),
                   ),
                 ],
               ),

@@ -150,7 +150,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   width: 250,
                   child: SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('自动开浏览器', style: TextStyle(fontSize: 13.5)),
+                    title: const Text('自动开浏览器', style: TextStyle(fontSize: 15)),
                     value: _browser,
                     onChanged: (v) => _edit(() => _browser = v),
                   ),
@@ -187,7 +187,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text('改监听地址或端口要重启服务才生效；访问令牌存了立刻生效',
-                  style: TextStyle(fontSize: 12, color: s.onSurfaceVariant)),
+                  style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
             ),
           ],
         ),

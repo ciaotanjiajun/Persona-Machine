@@ -202,7 +202,7 @@ class _PluginsPageState extends State<PluginsPage> {
               padding: const EdgeInsets.fromLTRB(4, 6, 0, 10),
               child: Text(e.key,
                   style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       letterSpacing: 0.04,
                       color: s.onSurfaceVariant)),
             ),
@@ -220,7 +220,7 @@ class _PluginsPageState extends State<PluginsPage> {
                 children: [
                   Text('${p['文件'] ?? ''} · ${_bytes(p['大小'])}',
                       style:
-                          TextStyle(fontSize: 12.5, color: s.onSurfaceVariant)),
+                          TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
                 ],
               ),
               const SizedBox(height: 12),

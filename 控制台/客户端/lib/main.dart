@@ -361,7 +361,7 @@ class _TopBarState extends State<TopBar> {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(_visit,
-                  style: TextStyle(fontSize: 12, color: s.onSurfaceVariant)),
+                  style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
             ),
             const SizedBox(width: 12),
             if (_persona.isNotEmpty)
@@ -378,7 +378,7 @@ class _TopBarState extends State<TopBar> {
                     const SizedBox(width: 6),
                     Text(_persona,
                         style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 11,
                             fontWeight: FontWeight.w500,
                             color: s.onPrimaryContainer)),
                   ],
@@ -489,7 +489,7 @@ class _LookDialogState extends State<LookDialog> {
                   children: [
                     for (final (name, hex) in presets)
                       ActionChip(
-                        label: Text(name, style: const TextStyle(fontSize: 12)),
+                        label: Text(name, style: const TextStyle(fontSize: 13)),
                         avatar: CircleAvatar(
                             backgroundColor:
                                 Color(0xFF000000 | int.parse(hex, radix: 16)),

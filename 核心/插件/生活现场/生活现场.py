@@ -1254,8 +1254,11 @@ def life_block(numbered=False):
             lines.append("今天已经发生的（说这些是真的发生过）：" +
                          "；".join(_fmt(e) for e in passed))
     if ahead:
-        lines.append("今天后面还有安排（**还没发生**，别当成现在、别提前演，也别掐表报时间）：" +
-                     "、".join(str(e.get("what") or "")[:18] for e in ahead))
+        # 细节一个字都不给：what 里带「西市布摊/集市摊子」这种场景词，
+        # 塞进提示词她会顺手编成「刚在集市上碰到个卖切糕的」（2026-12-06 07:58 真发生过）。
+        # 报备只从已发生里挑（life_event_line），后面的用不着细节。
+        lines.append("今天后面还有 %d 项安排（**还没发生**，别当成现在、别提前演、"
+                     "也别掐表报时间，更别说成已经做过/刚碰到）" % len(ahead))
     _calm = [e for e in passed if is_calm(e)][-3:]
     if _calm:
         lines.append("你惯用的解闷法子（闷上来就干这些，不用另找）：" +

@@ -306,7 +306,9 @@ def collect_stickers(message):
     if isinstance(message, list):
         for seg in message:
             if seg_is_sticker(seg):
-                url = (seg.get("data") or {}).get("url") or (seg.get("data") or {}).get("file") or ""
+                data = seg.get("data") or {}
+                url = (data.get("url") or data.get("file")
+                       or data.get("file_id") or "")
                 if url:
                     out.append(str(url))
     return out[:limit]
@@ -321,7 +323,9 @@ def collect_images(message):
                 if seg_is_sticker(seg):        # 表情包另走 collect_stickers
                     continue
                 data = seg.get("data") or {}
-                url = data.get("url") or data.get("file") or ""
+                # OneBot 12 的段用 file_id，11 用 file：三个键都认
+                url = (data.get("url") or data.get("file")
+                       or data.get("file_id") or "")
                 if url:
                     urls.append(str(url))
     elif isinstance(message, str):

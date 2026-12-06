@@ -195,7 +195,7 @@ class _ParamsPageState extends State<ParamsPage> {
       title: '${file['标题'] ?? name}',
       actions: [
         Text('$name${owner.isEmpty ? '' : '「$owner」'} | ${file['改于'] ?? ''}',
-            style: TextStyle(fontSize: 12, color: s.onSurfaceVariant)),
+            style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
       ],
       children: [
         for (final seg in order) ...[
@@ -231,7 +231,7 @@ class _ParamsPageState extends State<ParamsPage> {
             textAlign: TextAlign.right,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12.5, color: s.onSurfaceVariant)),
+            style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
       );
     } else if (_isSwitch(fld)) {
       control = Align(
@@ -282,7 +282,7 @@ class _ParamsPageState extends State<ParamsPage> {
                 child: Text(label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12.5, color: s.onSurfaceVariant)),
+                    style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
               ),
             ),
           ),

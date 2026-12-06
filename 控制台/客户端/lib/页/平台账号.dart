@@ -100,7 +100,7 @@ class _PlatformPageState extends State<PlatformPage> {
             if (_msg.isNotEmpty)
               Flexible(
                 child:
-                    Text(_msg, style: TextStyle(fontSize: 12, color: s.onSurfaceVariant)),
+                    Text(_msg, style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
               ),
             const SizedBox(width: 8),
             FilledButton(
@@ -110,7 +110,7 @@ class _PlatformPageState extends State<PlatformPage> {
           ],
         ),
         const SizedBox(height: 6),
-        Text(_file, style: TextStyle(fontSize: 12, color: s.onSurfaceVariant)),
+        Text(_file, style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
         if (_path.isNotEmpty) ...[
           const SizedBox(height: 2),
           Text(_path,

@@ -78,47 +78,20 @@ class _OverviewPageState extends State<OverviewPage> {
               StatusPill('当前 $persona', level: 'on'),
           ],
         ),
-        const SizedBox(height: 14),
-        // KPI 大数字排
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
+        const SizedBox(height: 12),
+        // KPI 大数字排：等分行布局，卡宽随内容区走
+        Row(
           children: [
-            SizedBox(
-              width: 160,
-              child: BigNumberCard(
-                label: '已活',
-                value: _dur(svc['已活']),
-                sub: 'pid ${svc['pid'] ?? '—'}',
-              ),
-            ),
-            SizedBox(
-              width: 160,
-              child: BigNumberCard(
-                label: '内存',
-                value: _size(svc['内存']),
-                sub: '服务占用',
-              ),
-            ),
-            SizedBox(
-              width: 160,
-              child: BigNumberCard(
-                label: '负载',
-                value: _load(host['负载']),
-                sub: '1 / 5 / 15 分钟',
-              ),
-            ),
-            SizedBox(
-              width: 160,
-              child: BigNumberCard(
-                label: '重启',
-                value: '${svc['重启'] ?? 0}',
-                sub: '服务重启次数',
-              ),
-            ),
+            Expanded(child: BigNumberCard(label: '已活', value: _dur(svc['已活']))),
+            const SizedBox(width: 8),
+            Expanded(child: BigNumberCard(label: '内存', value: _size(svc['内存']))),
+            const SizedBox(width: 8),
+            Expanded(child: BigNumberCard(label: '负载', value: _load(host['负载']))),
+            const SizedBox(width: 8),
+            Expanded(child: BigNumberCard(label: '重启', value: '${svc['重启'] ?? 0}')),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         // 服务状态
         CardBox(
           title: '服务状态',
@@ -139,7 +112,7 @@ class _OverviewPageState extends State<OverviewPage> {
             ]),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         // 本机
         CardBox(
           title: '本机',
@@ -154,7 +127,7 @@ class _OverviewPageState extends State<OverviewPage> {
             ]),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         // 端点
         CardBox(
           title: '端点',

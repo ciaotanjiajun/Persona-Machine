@@ -8,17 +8,16 @@ import 'package:flutter/material.dart';
 import '主题.dart';
 
 class BigNumberCard extends StatelessWidget {
-  const BigNumberCard({super.key, required this.label, required this.value, this.sub});
+  const BigNumberCard({super.key, required this.label, required this.value});
 
   final String label;
   final String value;
-  final String? sub;
 
   @override
   Widget build(BuildContext context) {
     final s = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
       decoration: BoxDecoration(
         color: s.surfaceContainer,
         borderRadius: BorderRadius.circular(Shape.lg),
@@ -29,34 +28,23 @@ class BigNumberCard extends StatelessWidget {
         children: [
           Text(label,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 11,
                 fontWeight: FontWeight.w500,
                 letterSpacing: 0.03,
                 color: s.onSurfaceVariant,
               )),
-          const SizedBox(height: 1),
+          const SizedBox(height: 2),
           Text(value,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 28,
+                fontSize: 24,
                 fontWeight: FontWeight.w500,
                 letterSpacing: -0.015,
-                height: 1.25,
+                height: 1.2,
                 fontFeatures: const [FontFeature.tabularFigures()],
                 color: s.onSurface,
               )),
-          if ((sub ?? '').isNotEmpty) ...[
-            const SizedBox(height: 1),
-            Text(sub!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: s.onSurfaceVariant,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                )),
-          ],
         ],
       ),
     );
@@ -74,51 +62,54 @@ class KvGrid extends StatelessWidget {
     final clean = pairs.where((p) => p[1].isNotEmpty).toList();
     return Padding(
       padding: const EdgeInsets.only(left: 42, top: 9),
-      child: GridView.count(
-        crossAxisCount: 2,
-        childAspectRatio: 6.2,
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 10,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
+      // 不用 GridView：等高格子的高度是「宽 ÷ 比例」算的，窗口一宽格子就跟着变高，
+      // 一行字被撑在格子下半截、越看越歪（连接面板同一处也是这个毛病）。
+      // Wrap + 贴内容的胶囊块，高度交给文字。
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 8,
         children: [
           // 每对裹一层圆角底色小块：两列并排时值不再贴着下一列的标签，
           // 边界一眼分得开（之前 active 子状态/521366 内存 糊成一片就是这个原因）。
           for (final p in clean)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              decoration: BoxDecoration(
-                color: s.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 4 * 13.0,
-                    child: Text(p[0],
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontSize: 12.5, color: s.onSurfaceVariant, height: 1.3)),
-                  ),
-                  Expanded(
-                    child: Tooltip(
-                      message: p.length > 2 && p[2].isNotEmpty ? p[2] : '',
-                      triggerMode: p.length > 2 && p[2].isNotEmpty
-                          ? TooltipTriggerMode.tap
-                          : TooltipTriggerMode.manual,
-                      child: Text(p[1],
-                          textAlign: TextAlign.right,
+            SizedBox(
+              width: 236, // 两列一行：跟旧版的两列等宽网格对得上
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: s.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 56, // 标签四字封顶（pid/单元/端口/来源/投递）
+                      child: Text(p[0],
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                              height: 1.3,
-                              fontFeatures: const [FontFeature.tabularFigures()])),
+                              fontSize: 13, color: s.onSurfaceVariant, height: 1.3)),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Tooltip(
+                        message: p.length > 2 && p[2].isNotEmpty ? p[2] : '',
+                        triggerMode: p.length > 2 && p[2].isNotEmpty
+                            ? TooltipTriggerMode.tap
+                            : TooltipTriggerMode.manual,
+                        child: Text(p[1],
+                            textAlign: TextAlign.right,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                height: 1.3,
+                                fontFeatures: const [FontFeature.tabularFigures()])),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
         ],
@@ -144,7 +135,7 @@ class ListRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Text(label, style: TextStyle(fontSize: 12.5, color: s.onSurfaceVariant)),
+          Text(label, style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
           const Spacer(),
           Flexible(
             child: Text(value,
@@ -195,7 +186,7 @@ class StatusPill extends StatelessWidget {
           ),
           Text(text,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 13,
                 fontWeight: FontWeight.w500,
                 letterSpacing: 0.02,
                 color: fg,
@@ -225,7 +216,7 @@ class EmptyState extends StatelessWidget {
             const SizedBox(height: 10),
             Text(text,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 14, color: s.onSurfaceVariant)),
+                style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
           ],
         ),
       ),
@@ -246,7 +237,7 @@ class CardBox extends StatelessWidget {
     final s = Theme.of(context).colorScheme;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       decoration: BoxDecoration(
         color: s.surfaceContainerLow,
         borderRadius: BorderRadius.circular(Shape.xl),
@@ -259,13 +250,13 @@ class CardBox extends StatelessWidget {
             children: [
               Text(title,
                   style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w500, height: 1.4)),
+                      fontSize: 15, fontWeight: FontWeight.w500, height: 1.4)),
               const SizedBox(width: 10),
               const Spacer(),
               ...?actions,
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           ...children,
           if (foot != null) ...[const SizedBox(height: 16), foot!],
         ],
@@ -318,7 +309,7 @@ class LogLine extends StatelessWidget {
           if (time.isNotEmpty)
             Text(time.length >= 19 ? time.substring(11, 19) : time,
                 style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 11,
                   fontFamily: 'monospace',
                   color: s.outline,
                   fontFeatures: const [FontFeature.tabularFigures()],
@@ -327,13 +318,13 @@ class LogLine extends StatelessWidget {
           if (tag.isNotEmpty) ...[
             Text(tag,
                 style: TextStyle(
-                    fontSize: 12.5, fontWeight: FontWeight.w500, color: tagColor)),
+                    fontSize: 13, fontWeight: FontWeight.w500, color: tagColor)),
             const SizedBox(width: 6),
           ],
           Expanded(
             child: Text(text,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   height: 1.5,
                   fontFamily: 'monospace',
                   color: kind == 'err' ? s.error : s.onSurfaceVariant,
@@ -374,7 +365,7 @@ class EventRow extends StatelessWidget {
         children: [
           Text(time,
               style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 11,
                   fontFamily: 'monospace',
                   color: s.onSurfaceVariant,
                   fontFeatures: const [FontFeature.tabularFigures()])),
@@ -393,7 +384,7 @@ class EventRow extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(text,
-                style: TextStyle(fontSize: 12.5, height: 1.55, color: s.onSurface)),
+                style: TextStyle(fontSize: 13, height: 1.55, color: s.onSurface)),
           ),
         ],
       ),
@@ -418,10 +409,10 @@ class FilterRow extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           SizedBox(
-            width: 2.6 * 12.5,
+            width: 2.6 * 13,
             child: Text(label,
                 style:
-                    TextStyle(fontSize: 12.5, height: 1.3, color: s.onSurfaceVariant)),
+                    TextStyle(fontSize: 13, height: 1.3, color: s.onSurfaceVariant)),
           ),
           ...children,
         ],
@@ -451,11 +442,11 @@ class Seg<T> extends StatelessWidget {
   final Set<T> selected;
   final void Function(Set<T>) onSelectionChanged;
 
-  /// 按字数估宽（labelLarge 约 14px）：CJK 全宽 14，西文/数字约 8.5。
+  /// 按字数估宽（title 档 15px）：CJK 全宽 15，西文/数字约 9.2。
   static double _estTextW(String s, double scale) {
     var w = 0.0;
     for (final r in s.runes) {
-      w += r >= 0x2E80 ? 14.0 : 8.5;
+      w += r >= 0x2E80 ? 15.0 : 9.2;
     }
     return w * scale;
   }
@@ -463,7 +454,7 @@ class Seg<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final scale = MediaQuery.textScalerOf(context).scale(15) / 15;
     var maxTextW = 0.0;
     for (final s in segments) {
       final lab = s.label;
@@ -544,7 +535,7 @@ class _SegCell<T> extends StatelessWidget {
                     const SizedBox(width: 4),
                     DefaultTextStyle(
                       style: TextStyle(
-                        fontSize: 14,
+                        fontSize: 15,
                         fontWeight: FontWeight.w500,
                         height: 1.2,
                         color: selected ? onSel : onUn,

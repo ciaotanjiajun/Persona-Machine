@@ -99,8 +99,11 @@ def describe_image(url):
     if not shot_enabled():
         return ""
     from 通道.消息通道 import _fetch_bytes, image_real_url   # 延迟导入，避免循环依赖
-    raw = _fetch_bytes(image_real_url(url), float(_shot_cfg("desc_max_mb", 8) or 8))
+    real = image_real_url(url)
+    raw = _fetch_bytes(real, float(_shot_cfg("desc_max_mb", 8) or 8))
     if not raw:
+        # 以前直接 return，日志里一条 [看图] 都没有，图链路断了也没人知道
+        log("[看图] 取图失败，跳过描述：%s" % str(real)[:80])
         return ""
     digest = hashlib.sha1(raw).hexdigest()
     cached = _cache_get(digest)

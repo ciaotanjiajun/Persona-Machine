@@ -194,7 +194,7 @@ class _PersonaPageState extends State<PersonaPage> {
           const SizedBox(width: 12),
           Flexible(
             child: Text('写进 人设卡片.yaml',
-                style: TextStyle(fontSize: 12, color: s.onSurfaceVariant)),
+                style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
           ),
         ],
       ),
@@ -210,7 +210,7 @@ class _PersonaPageState extends State<PersonaPage> {
                 children: [
                   Text('${f['名'] ?? f['键'] ?? f['路径']}',
                       style:
-                          TextStyle(fontSize: 12.5, color: s.onSurfaceVariant)),
+                          TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
                   const SizedBox(height: 6),
                   if (f['只读'] == true || '${f['类型']}' == '列表')
                     Text('${f['值'] ?? ''}',
@@ -259,7 +259,7 @@ class _PersonaPageState extends State<PersonaPage> {
         if (!hasData) ...[
           const SizedBox(height: 10),
           Text('刚建的人格，人设还没填',
-              style: TextStyle(fontSize: 12.5, color: s.onSurfaceVariant)),
+              style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
         ],
       ],
     );
@@ -327,7 +327,7 @@ class _PersonaPageState extends State<PersonaPage> {
             StatusPill(name, level: level),
             if (reason.isNotEmpty)
               Text(reason,
-                  style: TextStyle(fontSize: 12.5, color: s.onSurfaceVariant)),
+                  style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
           ],
         ),
         const SizedBox(height: 12),
@@ -345,7 +345,7 @@ class _PersonaPageState extends State<PersonaPage> {
                       width: 64,
                       child: Text('${x['名'] ?? ''}',
                           style: TextStyle(
-                              fontSize: 12.5, color: s.onSurfaceVariant)),
+                              fontSize: 13, color: s.onSurfaceVariant)),
                     ),
                     Expanded(
                       child: LinearProgressIndicator(
@@ -361,7 +361,7 @@ class _PersonaPageState extends State<PersonaPage> {
                       child: Text('${x['值'] ?? 0}',
                           textAlign: TextAlign.right,
                           style: const TextStyle(
-                              fontSize: 12,
+                              fontSize: 13,
                               fontFeatures: [FontFeature.tabularFigures()])),
                     ),
                   ],
