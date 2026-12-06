@@ -148,6 +148,19 @@ class _PluginsPageState extends State<PluginsPage> {
     if (_loading) return const Center(child: CircularProgressIndicator());
     if (_err.isNotEmpty) return Center(child: Text(_err));
     final blks = _blks.where(_hit).toList();
+    if (blks.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.extension_off_outlined, size: 48, color: s.outline),
+            const SizedBox(height: 12),
+            Text(_kw.trim().isEmpty ? '还没有插件' : '没搜到「$_kw」',
+                style: TextStyle(fontSize: 15, color: s.onSurfaceVariant)),
+          ],
+        ),
+      );
+    }
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
@@ -236,7 +249,7 @@ class _PluginsPageState extends State<PluginsPage> {
       child: OutlinedButton(
           style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 6),
-              textStyle: const TextStyle(fontSize: 11.5)),
+              textStyle: const TextStyle(fontSize: 11)),
           onPressed: onTap,
           child: Text(t)));
 
