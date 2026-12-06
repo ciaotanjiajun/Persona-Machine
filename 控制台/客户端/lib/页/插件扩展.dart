@@ -34,6 +34,7 @@ class _PluginsPageState extends State<PluginsPage> {
   String _err = '';
   bool _loading = true;
   String _kw = '';
+  int _sel = 0; // 宽屏 List-Detail 里选中的插件下标
   Timer? _timer;
 
   @override
@@ -161,6 +162,23 @@ class _PluginsPageState extends State<PluginsPage> {
         ),
       );
     }
+    // 宽屏 List-Detail 主从分栏（MD3 Expanded 档）：左主列表右详情，
+    // 窄屏维持卡片流 + 弹层。断点 1000：窄于此分栏两边都挤。
+    return LayoutBuilder(builder: (context, c) {
+      if (c.maxWidth >= 1000) {
+        if (_sel >= blks.length) _sel = 0;
+        return Row(children: [
+          SizedBox(width: 280, child: _master(blks, s)),
+          const SizedBox(width: 16),
+          Expanded(child: _detail(blks[_sel], s)),
+        ]);
+      }
+      return _flow(blks, s);
+    });
+  }
+
+  /// 窄屏：卡片流（一插件一大卡）
+  Widget _flow(List<Map<String, dynamic>> blks, ColorScheme s) {
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
@@ -181,14 +199,61 @@ class _PluginsPageState extends State<PluginsPage> {
     );
   }
 
+  /// 宽屏左栏：主列表（一行一插件，选中态 + InkWell 自带悬停/Tab 焦点）
+  Widget _master(List<Map<String, dynamic>> blks, ColorScheme s) {
+    return ListView.builder(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      itemCount: blks.length,
+      itemBuilder: (context, i) {
+        final blk = blks[i];
+        final items = ((blk['项'] as List?) ?? const []).whereType<Map>().toList();
+        final onN = items.where((x) => x['只设置'] != true && x['开关'] == true).length;
+        final swN = items.where((x) => x['只设置'] != true).length;
+        final sel = i == _sel;
+        return InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => setState(() => _sel = i),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: sel ? s.secondaryContainer : null,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(children: [
+              Expanded(
+                child: Text('${blk['台'] ?? ''}',
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: sel ? FontWeight.w600 : FontWeight.w400,
+                        color: sel ? s.onSecondaryContainer : s.onSurface)),
+              ),
+              Text('$onN/$swN',
+                  style: TextStyle(
+                      fontSize: 11,
+                      color: sel ? s.onSecondaryContainer : s.outline)),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 宽屏右栏：选中插件的详情（同一张大卡，撑满右栏）
+  Widget _detail(Map<String, dynamic> blk, ColorScheme s) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: _card(blk, s, width: double.infinity),
+    );
+  }
+
   /// 一个插件（层）一张大卡：名字/总闸/一句话/名单/文件清单/四颗钮
-  Widget _card(Map<String, dynamic> blk, ColorScheme s) {
+  Widget _card(Map<String, dynamic> blk, ColorScheme s, {double width = 340}) {
     final items = ((blk['项'] as List?) ?? const []).whereType<Map>().toList();
     final onN = items.where((x) => x['只设置'] != true && x['开关'] == true).length;
     final swN = items.where((x) => x['只设置'] != true).length;
     final files = _filesOf('${blk['层'] ?? blk['台'] ?? ''}');
     return SizedBox(
-      width: 340,
+      width: width,
       child: Card(
         child: Padding(
           padding: const EdgeInsets.all(12),

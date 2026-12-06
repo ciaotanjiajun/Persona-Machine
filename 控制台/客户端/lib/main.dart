@@ -502,10 +502,14 @@ class _LookDialogState extends State<LookDialog> {
   @override
   Widget build(BuildContext context) {
     final look = widget.look;
-    return AlertDialog(
+    // 键盘弹出防遮挡：内容可滚 + 底部让出 viewInsets（手机浏览器软键盘会盖输入框）
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: AlertDialog(
       title: const Text('外观'),
       content: SizedBox(
         width: 460,
+        child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -608,6 +612,7 @@ class _LookDialogState extends State<LookDialog> {
             ),
           ],
         ),
+        ),
       ),
       actions: [
         FilledButton(
@@ -615,6 +620,7 @@ class _LookDialogState extends State<LookDialog> {
           child: const Text('完成'),
         ),
       ],
+      ),
     );
   }
 
