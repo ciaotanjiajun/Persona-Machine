@@ -324,7 +324,8 @@ class _ShellState extends State<Shell> {
                       key: ValueKey(_i),
                       // 宽屏最大宽度约束（MD3 自适应）：桌面/Web 宽屏下正文区
                       // 居中且不无限拉宽，两侧留白。窄窗口照常铺满。
-                      child: Center(
+                      child: Align(
+                        alignment: Alignment.topCenter,
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 960),
                           child: page.build(widget.look),

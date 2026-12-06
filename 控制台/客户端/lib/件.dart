@@ -27,6 +27,8 @@ class BigNumberCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.visible,
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w500,
@@ -256,7 +258,7 @@ class CardBox extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       decoration: BoxDecoration(
-        color: s.surfaceContainerLow,
+        color: s.surfaceContainer,
         borderRadius: BorderRadius.circular(Shape.xl),
         border: Border.all(color: s.outlineVariant.withValues(alpha: 0.4)),
       ),
