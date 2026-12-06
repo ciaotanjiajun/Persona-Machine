@@ -75,7 +75,7 @@ class _ChatPageState extends State<ChatPage> {
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
               ),
               if (_category.isNotEmpty)
-                Text('$_category · ${_lineCount}行 · ${_fmtSize(_sizeBytes)}',
+                Text('$_category · ${_lineCount}行 · ${fmtSize(_sizeBytes)}',
                     style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
             ],
           ),
@@ -162,9 +162,4 @@ class _ChatPageState extends State<ChatPage> {
     );
   }
 
-  String _fmtSize(int bytes) {
-    if (bytes > 1048576) return '${(bytes / 1048576).toStringAsFixed(1)} MB';
-    if (bytes > 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-    return '$bytes B';
-  }
 }

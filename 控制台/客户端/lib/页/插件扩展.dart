@@ -162,10 +162,11 @@ class _PluginsPageState extends State<PluginsPage> {
         ),
       );
     }
-    // 宽屏 List-Detail 主从分栏（MD3 Expanded 档）：左主列表右详情，
-    // 窄屏维持卡片流 + 弹层。断点 1000：窄于此分栏两边都挤。
+    // 宽屏 List-Detail 主从分栏（MD3 Expanded 档 840）：左主列表右详情，
+    // 窄屏维持卡片流 + 弹层。断点别超过正文的 960 约束 —— 以前钉 1000，
+    // 正文被 960 封顶永远到不了，分栏成了死代码（两个控制台形态对不上的原因之一）。
     return LayoutBuilder(builder: (context, c) {
-      if (c.maxWidth >= 1000) {
+      if (c.maxWidth >= 840) {
         if (_sel >= blks.length) _sel = 0;
         return Row(children: [
           SizedBox(width: 280, child: _master(blks, s)),
@@ -178,25 +179,50 @@ class _PluginsPageState extends State<PluginsPage> {
   }
 
   /// 窄屏：卡片流（一插件一大卡）
+  ///
+  /// 一行几列跟着宽度走，列列等宽、行内等高 —— 以前卡宽钉死 340 + Wrap
+  /// 贴内容排，窗口一宽右边留一截空、卡有高有矮（用户说的「大小不一致」）。
   Widget _flow(List<Map<String, dynamic>> blks, ColorScheme s) {
-    return ListView(
-      padding: const EdgeInsets.all(12),
-      children: [
-        Row(children: [
-          Expanded(child: Text('她靠这些本事活着', style: TextStyle(fontSize: 18, color: s.onSurface))),
-          SizedBox(
-            width: 180,
-            child: TextField(
-              decoration: const InputDecoration(
-                  isDense: true, hintText: '搜插件', prefixIcon: Icon(Icons.search, size: 18)),
-              onChanged: (v) => setState(() => _kw = v),
+    return LayoutBuilder(builder: (context, c) {
+      // 卡片流只在窄于 840 时才走：720 以上两列、更窄单列
+      final cols = c.maxWidth >= 720 ? 2 : 1;
+      return ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          Row(children: [
+            Expanded(child: Text('她靠这些本事活着', style: TextStyle(fontSize: 18, color: s.onSurface))),
+            SizedBox(
+              width: 180,
+              child: TextField(
+                decoration: const InputDecoration(
+                    isDense: true, hintText: '搜插件', prefixIcon: Icon(Icons.search, size: 18)),
+                onChanged: (v) => setState(() => _kw = v),
+              ),
             ),
-          ),
-        ]),
-        const SizedBox(height: 8),
-        Wrap(spacing: 8, runSpacing: 8, children: [for (final b in blks) _card(b, s)]),
-      ],
-    );
+          ]),
+          const SizedBox(height: 8),
+          for (var i = 0; i < blks.length; i += cols)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var j = 0; j < cols; j++) ...[
+                      if (j > 0) const SizedBox(width: 8),
+                      Expanded(
+                        child: i + j < blks.length
+                            ? _card(blks[i + j], s, width: double.infinity)
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+        ],
+      );
+    });
   }
 
   /// 宽屏左栏：主列表（一行一插件，选中态 + InkWell 自带悬停/Tab 焦点）
@@ -285,7 +311,7 @@ class _PluginsPageState extends State<PluginsPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       for (final f in files)
-                        Text('${f['名'] ?? ''} · ${_size(f['大小'])}',
+                        Text('${f['名'] ?? ''} · ${fmtSize(f['大小'])}',
                             style: TextStyle(fontSize: 11, color: s.outline)),
                     ]),
               ),
@@ -318,12 +344,6 @@ class _PluginsPageState extends State<PluginsPage> {
           onPressed: onTap,
           child: Text(t)));
 
-  String _size(Object? b) {
-    final n = (b is num) ? b.toInt() : int.tryParse('$b') ?? 0;
-    if (n < 1024) return '$n B';
-    if (n < 1024 * 1024) return '${(n / 1024).toStringAsFixed(1)} KB';
-    return '${(n / 1024 / 1024).toStringAsFixed(1)} MB';
-  }
 }
 
 /// 查看信息弹层：只看不改。只放「她现在什么样」——
@@ -361,6 +381,12 @@ class _InfoDialogState extends State<InfoDialog> {
   Widget build(BuildContext context) {
     final s = Theme.of(context).colorScheme;
     final items = ((widget.blk['项'] as List?) ?? const []).whereType<Map>().toList();
+    // 记忆/心情的数嵌在「计数」「心情」两段里 —— 以前拿了顶层键，
+    // 弹窗里「记忆卡 · 日记 篇」全拼成空的（用户说「插件的信息」就是这）。
+    final counts = ((_memo?['计数'] as Map?) ?? const {}).cast<String, dynamic>();
+    final mood = ((_mood?['心情'] as Map?) ?? const {}).cast<String, dynamic>();
+    final feels = ((mood['感觉'] as List?) ?? const []).whereType<Map>().toList();
+    final name = '${mood['心情'] ?? '平常'}';
     return AlertDialog(
       title: Text('${widget.blk['台'] ?? ''} · 插件信息'),
       content: SizedBox(
@@ -384,13 +410,67 @@ class _InfoDialogState extends State<InfoDialog> {
             if (_memo != null) ...[
               const Text('她攒下什么', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
               const SizedBox(height: 4),
-              Text(_memoSummary(_memo!), style: TextStyle(fontSize: 11, color: s.onSurfaceVariant)),
+              // 跟人格设定页「记忆」卡同一套格网（indent: 0 —— 弹层贴边不缩进）
+              KvGrid(indent: 0, pairs: [
+                ['记忆条数', '${counts['记忆条数'] ?? 0}'],
+                ['记过几人', '${counts['记过几个人'] ?? 0}'],
+                ['卡片大小', fmtSize(counts['记忆卡大小'])],
+                ['日记篇数', '${counts['日记篇数'] ?? 0}'],
+                ['日记原稿', '${counts['日记原稿'] ?? 0}'],
+                ['账本条数', '${counts['账本条数'] ?? 0}'],
+                ['经验条数', '${counts['经验条数'] ?? 0}'],
+                ['最后维护', '${counts['最后维护'] ?? '—'}'],
+              ]),
               const SizedBox(height: 12),
             ],
             if (_mood != null) ...[
               const Text('她什么滋味', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 4),
-              Text(_moodSummary(_mood!), style: TextStyle(fontSize: 11, color: s.onSurfaceVariant)),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                StatusPill(name, level: switch (name) {
+                  '平常' => 'on',
+                  '生气' => 'err',
+                  '被冷落' => 'warn',
+                  _ => '',
+                }),
+                if ('${mood['原因'] ?? ''}'.isNotEmpty)
+                  Text('${mood['原因']}',
+                      style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+              ]),
+              const SizedBox(height: 10),
+              if (feels.isEmpty)
+                Text('这会儿没什么起伏',
+                    style: TextStyle(fontSize: 11, color: s.onSurfaceVariant))
+              else
+                // 「名 + 条 + 数」一行一个感觉，跟人格设定页「心情」卡同款
+                for (final x in feels)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 64,
+                          child: Text('${x['名'] ?? ''}',
+                              style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+                        ),
+                        Expanded(
+                          child: LinearProgressIndicator(
+                            value: (double.tryParse('${x['值'] ?? 0}') ?? 0).clamp(0, 100) / 100,
+                            minHeight: 6,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 52,
+                          child: Text('${x['值'] ?? 0}',
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                  fontSize: 13,
+                                  fontFeatures: [FontFeature.tabularFigures()])),
+                        ),
+                      ],
+                    ),
+                  ),
             ],
           ]),
         ),
@@ -401,20 +481,6 @@ class _InfoDialogState extends State<InfoDialog> {
     );
   }
 
-  String _memoSummary(Map<String, dynamic> d) {
-    final n = d['记忆卡大小'] ?? d['卡数'] ?? '';
-    final day = d['日记篇数'] ?? '';
-    return '记忆卡 $n · 日记 $day 篇';
-  }
-
-  String _moodSummary(Map<String, dynamic> d) {
-    final feel = (d['感觉'] as List?) ?? const [];
-    if (feel.isEmpty) return '这会儿没什么特别的滋味';
-    return feel
-        .take(3)
-        .map((x) => '${(x as Map)['名'] ?? ''} ${(x['值'] ?? '')}')
-        .join(' · ');
-  }
 }
 
 /// 一件本事的配置弹层：只列这一层小功能自己的开关/参数。

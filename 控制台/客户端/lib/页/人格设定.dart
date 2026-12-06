@@ -284,7 +284,7 @@ class _PersonaPageState extends State<PersonaPage> {
         KvGrid(pairs: [
           ['记忆条数', n(counts['记忆条数'])],
           ['记过几人', n(counts['记过几个人'])],
-          ['卡片大小', _bytes(counts['记忆卡大小'])],
+          ['卡片大小', fmtSize(counts['记忆卡大小'])],
           ['日记篇数', n(counts['日记篇数'])],
           ['日记原稿', n(counts['日记原稿'])],
           ['账本条数', n(counts['账本条数'])],
@@ -372,10 +372,4 @@ class _PersonaPageState extends State<PersonaPage> {
     );
   }
 
-  static String _bytes(dynamic v) {
-    final b = (v is num ? v.toDouble() : double.tryParse('$v') ?? 0);
-    if (b < 1024) return '${b.toStringAsFixed(0)} B';
-    if (b < 1024 * 1024) return '${(b / 1024).toStringAsFixed(1)} KB';
-    return '${(b / 1024 / 1024).toStringAsFixed(1)} MB';
-  }
 }

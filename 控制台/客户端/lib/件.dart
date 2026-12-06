@@ -51,67 +51,84 @@ class BigNumberCard extends StatelessWidget {
   }
 }
 
+/// 「标签 → 数值」两列等宽网格：一行两格、格格对齐，值靠右收尾。
+///
+/// 两个控制台（:8100 / :8000）共用这一套：格宽跟着容器走、一行两格等宽 ——
+/// 标签短了不留空、值长了截断看 tooltip，行行列列都对得上。以前机器侧死宽
+/// 236 截标签、连接侧胶囊贴内容高矮参差，两边看着不是一个风格。
+/// 这里**不用 GridView**：等高格子的高度是「宽 ÷ 比例」算出来的，窗口一宽
+/// 格子就跟着变高，一行字被撑在格子下半截、越看越歪。
 class KvGrid extends StatelessWidget {
-  const KvGrid({super.key, required this.pairs});
+  const KvGrid({super.key, required this.pairs, this.indent = 42});
 
+  /// `[标签, 值]` 或 `[标签, 值, 悬停]`（第三个是真名，放 tooltip）。
   final List<List<String>> pairs;
+
+  /// 左缩进：卡片里跟图标列对齐用 42；弹层/贴边处传 0。
+  final double indent;
 
   @override
   Widget build(BuildContext context) {
     final s = Theme.of(context).colorScheme;
     final clean = pairs.where((p) => p[1].isNotEmpty).toList();
+    if (clean.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(left: 42, top: 9),
-      // 不用 GridView：等高格子的高度是「宽 ÷ 比例」算的，窗口一宽格子就跟着变高，
-      // 一行字被撑在格子下半截、越看越歪（连接面板同一处也是这个毛病）。
-      // Wrap + 贴内容的胶囊块，高度交给文字。
-      child: Wrap(
-        spacing: 10,
-        runSpacing: 8,
+      padding: EdgeInsets.only(left: indent, top: 9),
+      child: Column(
         children: [
-          // 每对裹一层圆角底色小块：两列并排时值不再贴着下一列的标签，
-          // 边界一眼分得开（之前 active 子状态/521366 内存 糊成一片就是这个原因）。
-          for (final p in clean)
-            SizedBox(
-              width: 236, // 两列一行：跟旧版的两列等宽网格对得上
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: s.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 56, // 标签四字封顶（pid/单元/端口/来源/投递）
-                      child: Text(p[0],
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 13, color: s.onSurfaceVariant, height: 1.3)),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Tooltip(
-                        message: p.length > 2 && p[2].isNotEmpty ? p[2] : '',
-                        triggerMode: p.length > 2 && p[2].isNotEmpty
-                            ? TooltipTriggerMode.tap
-                            : TooltipTriggerMode.manual,
-                        child: Text(p[1],
-                            textAlign: TextAlign.right,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                                height: 1.3,
-                                fontFeatures: const [FontFeature.tabularFigures()])),
-                      ),
-                    ),
-                  ],
-                ),
+          for (var i = 0; i < clean.length; i += 2)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: _cell(clean[i], s)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child:
+                        i + 1 < clean.length ? _cell(clean[i + 1], s) : const SizedBox.shrink(),
+                  ),
+                ],
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  /// 一格：标签（贴内容）+ 值（右对齐收尾，截断了点/悬停看 tooltip）。
+  Widget _cell(List<String> p, ColorScheme s) {
+    final tip = p.length > 2 && p[2].isNotEmpty ? p[2] : '';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: s.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Flexible(
+            child: Text(p[0],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13, color: s.onSurfaceVariant, height: 1.3)),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Tooltip(
+              message: tip,
+              triggerMode: tip.isNotEmpty ? TooltipTriggerMode.tap : TooltipTriggerMode.manual,
+              child: Text(p[1],
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      height: 1.3,
+                      fontFeatures: const [FontFeature.tabularFigures()])),
+            ),
+          ),
         ],
       ),
     );
@@ -563,4 +580,18 @@ class _SegCell<T> extends StatelessWidget {
       child: cell,
     );
   }
+}
+
+/// 字节数 → 人话（B / KB / MB / GB，统一 1 位小数、GB 2 位）。
+///
+/// 两个控制台全站唯一的一套换算 —— 以前四处各写各的（仪表 有 GB、插件扩展 的
+/// `_size`/`_bytes` 涨到 MB 就不再往上、概览 的 GB 又是 2 位小数），同一个数
+/// 在不同地方看着不一样大，用户说的「大小不一致」就是这。
+/// 精度规矩：B 整数、KB/MB 1 位、GB 2 位（GB 太大 1 位看不出差别）。
+String fmtSize(dynamic bytes) {
+  final b = (bytes is num) ? bytes.toDouble() : double.tryParse('$bytes') ?? 0;
+  if (b < 1024) return '${b.toStringAsFixed(0)} B';
+  if (b < 1024 * 1024) return '${(b / 1024).toStringAsFixed(1)} KB';
+  if (b < 1024 * 1024 * 1024) return '${(b / 1048576).toStringAsFixed(1)} MB';
+  return '${(b / 1073741824).toStringAsFixed(2)} GB';
 }

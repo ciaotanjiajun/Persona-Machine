@@ -84,7 +84,7 @@ class _OverviewPageState extends State<OverviewPage> {
           children: [
             Expanded(child: BigNumberCard(label: '已活', value: _dur(svc['已活']))),
             const SizedBox(width: 8),
-            Expanded(child: BigNumberCard(label: '内存', value: _size(svc['内存']))),
+            Expanded(child: BigNumberCard(label: '内存', value: fmtSize(svc['内存']))),
             const SizedBox(width: 8),
             Expanded(child: BigNumberCard(label: '负载', value: _load(host['负载']))),
             const SizedBox(width: 8),
@@ -106,7 +106,7 @@ class _OverviewPageState extends State<OverviewPage> {
               ['状态', '${svc['状态'] ?? '—'}'],
               ['子状态', '${svc['子'] ?? '—'}'],
               ['pid', '${svc['pid'] ?? '—'}'],
-              ['内存', _size(svc['内存'])],
+              ['内存', fmtSize(svc['内存'])],
               ['已活', _dur(svc['已活'])],
               ['重启', '${svc['重启'] ?? 0}'],
             ]),
@@ -118,8 +118,8 @@ class _OverviewPageState extends State<OverviewPage> {
           title: '本机',
           children: [
             KvGrid(pairs: [
-              ['内存总量', _size(host['内存总量'])],
-              ['内存可用', _size(host['内存可用'])],
+              ['内存总量', fmtSize(host['内存总量'])],
+              ['内存可用', fmtSize(host['内存可用'])],
               ['负载1', _loadOne(host['负载'], 0)],
               ['负载5', _loadOne(host['负载'], 1)],
               ['负载15', _loadOne(host['负载'], 2)],
@@ -147,14 +147,6 @@ class _OverviewPageState extends State<OverviewPage> {
     );
   }
 
-  String _size(dynamic bytes) {
-    if (bytes == null) return '—';
-    final b = (bytes is num) ? bytes.toInt() : int.tryParse('$bytes') ?? 0;
-    if (b > 1073741824) return '${(b / 1073741824).toStringAsFixed(1)} GB';
-    if (b > 1048576) return '${(b / 1048576).toStringAsFixed(1)} MB';
-    if (b > 1024) return '${(b / 1024).toStringAsFixed(1)} KB';
-    return '$b B';
-  }
 
   String _dur(dynamic sec) {
     if (sec == null) return '—';
