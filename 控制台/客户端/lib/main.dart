@@ -517,7 +517,7 @@ class _LookDialogState extends State<LookDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _row(
+            _lookRow(
                 '动效档位',
                 Seg<MotionTier>(
                   segments: [
@@ -530,7 +530,7 @@ class _LookDialogState extends State<LookDialog> {
                     setState(() {});
                   },
                 )),
-            _row(
+            _lookRow(
                 '色系变体',
                 Seg<ColorTier>(
                   segments: [
@@ -543,7 +543,7 @@ class _LookDialogState extends State<LookDialog> {
                     setState(() {});
                   },
                 )),
-            _row(
+            _lookRow(
               '莫奈取色',
               Row(
                 children: [
@@ -559,7 +559,7 @@ class _LookDialogState extends State<LookDialog> {
                 ],
               ),
             ),
-            _row(
+            _lookRow(
                 '预设种子',
                 Wrap(
                   spacing: 8,
@@ -579,7 +579,7 @@ class _LookDialogState extends State<LookDialog> {
                       ),
                   ],
                 )),
-            _row(
+            _lookRow(
               '自定义色',
               Wrap(
                 spacing: 8,
@@ -627,20 +627,39 @@ class _LookDialogState extends State<LookDialog> {
     );
   }
 
-  Widget _row(String label, Widget child) => Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            SizedBox(
-              width: 84,
-              child: Text(label,
-                  style: TextStyle(
-                      fontSize: 13,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant)),
+  /// 一行「标签 + 控件 + 尾注」：标签列固定 84，控件跟着走，尾注靠右不换行。
+  ///
+  /// 跟老面板 .lookrow 同一排法（规格 §6）。以前用 Row+Expanded，控件一挤
+  /// 就把标签压成两行、整行高矮不齐，看着就是错位。
+  Widget _lookRow(String label, Widget child, {Object? end}) {
+    final s = Theme.of(context).colorScheme;
+    final Widget? tail =
+        end == null ? null : (end is Widget ? end : Text(end.toString()));
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          SizedBox(
+            width: 84,
+            child: Text(label,
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    height: 1.4,
+                    color: s.onSurfaceVariant)),
+          ),
+          const SizedBox(width: 14),
+          Expanded(child: child),
+          if (tail != null) ...[
+            const SizedBox(width: 14),
+            DefaultTextStyle(
+              style: TextStyle(fontSize: 13, height: 1.4, color: s.onSurfaceVariant),
+              child: tail,
             ),
-            Expanded(child: child),
           ],
-        ),
-      );
+        ],
+      ),
+    );
+  }
 }
