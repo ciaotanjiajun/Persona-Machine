@@ -66,7 +66,6 @@ class _OverviewPageState extends State<OverviewPage> {
     final persona = (d['当前'] ?? d['昵称'] ?? '').toString();
 
     return ListView(
-      shrinkWrap: true,
       padding: const EdgeInsets.all(16),
       children: [
         Row(
