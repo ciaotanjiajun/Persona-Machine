@@ -414,14 +414,10 @@ class EventRow extends StatelessWidget {
   }
 }
 
-/// 筛选芯片 | M3 的「筛选」控件就是芯片（md-filter-chip）。
+/// 胶囊导航栏里的一条选项数据（标签 + 是否选中 + 点按）。
 ///
-/// 老面板日志页的 平台 / 来源 / 筛选 三行用的是 md-chip-set + md-filter-chip，
-/// 这里换成 Flutter 的 FilterChip 并钉死：
-///   · 定高 36 —— 选中换底色不换高度；
-///   · 选中是实底（secondaryContainer），M3 里不是打勾；
-///   · 不用原生 SegmentedButton —— 它按 intrinsic 量宽，web 中文字体后加载
-///     / 窗口一缩，段宽就跳。
+/// 「胶囊导航栏」= 一条胶囊外框包住整排选项，当前项是框里的实底小胶囊
+/// （一颗共享的滑块，切换时平滑滑过去），其余是纯文字。
 class Choice extends StatelessWidget {
   const Choice(this.text, {super.key, required this.selected, this.onTap});
 
@@ -429,23 +425,17 @@ class Choice extends StatelessWidget {
   final bool selected;
   final VoidCallback? onTap;
 
+  /// 交给 _CapBar 排成胶囊栏里的一项。
+  _CapEntry _entry() => _CapEntry(label: Text(text), selected: selected, onTap: onTap);
+
   @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 36,
-      child: FilterChip(
-        label: Text(text),
-        labelStyle: const TextStyle(fontSize: 13),
-        showCheckmark: false,
-        selected: selected,
-        onSelected: onTap == null ? null : (_) => onTap!(),
-        visualDensity: VisualDensity.compact,
-        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _entry().item();
 }
 
+/// 一条胶囊导航栏：左边组名，右边一条胶囊外框把整排选项包住，挤了横向滚。
+///
+/// 老面板 .logrow 的排法（定高 44、不换行不折行），但现在整排选项收进
+/// 一条胶囊外框里 —— 当前项是框里的实底小胶囊（滑块），其余是文字。
 class FilterRow extends StatelessWidget {
   const FilterRow({super.key, required this.label, required this.children});
 
@@ -454,12 +444,12 @@ class FilterRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 老面板 .logrow：一组筛选一行，定高 44，挤了横向滚 —— 不换行、不折行，
-    // 点任何一颗钮，别人的位置一个像素都不动。
-    return SizedBox(
-      height: 44,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
+    // 整行 32 高，底部再垫 8 留白 —— 筛选一行行挨着排时行与行之间不挤、
+    // 有呼吸空间（老面板 .logrow 那样的行间距）。对齐不受影响：内容仍居中于 32。
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SizedBox(
+        height: 32,
         child: Row(children: [
           SizedBox(
             width: 2.6 * 13,
@@ -469,22 +459,34 @@ class FilterRow extends StatelessWidget {
                     color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ),
           const SizedBox(width: 8),
-          for (final c in children) ...[c, const SizedBox(width: 8)],
+          // 导航栏宽度跟着里面内容走（有多少选项就多宽），不拉伸占满整行；
+          // 并且一律顶左对齐，宽窄不同的胶囊栏左边缘都钉在同一竖线上，不参差。
+          Flexible(
+            fit: FlexFit.loose,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: SizedBox(
+                height: 32,
+                child: _CapBar(
+                entries: [
+                  for (final c in children)
+                    if (c is Choice) c._entry(),
+                ],
+                ),
+              ),
+            ),
+          ),
         ]),
       ),
     );
   }
 }
 
-/// 分段按钮 | 直接用 Flutter 自带的 SegmentedButton，不自绘。
+/// 胶囊导航栏 | 一条胶囊外框包住整排选项，当前项是框里的实底小胶囊。
 ///
-/// 不用原生 SegmentedButton：它按 intrinsic 量宽，还会被父约束
-/// `maxWidth/段数` 压扁 —— 选中态、web 中文字体后加载、窗口一缩，段宽就跳。
-/// 这里外层钉死 `段宽×段数`、每格 SizedBox 紧宽，对勾槽每段都留着
-/// （不选中画透明对勾），选中只换底色和对勾颜色。
-///
-/// 段宽按字数估（CJK 1em / 西文 0.6em），不用 TextPainter ——
-/// web 上同一段文字字体没加载完能量出两个宽度，一交互就变。
+/// 全站统一的「胶囊导航栏」——筛选条、外观弹层里的分段都走这一套。
+/// 整体是一颗大胶囊（圆角药丸、浅底、细描边），里面横排选项；当前项在框里
+/// 是实底小胶囊，其余是纯文字。跟机器端(:8100)同一套。
 class Seg<T> extends StatelessWidget {
   const Seg({
     super.key,
@@ -498,24 +500,143 @@ class Seg<T> extends StatelessWidget {
   final Set<T> selected;
   final void Function(Set<T>) onSelectionChanged;
 
-  /// 想压一点高度/圆角时传；不传用主题里配好的那一套。
+  /// 兼容旧签名（原 SegmentedButton 的样式），胶囊条不套这个，忽略即可。
   final ButtonStyle? style;
 
   @override
   Widget build(BuildContext context) {
-    // 直接用 Flutter 自带的 SegmentedButton —— 不自绘。
-    // 选中段是 MD3 的胶囊圆角，不会被切成方框；showSelectedIcon: false
-    // 跟老面板 md-outlined-segmented-button-set 的 no-checkmark 一致。
-    return SegmentedButton<T>(
-      segments: segments,
-      selected: selected,
-      onSelectionChanged: onSelectionChanged,
-      showSelectedIcon: false,
-      style: style ?? Theme.of(context).segmentedButtonTheme.style,
+    return _CapBar(
+      entries: [
+        for (final seg in segments)
+          _CapEntry(
+            label: seg.label ?? Text('${seg.value}'),
+            selected: selected.contains(seg.value),
+            onTap: () => onSelectionChanged({seg.value}),
+          ),
+      ],
     );
   }
 }
 
+/// 胶囊导航栏里的一条选项数据。
+class _CapEntry {
+  const _CapEntry({required this.label, required this.selected, required this.onTap});
+  final Widget label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  /// 纯文字一层（滑块在 _CapBar 的底层）。
+  Widget item() => _CapItem(label: label, selected: selected, onTap: onTap);
+}
+
+/// 胶囊导航栏 | 一条胶囊外框包住整排选项，当前项是框里的一颗实底小胶囊。
+///
+/// 全站统一的「胶囊导航栏」——筛选条（FilterRow）、外观弹层里的分段（Seg）
+/// 都走这一套。整体是一颗紧凑大胶囊（圆角药丸、浅底、细描边、高 32），
+/// 里面横排选项；**当前项的实底小胶囊是一颗共享的滑块**（AnimatedPositioned），
+/// 切换时从旧项平滑滑到新项，不是各自淡入淡出。
+/// 跟机器端(:8100)同一套。
+class _CapBar extends StatefulWidget {
+  const _CapBar({required this.entries});
+  final List<_CapEntry> entries;
+
+  @override
+  State<_CapBar> createState() => _CapBarState();
+}
+
+class _CapBarState extends State<_CapBar> {
+  final _itemKeys = <GlobalKey>[];
+
+  @override
+  void initState() {
+    super.initState();
+    _syncKeys();
+  }
+
+  @override
+  void didUpdateWidget(_CapBar old) {
+    super.didUpdateWidget(old);
+    if (old.entries.length != widget.entries.length) _syncKeys();
+  }
+
+  void _syncKeys() {
+    _itemKeys
+      ..clear()
+      ..addAll(List.generate(widget.entries.length, (_) => GlobalKey()));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    return ConstrainedBox(
+      // tightFor 硬约束钉死 32 高 —— 不让里面撑破行高（胶囊栏要和组名对齐）。
+      constraints: const BoxConstraints.tightFor(height: 32),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        decoration: BoxDecoration(
+          color: s.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(Shape.pill),
+          border: Border.all(color: s.outlineVariant),
+        ),
+        // 宽度 shrink-wrap 到内容（Row min）：内容多宽就多宽，不拉伸占满。
+        // 选中实底由每个 _CapItem 自己画（AnimatedContainer 过渡），不搞共享滑块
+        // —— 共享滑块要测量各选项宽度，web 上字体没加载完量不准，实底会错位/撑满。
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          for (var i = 0; i < widget.entries.length; i++)
+            KeyedSubtree(
+              key: _itemKeys[i],
+              child: widget.entries[i].item(),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// 胶囊导航栏里的一项：只画文字（选中态换字色），实底滑块在 _CapBar 底层。
+class _CapItem extends StatelessWidget {
+  const _CapItem({required this.label, required this.selected, required this.onTap});
+
+  final Widget label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    const dur = Duration(milliseconds: 220);
+    // 用 GestureDetector + AnimatedContainer，不用 Material/InkWell —— InkWell 的
+    // 点按热区（tap target）会把整颗顶高，连带把胶囊外框撑大，跟左边组名文字对不齐。
+    // 每颗选项自己画实底胶囊（选中实底、不选透明），用 AnimatedContainer 过渡：
+    // 切换时实底淡入淡出、字色跟着换，平滑不闪；实底永远贴着自己内容的宽，
+    // 不会像共享滑块那样因测量不准而错位/撑满。
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: AnimatedContainer(
+        duration: dur,
+        curve: Curves.easeOutCubic,
+        height: 26,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? s.secondaryContainer : Colors.transparent,
+          borderRadius: BorderRadius.circular(Shape.pill),
+        ),
+        child: AnimatedDefaultTextStyle(
+          duration: dur,
+          curve: Curves.easeOutCubic,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            color: selected ? s.onSecondaryContainer : s.onSurfaceVariant,
+          ),
+          child: label,
+        ),
+      ),
+    );
+  }
+}
 /// 字节数 → 人话（B / KB / MB / GB，统一 1 位小数、GB 2 位）。
 ///
 /// 两个控制台全站唯一的一套换算 —— 以前四处各写各的（仪表 有 GB、插件扩展 的

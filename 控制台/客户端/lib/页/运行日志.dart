@@ -103,14 +103,18 @@ class _LogsPageState extends State<LogsPage> {
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
         // 筛选行序照老前端 page-log：平台 → 来源 → 条数，一组一行定高 44、
         // 挤了横向滚不换行 —— 点任何一颗钮，别人的位置一个像素都不动。
-        if (_platOn)
-          FilterRow(label: '平台', children: [
+        // 平台筛选组始终显示；非可切来源（全局日志筛不了平台）时整组置灰禁用，
+        // 不再整行闪没。
+        Opacity(
+          opacity: _platOn ? 1 : 0.4,
+          child: FilterRow(label: '平台', children: [
             for (final n in _plats)
-              Choice(n, selected: _plat == n, onTap: () {
+              Choice(n, selected: _plat == n, onTap: _platOn ? () {
                 setState(() => _plat = n);
                 _pull();
-              }),
+              } : null),
           ]),
+        ),
         FilterRow(label: '来源', children: [
           for (final n in _sources)
             Choice(n, selected: _src == n, onTap: () {

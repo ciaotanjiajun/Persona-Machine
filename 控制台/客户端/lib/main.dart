@@ -650,7 +650,11 @@ class _LookDialogState extends State<LookDialog> {
                     color: s.onSurfaceVariant)),
           ),
           const SizedBox(width: 14),
-          Expanded(child: child),
+          // 控件列一律顶左对齐：不管控件多宽（胶囊栏自适应 / 开关 / 输入框），
+          // 左边缘都钉在同一竖线上，不因控件宽度不同而参差错位。
+          Expanded(
+            child: Align(alignment: Alignment.centerLeft, child: child),
+          ),
           if (tail != null) ...[
             const SizedBox(width: 14),
             DefaultTextStyle(
