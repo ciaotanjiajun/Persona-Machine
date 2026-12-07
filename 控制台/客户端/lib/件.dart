@@ -82,7 +82,7 @@ class KvGrid extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(child: _cell(clean[i], s)),
                   const SizedBox(width: 8),
@@ -109,7 +109,10 @@ class KvGrid extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Flexible(
+          // 标签固定一列宽、值紧跟其后左对齐 —— 值不再被顶到格子最右边。
+          // 宽屏卡片一格 400+ 宽时，「标签 …… 值」那种靠右收尾看着像两段断开的字。
+          SizedBox(
+            width: 64,
             child: Text(p[0],
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -121,8 +124,8 @@ class KvGrid extends StatelessWidget {
               message: tip,
               triggerMode: tip.isNotEmpty ? TooltipTriggerMode.tap : TooltipTriggerMode.manual,
               child: Text(p[1],
-                  textAlign: TextAlign.right,
                   maxLines: 1,
+                  softWrap: false,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                       fontSize: 13,
