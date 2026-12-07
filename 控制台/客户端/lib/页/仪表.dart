@@ -1,4 +1,7 @@
-/// 运行概览页 | 机器人自身状态：今日流水、心情、日程、端点、服务、本机、记忆、模型、目的
+/// 运行概览页 | 只放运行态：服务、端点、本机、今日流水
+///
+/// 心情 / 日程 / 目的 / 记忆 / 模型 是插件与人格层的数据，归「插件扩展」和
+/// 「模型配置」页，别摆在运行概览里 —— 那些不是"进程活没活"。
 ///
 /// 与连接控制台(:8000)的概览页同一套视觉：大数字 KPI + 状态卡 + 键值网格。
 library;
@@ -66,11 +69,6 @@ class _OverviewPageState extends State<OverviewPage> {
     final endpoints = ((d['端点'] ?? []) as List).cast<Map>();
     final persona = (d['当前'] ?? d['昵称'] ?? '').toString();
     final today = (d['今日'] as Map?)?.cast<String, dynamic>() ?? {};
-    final mood = (d['心情'] as Map?)?.cast<String, dynamic>() ?? {};
-    final plan = (d['日程'] as Map?)?.cast<String, dynamic>() ?? {};
-    final memory = (d['记忆'] as Map?)?.cast<String, dynamic>() ?? {};
-    final model = (d['模型'] as Map?)?.cast<String, dynamic>() ?? {};
-    final aim = (d['目的'] as Map?)?.cast<String, dynamic>() ?? {};
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -99,24 +97,6 @@ class _OverviewPageState extends State<OverviewPage> {
           ('重启', '${svc['重启'] ?? 0}'),
         ]),
         const SizedBox(height: 16),
-        _todayCard(today),
-        const SizedBox(height: 16),
-        _moodCard(mood),
-        const SizedBox(height: 16),
-        _planCard(plan),
-        const SizedBox(height: 16),
-        // 端点
-        CardBox(
-          title: '端点',
-          actions: [StatusPill('${endpoints.length} 个号', level: '')],
-          children: [
-            if (endpoints.isEmpty)
-              const EmptyState('没有端点')
-            else
-              for (final e in endpoints) _endpoint(e),
-          ],
-        ),
-        const SizedBox(height: 16),
         // 服务状态
         CardBox(
           title: '服务状态',
@@ -138,6 +118,18 @@ class _OverviewPageState extends State<OverviewPage> {
           ],
         ),
         const SizedBox(height: 16),
+        // 端点
+        CardBox(
+          title: '端点',
+          actions: [StatusPill('${endpoints.length} 个号', level: '')],
+          children: [
+            if (endpoints.isEmpty)
+              const EmptyState('没有端点')
+            else
+              for (final e in endpoints) _endpoint(e),
+          ],
+        ),
+        const SizedBox(height: 16),
         // 本机
         CardBox(
           title: '本机',
@@ -153,11 +145,7 @@ class _OverviewPageState extends State<OverviewPage> {
           ],
         ),
         const SizedBox(height: 16),
-        _memoryCard(memory),
-        const SizedBox(height: 16),
-        _modelCard(model),
-        const SizedBox(height: 16),
-        _aimCard(aim),
+        _todayCard(today),
         const SizedBox(height: 8),
       ],
     );
@@ -190,215 +178,6 @@ class _OverviewPageState extends State<OverviewPage> {
               runSpacing: 8,
               children: [
                 for (final e in top) _tag('${e.key} ${e.value}'),
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  /// 心情：当前心情 + 原因 + 各维感觉条
-  Widget _moodCard(Map<String, dynamic> m) {
-    if (m.isEmpty) return const SizedBox.shrink();
-    final s = Theme.of(context).colorScheme;
-    final feels = ((m['感觉'] as List?) ?? const []).cast<Map>();
-    final name = (m['心情'] ?? '').toString();
-    final why = (m['原因'] ?? '').toString();
-    final from = (m['从'] ?? '').toString();
-    return CardBox(
-      title: '心情',
-      actions: [
-        if (name.isNotEmpty) StatusPill(name, level: 'on'),
-      ],
-      children: [
-        KvGrid(pairs: [
-          ['起因', from.isEmpty ? '—' : from],
-          ['原因', why.isEmpty ? '—' : why],
-        ]),
-        for (final f in feels.take(5)) ...[
-          const SizedBox(height: 6),
-          Padding(
-            padding: const EdgeInsets.only(left: 42),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 56,
-                  child: Text('${f['名'] ?? ''}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
-                ),
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: LinearProgressIndicator(
-                      value: ((f['值'] ?? 0) as num).toDouble() / 100,
-                      minHeight: 6,
-                      backgroundColor: s.surfaceContainerHighest,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                SizedBox(
-                  width: 36,
-                  child: Text('${((f['值'] ?? 0) as num).toStringAsFixed(0)}',
-                      maxLines: 1,
-                      style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: s.onSurfaceVariant,
-                          fontFeatures: const [FontFeature.tabularFigures()])),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  /// 日程：今天的时间段落 + 当前在做什么
-  Widget _planCard(Map<String, dynamic> p) {
-    if (p.isEmpty) return const SizedBox.shrink();
-    final now = (p['当前'] as Map?)?.cast<String, dynamic>() ?? {};
-    final blocks = ((p['块们'] as List?) ?? const []).cast<Map>();
-    return CardBox(
-      title: '日程',
-      actions: [
-        StatusPill('${p['日期'] ?? ''}', level: ''),
-      ],
-      children: [
-        KvGrid(pairs: [
-          ['当前', '${now['时段'] ?? '—'} ${now['在做什么'] ?? ''}'.trim()],
-          ['状态', now['睡'] == true
-              ? '在睡'
-              : (now['忙'] == true ? '忙着' : '闲着')],
-          ['段数', '${p['段数'] ?? blocks.length}'],
-          ['穿着', '${now['穿'] ?? ''}'.isEmpty ? '—' : '${now['穿']}'],
-        ]),
-        if (blocks.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Padding(
-            padding: const EdgeInsets.only(left: 42),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final b in blocks)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 96,
-                          child: Text('${b['时段'] ?? ''}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                  fontFeatures: const [FontFeature.tabularFigures()])),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text('${b['事'] ?? ''}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 13)),
-                        ),
-                        if (b['睡'] == true)
-                          const StatusPill('睡', level: '')
-                        else if (b['忙'] == true)
-                          const StatusPill('忙', level: 'warn'),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  /// 记忆：条数、人数、日记、账本、群/私档体积
-  Widget _memoryCard(Map<String, dynamic> m) {
-    if (m.isEmpty) return const SizedBox.shrink();
-    final group = (m['群档'] as Map?)?.cast<String, dynamic>() ?? {};
-    final priv = (m['私档'] as Map?)?.cast<String, dynamic>() ?? {};
-    return CardBox(
-      title: '记忆',
-      actions: [StatusPill('${m['记忆条数'] ?? 0} 条', level: 'on')],
-      children: [
-        KvGrid(pairs: [
-          ['记忆', '${m['记忆条数'] ?? 0} 条'],
-          ['记过人', '${m['记过几个人'] ?? 0} 个'],
-          ['记忆卡', fmtSize(m['记忆卡大小'])],
-          ['日记', '${m['日记篇数'] ?? 0} 篇'],
-          ['原稿', '${m['日记原稿'] ?? 0} 篇'],
-          ['账本', '${m['账本条数'] ?? 0} 条'],
-          ['经验', '${m['经验条数'] ?? 0} 条'],
-          ['学习', '${m['学习样本'] ?? 0} 条'],
-          ['向量', fmtSize(m['向量缓存'])],
-          ['群档', '${group['行数'] ?? 0} 行 / ${fmtSize(group['大小'])}'],
-          ['私档', '${priv['行数'] ?? 0} 行 / ${fmtSize(priv['大小'])}'],
-          ['维护', '${m['最后维护'] ?? '—'}'],
-        ]),
-      ],
-    );
-  }
-
-  /// 模型：当前模型与接口地址
-  Widget _modelCard(Map<String, dynamic> m) {
-    if (m.isEmpty) return const SizedBox.shrink();
-    return CardBox(
-      title: '模型',
-      actions: [StatusPill('${m['模型'] ?? '未配'}', level: 'on')],
-      children: [
-        KvGrid(pairs: [
-          ['模型', '${m['模型'] ?? '—'}'],
-          ['地址', '${m['地址'] ?? '—'}'],
-        ]),
-      ],
-    );
-  }
-
-  /// 目的：挂着几件事，列前三条
-  Widget _aimCard(Map<String, dynamic> a) {
-    if (a.isEmpty) return const SizedBox.shrink();
-    final items = ((a['条'] as List?) ?? const []).cast<Map>();
-    final open = items.where((x) => x['成了'] != true).toList();
-    return CardBox(
-      title: '目的',
-      actions: [StatusPill('挂着 ${a['还挂着'] ?? open.length}', level: 'warn')],
-      children: [
-        KvGrid(pairs: [
-          ['总共', '${a['总'] ?? items.length}'],
-          ['还挂着', '${a['还挂着'] ?? open.length}'],
-        ]),
-        for (final x in open.take(3)) ...[
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.only(left: 42),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    StatusPill('${x['类别'] ?? ''}', level: ''),
-                    const SizedBox(width: 8),
-                    Text('${x['起于'] ?? ''}',
-                        style: TextStyle(
-                            fontSize: 11,
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                            fontFeatures: const [FontFeature.tabularFigures()])),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text('${x['事'] ?? ''}',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13)),
               ],
             ),
           ),
