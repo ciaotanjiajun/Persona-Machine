@@ -101,45 +101,29 @@ class _LogsPageState extends State<LogsPage> {
       children: [
         const Text('运行日志',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
-        // 筛选行序照老前端 page-log：平台 → 来源 → 条数（一组筛选一行，谁也别挤谁）
+        // 筛选行序照老前端 page-log：平台 → 来源 → 条数，一组一行定高 44、
+        // 挤了横向滚不换行 —— 点任何一颗钮，别人的位置一个像素都不动。
         if (_platOn)
           FilterRow(label: '平台', children: [
-            Seg<String>(
-              segments: [
-                for (final n in _plats) ButtonSegment(value: n, label: Text(n)),
-              ],
-              selected: {_plat},
-              onSelectionChanged: (v) {
-                setState(() => _plat = v.first);
+            for (final n in _plats)
+              Choice(n, selected: _plat == n, onTap: () {
+                setState(() => _plat = n);
                 _pull();
-              },
-            ),
+              }),
           ]),
         FilterRow(label: '来源', children: [
-          Seg<String>(
-            segments: [
-              for (final n in _sources) ButtonSegment(value: n, label: Text(n)),
-            ],
-            selected: {_src},
-            onSelectionChanged: (v) {
-              setState(() => _src = v.first);
+          for (final n in _sources)
+            Choice(n, selected: _src == n, onTap: () {
+              setState(() => _src = n);
               _pull();
-            },
-          ),
+            }),
         ]),
         FilterRow(label: '条数', children: [
-          Seg<int>(
-            segments: const [
-              ButtonSegment(value: 100, label: Text('100')),
-              ButtonSegment(value: 300, label: Text('300')),
-              ButtonSegment(value: 500, label: Text('500')),
-            ],
-            selected: {_lines},
-            onSelectionChanged: (v) {
-              setState(() => _lines = v.first);
+          for (final n in const [100, 300, 500])
+            Choice('$n', selected: _lines == n, onTap: () {
+              setState(() => _lines = n);
               _pull();
-            },
-          ),
+            }),
         ]),
         const SizedBox(height: 12),
         Container(

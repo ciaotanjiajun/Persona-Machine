@@ -85,10 +85,9 @@ class _ChatPageState extends State<ChatPage> {
             label: '人格',
             children: [
               for (final p in _personas)
-                ChoiceChip(
-                  label: Text(p, style: const TextStyle(fontSize: 13)),
+                Choice(p,
                   selected: _persona == p,
-                  onSelected: (_) {
+                  onTap: () {
                     setState(() => _persona = p);
                     _pull();
                   },

@@ -414,6 +414,38 @@ class EventRow extends StatelessWidget {
   }
 }
 
+/// 筛选芯片 | M3 的「筛选」控件就是芯片（md-filter-chip）。
+///
+/// 老面板日志页的 平台 / 来源 / 筛选 三行用的是 md-chip-set + md-filter-chip，
+/// 这里换成 Flutter 的 FilterChip 并钉死：
+///   · 定高 36 —— 选中换底色不换高度；
+///   · 选中是实底（secondaryContainer），M3 里不是打勾；
+///   · 不用原生 SegmentedButton —— 它按 intrinsic 量宽，web 中文字体后加载
+///     / 窗口一缩，段宽就跳。
+class Choice extends StatelessWidget {
+  const Choice(this.text, {super.key, required this.selected, this.onTap});
+
+  final String text;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 36,
+      child: FilterChip(
+        label: Text(text),
+        labelStyle: const TextStyle(fontSize: 13),
+        showCheckmark: false,
+        selected: selected,
+        onSelected: onTap == null ? null : (_) => onTap!(),
+        visualDensity: VisualDensity.compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+    );
+  }
+}
+
 class FilterRow extends StatelessWidget {
   const FilterRow({super.key, required this.label, required this.children});
 
@@ -423,21 +455,24 @@ class FilterRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          SizedBox(
-            width: 2.6 * 13,
-            child: Text(label,
-                style:
-                    TextStyle(fontSize: 13, height: 1.3, color: s.onSurfaceVariant)),
-          ),
-          ...children,
-        ],
+    // 老面板 .logrow 那一套：一组筛选一行，定高 44，挤了横向滚 ——
+    // 不换行、不折行，点任何一颗钮，别人的位置一个像素都不动。
+    return SizedBox(
+      height: 44,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            SizedBox(
+              width: 2.6 * 13,
+              child: Text(label,
+                  style: TextStyle(
+                      fontSize: 13, height: 1.3, color: s.onSurfaceVariant)),
+            ),
+            const SizedBox(width: 8),
+            for (final c in children) ...[c, const SizedBox(width: 8)],
+          ],
+        ),
       ),
     );
   }

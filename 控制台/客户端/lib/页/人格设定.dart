@@ -155,10 +155,7 @@ class _PersonaPageState extends State<PersonaPage> {
         if (_names.isNotEmpty)
           FilterRow(label: '人格', children: [
             for (final n in _names)
-              ChoiceChip(
-                label: Text(n),
-                selected: n == _sel,
-                onSelected: (_) {
+              Choice(n, selected: n == _sel, onTap: () {
                   setState(() {
                     _sel = n;
                     _loading = true;
