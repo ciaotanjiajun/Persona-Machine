@@ -238,7 +238,9 @@ class _PluginsPageState extends State<PluginsPage> {
       itemBuilder: (context, i) {
         final blk = blks[i];
         final items = ((blk['项'] as List?) ?? const []).whereType<Map>().toList();
-        final onN = items.where((x) => x['只设置'] != true && x['开关'] == true).length;
+        // 开关的真字段是「开」(bool)。「开关」是一串 enable 的配置路径，拿它比 true 永远假
+        // —— 之前列表全是 0/N 就是这个原因。
+        final onN = items.where((x) => x['只设置'] != true && x['开'] == true).length;
         final swN = items.where((x) => x['只设置'] != true).length;
         final sel = i == _sel;
         return InkWell(
@@ -258,7 +260,7 @@ class _PluginsPageState extends State<PluginsPage> {
                         fontWeight: sel ? FontWeight.w600 : FontWeight.w400,
                         color: sel ? s.onSecondaryContainer : s.onSurface)),
               ),
-              Text('$onN/$swN',
+              Text(swN == 0 ? '${items.length} 项设置' : '$onN/$swN 开着',
                   style: TextStyle(
                       fontSize: 11,
                       color: sel ? s.onSecondaryContainer : s.outline)),
@@ -280,7 +282,7 @@ class _PluginsPageState extends State<PluginsPage> {
   /// 一个插件（层）一张大卡：名字/总闸/一句话/名单/文件清单/四颗钮
   Widget _card(Map<String, dynamic> blk, ColorScheme s, {double width = 340}) {
     final items = ((blk['项'] as List?) ?? const []).whereType<Map>().toList();
-    final onN = items.where((x) => x['只设置'] != true && x['开关'] == true).length;
+    final onN = items.where((x) => x['只设置'] != true && x['开'] == true).length;
     final swN = items.where((x) => x['只设置'] != true).length;
     final files = _filesOf('${blk['层'] ?? blk['台'] ?? ''}');
     return SizedBox(
@@ -293,7 +295,8 @@ class _PluginsPageState extends State<PluginsPage> {
               Expanded(
                   child: Text('${blk['台'] ?? ''}',
                       style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
-              Text('$onN/$swN 开着', style: TextStyle(fontSize: 11, color: s.outline)),
+              Text(swN == 0 ? '${items.length} 项设置' : '$onN/$swN 开着',
+                  style: TextStyle(fontSize: 11, color: s.outline)),
             ]),
             if ('${blk['说明'] ?? ''}'.isNotEmpty)
               Padding(
@@ -403,12 +406,12 @@ class _InfoDialogState extends State<InfoDialog> {
               const SizedBox(height: 4),
               Wrap(spacing: 6, runSpacing: 4, children: [
                 for (final x in items)
-                  Chip(
-                      visualDensity: VisualDensity.compact,
-                      label: Text('${x['名'] ?? x['键'] ?? ''}',
-                          style: const TextStyle(fontSize: 11)),
-                      avatar: Icon(x['开关'] == true ? Icons.check : Icons.close,
-                          size: 14, color: x['开关'] == true ? s.primary : s.outline)),
+                  StateChip(
+                      '${x['名'] ?? x['键'] ?? ''}',
+                      x['只设置'] == true ? '只设置' : (x['开'] == true ? '启用' : '停用'),
+                      x['只设置'] == true
+                          ? null
+                          : (x['开'] == true ? Icons.check : Icons.close)),
               ]),
               const SizedBox(height: 12),
             ],
@@ -518,10 +521,10 @@ class _CfgDialogState extends State<CfgDialog> {
                   subtitle: ('${x['句'] ?? ''}'.isEmpty)
                       ? null
                       : Text('${x['句']}', style: const TextStyle(fontSize: 11)),
-                  value: x['开关'] == true,
+                  value: x['开'] == true,
                   onChanged: (v) {
                     widget.toggle('${x['键'] ?? ''}', v);
-                    setState(() => x['开关'] = v);
+                    setState(() => x['开'] = v);
                   },
                 ),
           ],
@@ -530,6 +533,47 @@ class _CfgDialogState extends State<CfgDialog> {
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('完成')),
       ],
+    );
+  }
+}
+
+/// 一件小功能的状态片：名字 + 启用 / 停用 / 只设置。
+///
+/// 用「开」(bool) 判断，不是「开关」（那是一串 enable 的配置路径）。
+/// 只设置的那几件没有 enable，只摆文字不给勾叉 —— 老面板同一条规矩。
+class StateChip extends StatelessWidget {
+  const StateChip(this.label, this.state, this.icon, {super.key});
+
+  final String label;
+  final String state;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    final on = state == '启用';
+    final onlySetting = state == '只设置';
+    final Color? bg = onlySetting
+        ? s.surfaceContainerHighest
+        : (on ? s.secondaryContainer : null);
+    final Color fg = onlySetting
+        ? s.onSurfaceVariant
+        : (on ? s.onSecondaryContainer : s.outline);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+        border: bg == null ? Border.all(color: s.outlineVariant) : null,
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (icon != null) ...[
+          Icon(icon, size: 13, color: fg),
+          const SizedBox(width: 4),
+        ],
+        Text('$label · $state',
+            style: TextStyle(fontSize: 11, height: 1.4, color: fg)),
+      ]),
     );
   }
 }
