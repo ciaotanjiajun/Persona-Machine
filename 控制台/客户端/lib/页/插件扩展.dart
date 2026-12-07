@@ -368,11 +368,18 @@ class _InfoDialogState extends State<InfoDialog> {
   Map<String, dynamic>? _memo;
   Map<String, dynamic>? _mood;
 
+  /// 这张卡是哪个插件：它自己的数只摆进它自己的信息里。
+  /// 以前不管点哪个插件都把记忆数和心情一起端上来 —— 情绪引擎的「她什么
+  /// 滋味」跑到记忆学习的信息里，看着就是串台。
+  String get _group => '${widget.blk['台'] ?? ''}';
+  bool get _isMemory => _group == '记忆学习';
+  bool get _isMood => _group == '情绪引擎';
+
   @override
   void initState() {
     super.initState();
-    _pullMemo();
-    _pullMood();
+    if (_isMemory) _pullMemo();
+    if (_isMood) _pullMood();
   }
 
   Future<void> _pullMemo() async {
@@ -402,7 +409,7 @@ class _InfoDialogState extends State<InfoDialog> {
         child: SingleChildScrollView(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (items.isNotEmpty) ...[
-              const Text('现在开着的', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              const Text('这几件小功能', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
               const SizedBox(height: 4),
               Wrap(spacing: 6, runSpacing: 4, children: [
                 for (final x in items)
@@ -415,7 +422,7 @@ class _InfoDialogState extends State<InfoDialog> {
               ]),
               const SizedBox(height: 12),
             ],
-            if (_memo != null) ...[
+            if (_isMemory && _memo != null) ...[
               const Text('她攒下什么', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
               const SizedBox(height: 4),
               // 跟人格设定页「记忆」卡同一套格网（indent: 0 —— 弹层贴边不缩进）
@@ -431,7 +438,7 @@ class _InfoDialogState extends State<InfoDialog> {
               ]),
               const SizedBox(height: 12),
             ],
-            if (_mood != null) ...[
+            if (_isMood && _mood != null) ...[
               const Text('她什么滋味', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
               const SizedBox(height: 6),
               Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
