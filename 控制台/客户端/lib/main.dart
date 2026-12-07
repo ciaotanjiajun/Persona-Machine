@@ -221,7 +221,9 @@ class _ShellState extends State<Shell> {
     //   Expanded(>840) 桌面/Web 宽屏 → 常驻 NavigationDrawer。
     final w = MediaQuery.sizeOf(context).width;
     final bool compact = w < 600;
-    final bool medium = w < 840;
+    // 侧栏（NavigationDrawer）固定占 360，宽屏才划算。840~1100 用 NavigationRail（80），
+    // 否则 950 逻辑宽（高 DPI 缩放的 1917 物理像素）时正文只剩 590，卡片全被压变形。
+    final bool medium = w < 1100;
     final page = _pages[_i];
     return Scaffold(
       // Compact 用底部导航（单手拇指热区）：前 5 个常用的进底栏，
