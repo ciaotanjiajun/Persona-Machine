@@ -168,11 +168,16 @@ class _PluginsPageState extends State<PluginsPage> {
     return LayoutBuilder(builder: (context, c) {
       if (c.maxWidth >= 840) {
         if (_sel >= blks.length) _sel = 0;
-        return Row(children: [
-          SizedBox(width: 280, child: _master(blks, s)),
-          const SizedBox(width: 16),
-          Expanded(child: _detail(blks[_sel], s)),
-        ]);
+        return Row(
+          // start：Row 默认 center，右栏 _detail 是 SingleChildScrollView
+          // 只占内容高度，会被垂直居中，详情卡跟左栏列表错开一大截。
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(width: 280, child: _master(blks, s)),
+            const SizedBox(width: 16),
+            Expanded(child: _detail(blks[_sel], s)),
+          ],
+        );
       }
       return _flow(blks, s);
     });
