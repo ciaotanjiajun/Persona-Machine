@@ -454,31 +454,29 @@ class FilterRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = Theme.of(context).colorScheme;
-    // 老面板 .logrow 那一套：一组筛选一行，定高 44，挤了横向滚 ——
-    // 不换行、不折行，点任何一颗钮，别人的位置一个像素都不动。
+    // 老面板 .logrow：一组筛选一行，定高 44，挤了横向滚 —— 不换行、不折行，
+    // 点任何一颗钮，别人的位置一个像素都不动。
     return SizedBox(
       height: 44,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            SizedBox(
-              width: 2.6 * 13,
-              child: Text(label,
-                  style: TextStyle(
-                      fontSize: 13, height: 1.3, color: s.onSurfaceVariant)),
-            ),
-            const SizedBox(width: 8),
-            for (final c in children) ...[c, const SizedBox(width: 8)],
-          ],
-        ),
+        child: Row(children: [
+          SizedBox(
+            width: 2.6 * 13,
+            child: Text(label,
+                style: TextStyle(
+                    fontSize: 13, height: 1.3,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          ),
+          const SizedBox(width: 8),
+          for (final c in children) ...[c, const SizedBox(width: 8)],
+        ]),
       ),
     );
   }
 }
 
-/// 分段按钮 | 自绘等宽胶囊，换选中/缩放窗口/字体加载都不许变宽。
+/// 分段按钮 | 直接用 Flutter 自带的 SegmentedButton，不自绘。
 ///
 /// 不用原生 SegmentedButton：它按 intrinsic 量宽，还会被父约束
 /// `maxWidth/段数` 压扁 —— 选中态、web 中文字体后加载、窗口一缩，段宽就跳。
@@ -493,131 +491,27 @@ class Seg<T> extends StatelessWidget {
     required this.segments,
     required this.selected,
     required this.onSelectionChanged,
+    this.style,
   });
 
   final List<ButtonSegment<T>> segments;
   final Set<T> selected;
   final void Function(Set<T>) onSelectionChanged;
 
-  /// 按字数估宽（title 档 15px）：CJK 全宽 15，西文/数字约 9.2。
-  static double _estTextW(String s, double scale) {
-    var w = 0.0;
-    for (final r in s.runes) {
-      w += r >= 0x2E80 ? 15.0 : 9.2;
-    }
-    return w * scale;
-  }
+  /// 想压一点高度/圆角时传；不传用主题里配好的那一套。
+  final ButtonStyle? style;
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final scale = MediaQuery.textScalerOf(context).scale(15) / 15;
-    var maxTextW = 0.0;
-    for (final s in segments) {
-      final lab = s.label;
-      if (lab is Text && lab.data != null) {
-        final w = _estTextW(lab.data!, scale);
-        if (w > maxTextW) maxTextW = w;
-      }
-    }
-    // 对勾 18 + 间隙 4 + 左右内边距 12×2 + 呼吸 2
-    final segW = maxTextW + 48.0;
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border.all(color: cs.outline),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: SizedBox(
-        width: segW * segments.length,
-        height: 40,
-        child: Row(
-          children: [
-            for (var i = 0; i < segments.length; i++)
-              SizedBox(
-                width: segW,
-                height: 40,
-                child: _SegCell<T>(
-                  seg: segments[i],
-                  selected: selected.contains(segments[i].value),
-                  showDiv: i < segments.length - 1,
-                  onTap: segments[i].enabled
-                      ? () => onSelectionChanged({segments[i].value})
-                      : null,
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SegCell<T> extends StatelessWidget {
-  const _SegCell({
-    required this.seg,
-    required this.selected,
-    required this.showDiv,
-    required this.onTap,
-  });
-
-  final ButtonSegment<T> seg;
-  final bool selected;
-  final bool showDiv;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final onSel = cs.onSecondaryContainer;
-    final onUn = seg.enabled ? cs.onSurface : cs.onSurface.withValues(alpha: 0.38);
-    final label = seg.label;
-    Widget cell = DecoratedBox(
-      decoration: BoxDecoration(
-        color: selected ? cs.secondaryContainer : null,
-        border: Border(
-          right: showDiv ? BorderSide(color: cs.outline) : BorderSide.none,
-        ),
-      ),
-      child: Center(
-        child: label == null
-            ? (seg.icon ?? const SizedBox.shrink())
-            : Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.check,
-                        size: 18, color: selected ? onSel : Colors.transparent),
-                    const SizedBox(width: 4),
-                    DefaultTextStyle(
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        height: 1.2,
-                        color: selected ? onSel : onUn,
-                      ),
-                      child: label,
-                    ),
-                  ],
-                ),
-              ),
-      ),
-    );
-    if (onTap != null) {
-      cell = Material(
-        type: MaterialType.transparency,
-        child: InkWell(onTap: onTap, child: cell),
-      );
-    }
-    if (seg.tooltip != null) {
-      cell = Tooltip(message: seg.tooltip!, child: cell);
-    }
-    return Semantics(
+    // 直接用 Flutter 自带的 SegmentedButton —— 不自绘。
+    // 选中段是 MD3 的胶囊圆角，不会被切成方框；showSelectedIcon: false
+    // 跟老面板 md-outlined-segmented-button-set 的 no-checkmark 一致。
+    return SegmentedButton<T>(
+      segments: segments,
       selected: selected,
-      button: true,
-      enabled: seg.enabled,
-      child: cell,
+      onSelectionChanged: onSelectionChanged,
+      showSelectedIcon: false,
+      style: style ?? Theme.of(context).segmentedButtonTheme.style,
     );
   }
 }

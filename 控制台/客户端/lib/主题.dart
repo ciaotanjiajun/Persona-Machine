@@ -128,6 +128,24 @@ ThemeData buildTheme({
         ),
       ),
     ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        // 胶囊导航：整条圆角胶囊，每段也是圆角（选中不显方框）
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(Shape.lg)),
+        ),
+        // 段与段之间 0，靠边框分隔；整体 36 高，跟筛选芯片对齐
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
+        textStyle: WidgetStatePropertyAll(
+            const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Shape.pill)),
+      labelStyle: const TextStyle(fontSize: 13),
+      showCheckmark: false,
+    ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(0, 40),
