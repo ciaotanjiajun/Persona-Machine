@@ -110,7 +110,7 @@ def onebot_api(action, timeout=None, **params):
         if isinstance(答, dict) and 答.get("status") not in ("ok", None) \
                 and 答.get("retcode") not in (0, None):
             from 通道.协议适配 import 判失败 as _判失败
-            _判失败(原名)
+            _判失败(原名, 答)
     except Exception:                       # noqa: BLE001
         pass
     return 答
@@ -1229,7 +1229,9 @@ def set_signature(text):
     text = (text or "").strip()
     if not text:
         return False, "签名不能为空"
-    resp = onebot_api("set_self_longnick", longNick=text[:80])
+    # 参数名是 long_nick（协议端 接口/账号.py 只认 long_nick/longnick/content）。
+    # 以前写成驼峰 longNick，对面一个都对不上，回「缺 long_nick」还连累整号扩展被关。
+    resp = onebot_api("set_self_longnick", long_nick=text[:80])
     if resp and resp.get("status") == "ok":
         return True, text
     return False, (resp or {}).get("message") or (resp or {}).get("wording") or "接口没回话"

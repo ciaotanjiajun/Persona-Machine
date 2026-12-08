@@ -7,7 +7,8 @@
 所以这里做三件事：
   1. 启动时探一下端点（get_version 只用来打日志；扩展能力**问接口**，不问名字）；
   2. 扩展 action 统一走别名表（能映射的映射，映射不了的返回 None 让调用方降级）；
-  3. 端点上没有的扩展默认关掉 —— 宁可少一个功能，也不要每次调用都报一堆错。
+  3. 端点上没有的扩展动作，用一次就记住、之后不再试 —— 宁可少一个功能，
+     也不要每次调用都报一堆错（只关缺的那一个，不连坐同号别的扩展）。
 """
 
 import time
@@ -51,7 +52,7 @@ def _条(号=""):
     """
     from 核心.框架.运行状态 import 当前号, 主号
     名 = str(号 or 当前号() or 主号() or "默认")
-    return PROTO["按端"].setdefault(名, {"name": "", "ext": True, "ts": 0.0})
+    return PROTO["按端"].setdefault(名, {"name": "", "关": set(), "ts": 0.0})
 
 
 def probe(onebot_api):
@@ -70,7 +71,8 @@ def probe(onebot_api):
     for 段 in 表:
         号 = 段["uin"]
         记 = _条(号)
-        记.update(name="", ext=True, ts=time.time())
+        # 重探就重来：上次关掉的动作放出来再试一次（换端/修好之后不用重启机器）
+        记.update(name="", 关=set(), ts=time.time())
         旧号 = 设当前号(号)
         try:
             ver = onebot_api("get_version", timeout=8) or {}   # 参数一律走关键字
@@ -90,27 +92,52 @@ def probe(onebot_api):
             设当前号(旧号)
         # 探到了就确认「在」；探不到**不急着关** —— 启动早期自己的 uid 表还没热起来，
         # 这类接口本来就会答不上来（实测：mock 起来时 get_profile_like 就回 1404）。
-        # 真没有的话，第一次调用就会失败，那时由 判失败() 一次关掉。
-        if 好:
-            记["ext"] = True
+        # 真没有的话，第一次调用就会失败，那时由 判失败() 按动作关（见 判失败）。
         log("[协议] %s 端点：%s（扩展接口%s）"
             % (号 or "?",
                记["name"] or "未上报",
-               "在" if 好 else "待确认，先按在跑，第一次调用失败就关掉"))
+               "在" if 好 else "没探到，先按在跑，缺哪个动作就在第一次调用时单独关掉"))
     PROTO["ts"] = time.time()
     return PROTO
 
 
-def 判失败(act):
-    """扩展动作没答上来：**这个号**的端点就是没有这东西，之后别再试（只喊一次）。"""
+# 「端点没这个动作」的措辞 —— 认字不认 retcode：
+# 1404 既盖「没这动作」也盖「缺参数」（2026-12-07 改签名报「缺 long_nick」就是 1404，
+# 被当成端点没有，整号扩展全关，发说说跟着「接口没回话」一直到重启）。
+_没实现话 = ("没实现", "尚未实现", "未实现", "not implemented",
+            "unknown action", "unknown api", "未知动作", "没有这个动作",
+            "没有该动作", "不支持的动作", "unsupported action")
+
+
+def _是没实现(答):
+    """端点答「这个动作我没有」才算；缺参数、业务被拒、临时出错都不算。"""
+    if not isinstance(答, dict):
+        return False
+    话 = str((答 or {}).get("message") or (答 or {}).get("wording") or "").lower()
+    return any(k in 话 for k in _没实现话)
+
+
+def 判失败(act, 答=None):
+    """扩展动作在端点上**没有实现**：**这个号的这个动作**别再试（只喊一次）。
+
+    两个坑都踩过，判据写死在这儿：
+      · 只关「没实现」。缺参数（缺 long_nick）、业务被拒、临时出错都是「动作在、
+        这次没成」，连坐全关会误杀 —— 2026-12-07 改签名参数名打错，整号扩展全关，
+        发说说一直「接口没回话」到重启才恢复。
+      · 只关这一个动作，不连坐同号别的扩展。一个动作缺，不该拖垮整套空间能力。
+    """
     名 = str(act or "")
     if 名 not in 扩展动作 and 名 not in ALIAS:
         return
+    if not _是没实现(答):
+        return
     记 = _条()
-    if 记.get("ext"):
-        记["ext"] = False
-        log("[协议] %s 上没有 %s → 这个号的扩展功能先全关着（标准接口不受影响）"
-            % (_条名(), 名))
+    关 = 记.setdefault("关", set())
+    if 名 in 关:
+        return
+    关.add(名)
+    log("[协议] %s 上没有 %s → 这个动作先关着（同号别的扩展不受影响）"
+        % (_条名(), 名))
 
 
 def _条名():
@@ -127,7 +154,7 @@ def adapt(action, params=None):
     params = params if isinstance(params, dict) else {}
     if act in STANDARD:
         return act, params
-    if act in 扩展动作 and not _条().get("ext"):
+    if act in 扩展动作 and act in _条().get("关", ()):
         if act not in _warned:
             _warned.add(act)
             log("[协议] %s 在这个端点上没有，相关功能先关着" % act)
