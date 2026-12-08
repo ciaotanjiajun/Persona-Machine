@@ -92,11 +92,6 @@ class _PluginsPageState extends State<PluginsPage> {
   }
 
   // ------------------------------------------------------------ 四钮
-  Future<void> _toggle(String key, bool on) async {
-    await ConsoleApi.post('/api/ext/toggle', {'键': key, '开': on});
-    await _pull();
-  }
-
   Future<void> _reload(Map<String, dynamic> f) async {
     final d = await ConsoleApi.reloadPlugin('${f['名'] ?? ''}');
     if (!mounted) return;
@@ -136,9 +131,20 @@ class _PluginsPageState extends State<PluginsPage> {
   }
 
   Future<void> _cfg(Map<String, dynamic> blk) async {
+    // 这个插件名下、清单没挂走的参数（行为模式这类），别在弹层里弄丢
+    final layer = '${blk['台'] ?? ''}';
+    final extras = [
+      for (final raw in ((_ext?['其它'] as List?) ?? const []))
+        (raw as Map).cast<String, dynamic>(),
+    ].where((f) => ('${f['路径'] ?? ''}').startsWith('$layer.')).toList();
     await showDialog<void>(
       context: context,
-      builder: (c) => CfgDialog(blk: blk, toggle: _toggle),
+      builder: (c) => CfgDialog(
+        blk: blk,
+        extras: extras,
+        persona: '${_ext?['看的'] ?? ''}',
+        onSaved: _pull,
+      ),
     );
   }
 
@@ -498,48 +504,366 @@ class _InfoDialogState extends State<InfoDialog> {
 
 }
 
-/// 一件本事的配置弹层：只列这一层小功能自己的开关/参数。
+/// 一件本事的配置弹层：这一层小功能的开关 + 自己的参数（撤销改动 / 保存改动）。
+///
+/// 每项（含「只设置」那几项 —— 记忆/现代词这些没有开关、只有参数的）把自己的
+/// 「设置」摊成可改的格子：开关 / 下拉 / 数字 / 文本。开关改动走 POST /api/ext
+/// （拨 enable），参数改动按来源文件分组走 POST /api/params —— 逐行只改该改的键，
+/// 注释和顺序一个字节不动。
 class CfgDialog extends StatefulWidget {
-  const CfgDialog({super.key, required this.blk, required this.toggle});
+  const CfgDialog({
+    super.key,
+    required this.blk,
+    this.extras = const [],
+    required this.persona,
+    required this.onSaved,
+  });
+
   final Map<String, dynamic> blk;
-  final void Function(String key, bool on) toggle;
+
+  /// 这个插件名下、清单没挂走的参数（行为模式这类）
+  final List<Map<String, dynamic>> extras;
+  final String persona;
+  final Future<void> Function() onSaved;
 
   @override
   State<CfgDialog> createState() => _CfgDialogState();
 }
 
 class _CfgDialogState extends State<CfgDialog> {
+  /// 功能开关草稿：项的键 → 开关（「只设置」的项没有开关，不进这张表）
+  final _sw = <String, bool>{};
+  final _sw0 = <String, bool>{};
+
+  /// 参数草稿：文件|路径 → 文本控制器 / 开关 / 下拉值；_init 记原值
+  final _ctrls = <String, TextEditingController>{};
+  final _swF = <String, bool>{};
+  final _dd = <String, String>{};
+  final _init = <String, String>{};
+  final _fld = <String, Map<String, dynamic>>{};
+  bool _busy = false;
+  bool _dirty = false;
+
+  @override
+  void initState() {
+    super.initState();
+    for (final raw in ((widget.blk['项'] as List?) ?? const [])) {
+      final x = (raw as Map).cast<String, dynamic>();
+      if (x['只设置'] != true) {
+        _sw['${x['键']}'] = x['开'] == true;
+        _sw0['${x['键']}'] = x['开'] == true;
+      }
+      _loadFields((x['设置'] as List?) ?? const []);
+    }
+    _loadFields(widget.extras);
+  }
+
+  /// 把一批字段装进表单（重复的路径只装一次）
+  void _loadFields(List fields) {
+    for (final raw in fields) {
+      final f = (raw as Map).cast<String, dynamic>();
+      final key = '${f['文件'] ?? ''}|${f['路径'] ?? ''}';
+      if (_fld.containsKey(key)) continue;
+      _fld[key] = f;
+      final old = '${f['值'] ?? ''}';
+      _init[key] = old;
+      if (f['只读'] == true) continue;
+      if ('${f['类型'] ?? ''}' == '开关') {
+        _swF[key] = _asBool(old);
+      } else if (_options(f).isNotEmpty) {
+        _dd[key] = old;
+      } else {
+        _ctrls[key] = TextEditingController(text: old);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in _ctrls.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  bool _asBool(String v) =>
+      const {'true', 'yes', '1', '开', '是'}.contains(v.trim().toLowerCase());
+
+  List<String> _options(Map f) {
+    final o = f['选项'];
+    return o is List ? [for (final x in o) '$x'] : const [];
+  }
+
+  /// 一个格子当前的值（存盘和比对都走它）
+  String _cur(String key, Map<String, dynamic> f) {
+    if ('${f['类型'] ?? ''}' == '开关') {
+      return (_swF[key] ?? false) ? 'true' : 'false';
+    }
+    if (_options(f).isNotEmpty) return _dd[key] ?? '';
+    return _ctrls[key]?.text ?? '';
+  }
+
+  void _markDirty() => setState(() => _dirty = true);
+
+  /// 撤销：一切回到刚打开这弹层时的样子
+  void _revert() {
+    setState(() {
+      _sw
+        ..clear()
+        ..addAll(_sw0);
+      for (final e in _ctrls.entries) {
+        e.value.text = _init[e.key] ?? '';
+      }
+      for (final e in _fld.entries) {
+        final key = e.key;
+        final f = e.value;
+        if (f['只读'] == true) continue;
+        if ('${f['类型'] ?? ''}' == '开关') {
+          _swF[key] = _asBool(_init[key] ?? '');
+        } else if (_options(f).isNotEmpty) {
+          _dd[key] = _init[key] ?? '';
+        }
+      }
+      _dirty = false;
+    });
+  }
+
+  /// 保存改动：开关走 /api/ext，参数按来源文件分组走 /api/params
+  Future<void> _save() async {
+    setState(() => _busy = true);
+    var saved = 0;
+    String? bad;
+    for (final raw in ((widget.blk['项'] as List?) ?? const [])) {
+      final x = (raw as Map).cast<String, dynamic>();
+      if (x['只设置'] == true) continue;
+      final key = '${x['键']}';
+      if (_sw[key] == _sw0[key]) continue;
+      final r = await ConsoleApi.saveExt(
+          {'键': key, '开': _sw[key] == true, '人格': widget.persona});
+      if (r['ok'] == true) {
+        saved += 1;
+        _sw0[key] = _sw[key] == true;
+      } else {
+        bad ??= '$key：${r['message'] ?? '没拨成'}';
+      }
+    }
+    // 参数按来源文件分组：一份 yaml 一次请求，改动里只放真动过的键
+    final byFile = <String, Map<String, dynamic>>{};
+    for (final e in _fld.entries) {
+      final f = e.value;
+      if (f['只读'] == true) continue;
+      final key = e.key;
+      final old = _init[key] ?? '';
+      final nv = _cur(key, f);
+      final kind = '${f['类型'] ?? ''}';
+      // 整数/小数清空 = 不改（跟机器参数页一条规矩，空串进不了数字格）
+      if (nv.trim().isEmpty && (kind == '整数' || kind == '小数')) continue;
+      if (nv.trim() == old.trim()) continue;
+      (byFile['${f['文件'] ?? ''}'] ??= {})['${f['路径'] ?? ''}'] = nv;
+    }
+    for (final e in byFile.entries) {
+      final r = await ConsoleApi.saveParams({
+        '档': '人格',
+        '文件': e.key,
+        '人格': widget.persona,
+        '改动': e.value,
+      });
+      if (r['ok'] == true) {
+        saved += e.value.length;
+        for (final p in e.value.keys) {
+          final key = '${e.key}|$p';
+          _init[key] = _cur(key, _fld[key]!);
+        }
+      } else {
+        bad ??= '${e.key}：${r['message'] ?? '没存上'}';
+      }
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    await widget.onSaved();
+    if (!mounted) return;
+    if (bad != null) {
+      _snack('✗ $bad');
+    } else {
+      setState(() => _dirty = false);
+      _snack(saved == 0 ? '没有改动' : '✓ 存了 $saved 项');
+    }
+  }
+
+  void _snack(String text) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
   @override
   Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
     final items = ((widget.blk['项'] as List?) ?? const []).whereType<Map>().toList();
     return AlertDialog(
       title: Text('${widget.blk['台'] ?? ''} · 打开配置'),
       content: SizedBox(
-        width: 420,
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (final x in items)
-              if (x['只设置'] != true)
-                SwitchListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('${x['名'] ?? x['键'] ?? ''}', style: const TextStyle(fontSize: 13)),
-                  subtitle: ('${x['句'] ?? ''}'.isEmpty)
-                      ? null
-                      : Text('${x['句']}', style: const TextStyle(fontSize: 11)),
-                  value: x['开'] == true,
-                  onChanged: (v) {
-                    widget.toggle('${x['键'] ?? ''}', v);
-                    setState(() => x['开'] = v);
-                  },
-                ),
-          ],
+        width: 480,
+        child: SingleChildScrollView(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final raw in items) _itemBlock(raw.cast<String, dynamic>(), s),
+            if (widget.extras.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              const Text('其它设置',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 2),
+              Text('这个插件名下、清单没挂走的参数',
+                  style: TextStyle(fontSize: 12, color: s.onSurfaceVariant)),
+              const SizedBox(height: 6),
+              for (final f in widget.extras) _fieldRow(f, s),
+            ],
+          ]),
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('完成')),
+        TextButton(
+            onPressed: (_dirty && !_busy) ? _revert : null,
+            child: const Text('撤销改动')),
+        TextButton(
+            onPressed: _busy ? null : () => Navigator.pop(context),
+            child: const Text('完成')),
+        FilledButton(
+            onPressed: (_dirty && !_busy) ? _save : null,
+            child: Text(_busy ? '存着…' : '保存改动')),
       ],
+    );
+  }
+
+  /// 一项小功能：名字 + 开关（「只设置」的不摆开关）+ 影响 + 自己的参数格子
+  Widget _itemBlock(Map<String, dynamic> x, ColorScheme s) {
+    final key = '${x['键']}';
+    final onlySetting = x['只设置'] == true;
+    final fields = ((x['设置'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Text('${x['名'] ?? key}',
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          ),
+          if (onlySetting)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(6),
+                  color: s.surfaceContainerHighest),
+              child: Text('只设置',
+                  style: TextStyle(fontSize: 12, color: s.onSurfaceVariant)),
+            )
+          else
+            Switch(
+              value: _sw[key] ?? false,
+              onChanged: _busy
+                  ? null
+                  : (v) => setState(() {
+                        _sw[key] = v;
+                        _dirty = true;
+                      }),
+            ),
+        ]),
+        if ('${x['影响'] ?? ''}'.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 2, bottom: 4),
+            child: Text('${x['影响']}',
+                style: TextStyle(
+                    fontSize: 12, color: s.onSurfaceVariant, height: 1.5)),
+          ),
+        if (x['依赖开'] == false)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text('上级关着，这项暂时不生效',
+                style: TextStyle(fontSize: 12, color: s.outline)),
+          ),
+        for (final f in fields) _fieldRow(f, s),
+      ]),
+    );
+  }
+
+  /// 一个参数格子：中文名 + 按类型给控件（开关 / 下拉 / 数字 / 文本）
+  Widget _fieldRow(Map<String, dynamic> f, ColorScheme s) {
+    final path = '${f['路径'] ?? ''}';
+    final key = '${f['文件'] ?? ''}|$path';
+    final label = '${f['名'] ?? path}';
+    final kind = '${f['类型'] ?? ''}';
+    final opts = _options(f);
+
+    final Widget control;
+    if (f['只读'] == true) {
+      control = Text('${f['值'] ?? ''}',
+          textAlign: TextAlign.right,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 13, color: s.onSurfaceVariant));
+    } else if (kind == '开关') {
+      control = Align(
+        alignment: Alignment.centerRight,
+        child: Switch(
+          value: _swF[key] ?? false,
+          onChanged: _busy
+              ? null
+              : (v) => setState(() {
+                    _swF[key] = v;
+                    _dirty = true;
+                  }),
+        ),
+      );
+    } else if (opts.isNotEmpty) {
+      final cur = _dd[key] ?? '';
+      control = DropdownButtonFormField<String>(
+        initialValue: opts.contains(cur) ? cur : null,
+        isExpanded: true,
+        items: [
+          for (final o in opts)
+            DropdownMenuItem(value: o, child: Text(o, overflow: TextOverflow.ellipsis))
+        ],
+        onChanged: _busy
+            ? null
+            : (v) => setState(() {
+                  if (v != null) _dd[key] = v;
+                  _dirty = true;
+                }),
+      );
+    } else {
+      final multiline = kind == '多行' || kind == '长文本' || kind == '列表';
+      control = TextField(
+        controller: _ctrls[key],
+        maxLines: multiline ? 4 : 1,
+        minLines: multiline ? 2 : 1,
+        keyboardType: (kind == '整数' || kind == '小数') ? TextInputType.number : null,
+        onChanged: (_) => _markDirty(),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 116,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Tooltip(
+                message: path,
+                child: Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: control),
+        ],
+      ),
     );
   }
 }
@@ -547,7 +871,7 @@ class _CfgDialogState extends State<CfgDialog> {
 /// 一件小功能的状态片：名字 + 启用 / 停用 / 只设置。
 ///
 /// 用「开」(bool) 判断，不是「开关」（那是一串 enable 的配置路径）。
-/// 只设置的那几件没有 enable，只摆文字不给勾叉 —— 老面板同一条规矩。
+/// 「只设置」的那几件没有 enable，只摆文字不给勾叉 —— 老面板同一条规矩。
 class StateChip extends StatelessWidget {
   const StateChip(this.label, this.state, this.icon, {super.key});
 
