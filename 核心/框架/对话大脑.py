@@ -1277,8 +1277,9 @@ DOUYIN_TOOLS = [{
         "description": "看懂一条抖音视频：抽几帧真画面，逐帧认出来讲给你听，再带上热评。"
                        "对方发抖音分享卡 / 作品号过来时用它；看完就能聊内容了。",
         "parameters": {"type": "object", "properties": {
-            "video_id": {"type": "string", "description": "作品 id，留空=推荐流当前这条"},
-            "count": {"type": "integer", "description": "抽几帧，2~8，默认 4"}}}
+            "video_id": {"type": "string", "description": "作品 id（必填，从用户消息提取视频链接/ID）"},
+            "count": {"type": "integer", "description": "抽几帧，2~8，默认 4"}},
+            "required": ["video_id"]}
     }
 }, {
     "type": "function",

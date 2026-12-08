@@ -2160,9 +2160,11 @@ def scene_now():
         pass
     try:
         from 核心.框架.能力 import 取能力
+        from 核心.插件.生活现场.生活现场 import _时刻
         today_events = 取能力("生活.today_events", lambda: [])
+        now_hm = time.strftime("%H:%M")
         evs = [e for e in (today_events() or [])
-               if isinstance(e, dict) and str(e.get("at") or "") <= time.strftime("%H:%M")]
+               if isinstance(e, dict) and _时刻(e.get("at")) <= now_hm]
         if evs:
             last = evs[-1]
             if last.get("place"):

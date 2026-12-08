@@ -210,10 +210,7 @@ def 看懂(作品="", 张=4, 看评论=True):
     """
     作品 = str(作品 or "").strip()
     if not 作品:
-        现在 = _调("douyin_watch", 超时=120) or {}
-        作品 = str(现在.get("作品id") or "")
-    if not 作品:
-        raise RuntimeError("不知道要看哪条作品（推荐流也没报出 id）")
+        raise RuntimeError("必须指定作品 id（从用户消息提取视频链接/ID，不能留空）")
     if not _开("frames"):
         raise RuntimeError("看懂视频这件本事关着（auto.douyin.frames.enable）")
     答 = _调("douyin_frames", video_id=作品, count=max(2, min(8, int(张 or 4))),
