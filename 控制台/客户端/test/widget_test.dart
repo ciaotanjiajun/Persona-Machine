@@ -5,12 +5,10 @@ import 'package:persona_machine_console/主题.dart';
 import 'package:persona_machine_console/件.dart';
 
 void main() {
-  test('M3E / MD3 两档主题都能建出来', () {
-    for (final tier in ColorTier.values) {
-      final theme = buildTheme(brightness: Brightness.light, tier: tier);
-      expect(theme.cardTheme.shape, isNotNull);
-      expect(theme.dialogTheme.shape, isNotNull);
-    }
+  test('MD3 主题能建出来', () {
+    final theme = buildTheme(brightness: Brightness.light);
+    expect(theme.cardTheme.shape, isNotNull);
+    expect(theme.dialogTheme.shape, isNotNull);
   });
 
   testWidgets('Seg 分段按钮：等宽不压线，切选中宽度不变', (tester) async {

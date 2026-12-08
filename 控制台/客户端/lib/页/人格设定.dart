@@ -48,7 +48,12 @@ class _PersonaPageState extends State<PersonaPage> {
   }
 
   Future<void> _pull({bool reloadForm = false}) async {
-    final p = await ConsoleApi.persona(_sel);
+    // 三个接口互不依赖，并行拉取减少等待
+    final (p, mem, md) = await (
+      ConsoleApi.persona(_sel),
+      ConsoleApi.memory(_sel),
+      ConsoleApi.mood(_sel),
+    ).wait;
     if (!mounted) return;
     if (p['ok'] != true) {
       setState(() {
@@ -57,8 +62,6 @@ class _PersonaPageState extends State<PersonaPage> {
       });
       return;
     }
-    final mem = await ConsoleApi.memory(_sel);
-    final md = await ConsoleApi.mood(_sel);
     if (!mounted) return;
     setState(() {
       _loading = false;

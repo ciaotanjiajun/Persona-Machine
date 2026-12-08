@@ -1,6 +1,6 @@
 /// 插件扩展页 | 一插件一张大卡，卡底四钮一行。
 ///
-/// 照旧版控制台（index.html）的最终形态恢复（M3E 重写时被散掉过）：
+/// 照旧版控制台（index.html）的最终形态恢复（主题重写时被散掉过）：
 ///   · 一张大卡 = 一个插件（层）：名字 + 总闸开关 + 「N/M 开着」+ 一句话 +
 ///     这一层小功能名单 + 插件文件清单（.py 文件名 · 大小）；
 ///   · 卡底一行四钮按顺序排：热重载 / 删除 / 查看信息 / 打开配置
@@ -51,8 +51,8 @@ class _PluginsPageState extends State<PluginsPage> {
   }
 
   Future<void> _pull() async {
-    final e = await ConsoleApi.ext('');
-    final p = await ConsoleApi.plugins();
+    // 两个接口互不依赖，并行拉取减少等待
+    final (e, p) = await (ConsoleApi.ext(''), ConsoleApi.plugins()).wait;
     if (!mounted) return;
     if (e['ok'] != true) {
       setState(() {

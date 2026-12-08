@@ -3,7 +3,7 @@
 /// 老控制台（index.html）的接班人。职责一样：管机器人的人格、插件、模型、参数。
 /// 服务端（服务端/服务.py）一个字没改，还是那一套 /api/*。
 ///
-/// 外观：M3E/MD3 谷歌风格（见 主题.dart）—— 与连接控制台(:8000)完全一致。
+/// 外观：MD3（Material You）谷歌风格（见 主题.dart）—— 与连接控制台(:8000)完全一致。
 library;
 
 import 'dart:async';
@@ -31,12 +31,11 @@ Future<void> main() async {
   runApp(ConsoleApp(prefs: prefs));
 }
 
-/// 外观状态：莫奈取色 + 色系变体 + 动效档。与 :8000 同一套逻辑。
+/// 外观状态：莫奈取色 + 动效档。与 :8000 同一套逻辑。
 class Look extends ChangeNotifier {
   Look(this._prefs) {
     monetOn = _prefs.getBool('莫奈开') ?? true;
     manualSeed = _prefs.getString('莫奈种子') ?? '';
-    tier = ColorTier.values[_prefs.getInt('色系档') ?? 0];
     motion = MotionTier.values[_prefs.getInt('动效档') ?? 0];
   }
 
@@ -47,7 +46,6 @@ class Look extends ChangeNotifier {
   String wallSeed = '';
   String wallSeedLight = '';
   String wallSeedDark = '';
-  ColorTier tier = ColorTier.expressive;
   MotionTier motion = MotionTier.standard;
 
   Color? effectiveSeed(bool dark) {
@@ -91,12 +89,6 @@ class Look extends ChangeNotifier {
     monetOn = true;
     await _prefs.setString('莫奈种子', '');
     await _prefs.setBool('莫奈开', true);
-    notifyListeners();
-  }
-
-  Future<void> setTier(ColorTier v) async {
-    tier = v;
-    await _prefs.setInt('色系档', v.index);
     notifyListeners();
   }
 
@@ -156,13 +148,11 @@ class _ConsoleAppState extends State<ConsoleApp> {
       theme: buildTheme(
         brightness: Brightness.light,
         seed: look.effectiveSeed(false),
-        tier: look.tier,
         motion: look.motion,
       ),
       darkTheme: buildTheme(
         brightness: Brightness.dark,
         seed: look.effectiveSeed(true),
-        tier: look.tier,
         motion: look.motion,
       ),
       themeMode: dark ? ThemeMode.dark : ThemeMode.system,
@@ -213,6 +203,15 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   int _i = 0;
 
+  /// 页面 widget 缓存：IndexedStack 保活，切页不销毁 State，回来不转圈。
+  late final List<Widget> _alive;
+
+  @override
+  void initState() {
+    super.initState();
+    _alive = [for (final p in _pages) p.build(widget.look)];
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = Theme.of(context).colorScheme;
@@ -224,7 +223,6 @@ class _ShellState extends State<Shell> {
     // 侧栏（NavigationDrawer）固定占 360，宽屏才划算。840~1100 用 NavigationRail（80），
     // 否则 950 逻辑宽（高 DPI 缩放的 1917 物理像素）时正文只剩 590，卡片全被压变形。
     final bool medium = w < 1100;
-    final page = _pages[_i];
     return Scaffold(
       // Compact 用底部导航（单手拇指热区）：前 5 个常用的进底栏，
       // 其余的收进「更多」弹层 —— 9 个页面塞 6 格会挤掉入口。
@@ -330,7 +328,9 @@ class _ShellState extends State<Shell> {
                         alignment: Alignment.topCenter,
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 960),
-                          child: page.build(widget.look),
+                          // IndexedStack 保活所有页面：切换时旧页 State 不销毁，
+                          // 切回来数据还在、不转圈（原来是每次切换都重建 → 转圈）。
+                          child: IndexedStack(index: _i, children: _alive),
                         ),
                       ),
                     ),
@@ -530,19 +530,7 @@ class _LookDialogState extends State<LookDialog> {
                     setState(() {});
                   },
                 )),
-            _lookRow(
-                '色系变体',
-                Seg<ColorTier>(
-                  segments: [
-                    for (final v in ColorTier.values)
-                      ButtonSegment(value: v, label: Text(v.label)),
-                  ],
-                  selected: {look.tier},
-                  onSelectionChanged: (s) {
-                    look.setTier(s.first);
-                    setState(() {});
-                  },
-                )),
+
             _lookRow(
               '莫奈取色',
               Row(

@@ -1,8 +1,8 @@
-/// 控制台主题 | M3E + MD3 谷歌风格
+/// 控制台主题 | MD3（Material You）谷歌风格
 ///
 /// 与连接控制台(:8000)共用同一套配方 —— 视觉/组件/交互两个项目完全一致。
 /// 色：种子色 → 全套 ColorScheme，走 flex_seed_scheme（PiliPlus 同款做法）。
-///     变体两档：`expressive`（M3E）/ `tonalSpot`（MD3 基线）。默认 M3E。
+///     固定 `tonalSpot`（MD3 基线）。
 /// 形：卡片 20、对话框 28、字段 16、按钮=胶囊。
 /// 字：全站只有五档 —— 11 辅助 / 13 正文 / 15 小标题·操作 / 18 页标题 / 24 大数字。
 ///     任何 Text 只能取档，别再发明第六种字号。
@@ -11,15 +11,6 @@ library;
 
 import 'package:flex_seed_scheme/flex_seed_scheme.dart';
 import 'package:flutter/material.dart';
-
-enum ColorTier {
-  expressive('M3E 表现力', FlexSchemeVariant.expressive),
-  baseline('MD3 基线', FlexSchemeVariant.tonalSpot);
-
-  const ColorTier(this.label, this.variant);
-  final String label;
-  final FlexSchemeVariant variant;
-}
 
 enum MotionTier {
   standard('标准档'),
@@ -51,11 +42,11 @@ Duration motionDuration(MotionTier t, {bool enter = true}) => t == MotionTier.ex
     ? Duration(milliseconds: enter ? 350 : 180)
     : Duration(milliseconds: enter ? 200 : 100);
 
-({ColorScheme light, ColorScheme dark}) seedSchemes(Color seed, ColorTier tier) => (
-      light: SeedColorScheme.fromSeeds(primaryKey: seed, variant: tier.variant),
+({ColorScheme light, ColorScheme dark}) seedSchemes(Color seed) => (
+      light: SeedColorScheme.fromSeeds(primaryKey: seed, variant: FlexSchemeVariant.tonalSpot),
       dark: SeedColorScheme.fromSeeds(
         primaryKey: seed,
-        variant: tier.variant,
+        variant: FlexSchemeVariant.tonalSpot,
         brightness: Brightness.dark,
       ),
     );
@@ -63,14 +54,13 @@ Duration motionDuration(MotionTier t, {bool enter = true}) => t == MotionTier.ex
 ThemeData buildTheme({
   required Brightness brightness,
   Color? seed,
-  ColorTier tier = ColorTier.expressive,
   MotionTier motion = MotionTier.standard,
 }) {
   final effectiveSeed = seed ?? const Color(0xFF6750A4);
   final scheme = brightness == Brightness.dark
       ? SeedColorScheme.fromSeeds(
-          primaryKey: effectiveSeed, variant: tier.variant, brightness: Brightness.dark)
-      : SeedColorScheme.fromSeeds(primaryKey: effectiveSeed, variant: tier.variant);
+          primaryKey: effectiveSeed, variant: FlexSchemeVariant.tonalSpot, brightness: Brightness.dark)
+      : SeedColorScheme.fromSeeds(primaryKey: effectiveSeed, variant: FlexSchemeVariant.tonalSpot);
 
   return ThemeData(
     useMaterial3: true,
