@@ -155,53 +155,15 @@ class _PluginsPageState extends State<PluginsPage> {
     if (_loading) return const Center(child: CircularProgressIndicator());
     if (_err.isNotEmpty) return Center(child: Text(_err));
     final blks = _blks.where(_hit).toList();
-    if (blks.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.extension_off_outlined, size: 48, color: s.outline),
-            const SizedBox(height: 12),
-            Text(_kw.trim().isEmpty ? '还没有插件' : '没搜到「$_kw」',
-                style: TextStyle(fontSize: 15, color: s.onSurfaceVariant)),
-          ],
-        ),
-      );
-    }
-    // 宽屏 List-Detail 主从分栏（MD3 Expanded 档 840）：左主列表右详情，
-    // 窄屏维持卡片流 + 弹层。断点别超过正文的 960 约束 —— 以前钉 1000，
-    // 正文被 960 封顶永远到不了，分栏成了死代码（两个控制台形态对不上的原因之一）。
-    return LayoutBuilder(builder: (context, c) {
-      if (c.maxWidth >= 840) {
-        if (_sel >= blks.length) _sel = 0;
-        return Row(
-          // start：Row 默认 center，右栏 _detail 是 SingleChildScrollView
-          // 只占内容高度，会被垂直居中，详情卡跟左栏列表错开一大截。
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(width: 280, child: _master(blks, s)),
-            const SizedBox(width: 16),
-            Expanded(child: _detail(blks[_sel], s)),
-          ],
-        );
-      }
-      return _flow(blks, s);
-    });
-  }
-
-  /// 窄屏：卡片流（一插件一大卡）
-  ///
-  /// 一行几列跟着宽度走，列列等宽、行内等高 —— 以前卡宽钉死 340 + Wrap
-  /// 贴内容排，窗口一宽右边留一截空、卡有高有矮（用户说的「大小不一致」）。
-  Widget _flow(List<Map<String, dynamic>> blks, ColorScheme s) {
-    return LayoutBuilder(builder: (context, c) {
-      // 卡片流只在窄于 840 时才走：720 以上两列、更窄单列
-      final cols = c.maxWidth >= 720 ? 2 : 1;
-      return ListView(
-        padding: const EdgeInsets.all(12),
-        children: [
-          Row(children: [
-            Expanded(child: Text('她靠这些本事活着', style: TextStyle(fontSize: 18, color: s.onSurface))),
+    // 页头宽窄两档共用（标题 + 搜插件）：宽屏以前整页没标题，跟别的页标题位置
+    // 对不上（用户说的「有的模块标题位置不一样」）。搜索框跟着页头走，搜空了
+    // 也还在，能随时清掉关键词。
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          child: PageHeader(title: '她靠这些本事活着', actions: [
             SizedBox(
               width: 180,
               child: TextField(
@@ -211,16 +173,68 @@ class _PluginsPageState extends State<PluginsPage> {
               ),
             ),
           ]),
-          const SizedBox(height: 8),
+        ),
+        const SizedBox(height: 14),
+        Expanded(
+          child: blks.isEmpty
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.extension_off_outlined, size: 48, color: s.outline),
+                      const SizedBox(height: 12),
+                      Text(_kw.trim().isEmpty ? '还没有插件' : '没搜到「$_kw」',
+                          style: TextStyle(fontSize: 15, color: s.onSurfaceVariant)),
+                    ],
+                  ),
+                )
+              // 宽屏 List-Detail 主从分栏（MD3 Expanded 档 840）：左主列表右详情，
+              // 窄屏维持卡片流 + 弹层。断点别超过正文的 960 约束 —— 以前钉 1000，
+              // 正文被 960 封顶永远到不了，分栏成了死代码（两个控制台形态对不上的原因之一）。
+              : LayoutBuilder(builder: (context, c) {
+                  if (c.maxWidth >= 840) {
+                    if (_sel >= blks.length) _sel = 0;
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      child: Row(
+                        // start：Row 默认 center，右栏 _detail 是 SingleChildScrollView
+                        // 只占内容高度，会被垂直居中，详情卡跟左栏列表错开一大截。
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(width: 280, child: _master(blks, s)),
+                          const SizedBox(width: 16),
+                          Expanded(child: _detail(blks[_sel], s)),
+                        ],
+                      ),
+                    );
+                  }
+                  return _flow(blks, s);
+                }),
+        ),
+      ],
+    );
+  }
+
+  /// 窄屏：卡片流（一插件一大卡）。页头（标题 + 搜插件）在 build() 里，宽窄共用。
+  ///
+  /// 一行几列跟着宽度走，列列等宽、行内等高 —— 以前卡宽钉死 340 + Wrap
+  /// 贴内容排，窗口一宽右边留一截空、卡有高有矮（用户说的「大小不一致」）。
+  Widget _flow(List<Map<String, dynamic>> blks, ColorScheme s) {
+    return LayoutBuilder(builder: (context, c) {
+      // 卡片流只在窄于 840 时才走：720 以上两列、更窄单列
+      final cols = c.maxWidth >= 720 ? 2 : 1;
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        children: [
           for (var i = 0; i < blks.length; i += cols)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(bottom: 12),
               child: IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (var j = 0; j < cols; j++) ...[
-                      if (j > 0) const SizedBox(width: 8),
+                      if (j > 0) const SizedBox(width: 12),
                       Expanded(
                         child: i + j < blks.length
                             ? _card(blks[i + j], s, width: double.infinity)
@@ -239,7 +253,7 @@ class _PluginsPageState extends State<PluginsPage> {
   /// 宽屏左栏：主列表（一行一插件，选中态 + InkWell 自带悬停/Tab 焦点）
   Widget _master(List<Map<String, dynamic>> blks, ColorScheme s) {
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.only(bottom: 12),
       itemCount: blks.length,
       itemBuilder: (context, i) {
         final blk = blks[i];
@@ -280,12 +294,14 @@ class _PluginsPageState extends State<PluginsPage> {
   /// 宽屏右栏：选中插件的详情（同一张大卡，撑满右栏）
   Widget _detail(Map<String, dynamic> blk, ColorScheme s) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.only(bottom: 12),
       child: _card(blk, s, width: double.infinity),
     );
   }
 
-  /// 一个插件（层）一张大卡：名字/总闸/一句话/名单/文件清单/四颗钮
+  /// 一个插件（层）一张大卡：名字/总闸/一句话/名单/文件清单/四颗钮。
+  /// 统一走 CardBox —— 模块标题跟别的页卡片标题一个位置（以前自带 Card +
+  /// 12 内距 + 15/w600 标题，跟 CardBox 的 20/16 内距 + 15/w500 对不上）。
   Widget _card(Map<String, dynamic> blk, ColorScheme s, {double width = 340}) {
     final items = ((blk['项'] as List?) ?? const []).whereType<Map>().toList();
     final onN = items.where((x) => x['只设置'] != true && x['开'] == true).length;
@@ -293,52 +309,46 @@ class _PluginsPageState extends State<PluginsPage> {
     final files = _filesOf('${blk['层'] ?? blk['台'] ?? ''}');
     return SizedBox(
       width: width,
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(
-                  child: Text('${blk['台'] ?? ''}',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
-              Text(swN == 0 ? '${items.length} 项设置' : '$onN/$swN 开着',
-                  style: TextStyle(fontSize: 11, color: s.outline)),
-            ]),
-            if ('${blk['说明'] ?? ''}'.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text('${blk['说明']}',
-                    style: TextStyle(fontSize: 11, color: s.onSurfaceVariant)),
-              ),
-            if (items.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [for (final x in items.take(8)) _chip('${x['名'] ?? x['键'] ?? ''}', s)]),
-              ),
-            if (files.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final f in files)
-                        Text('${f['名'] ?? ''} · ${fmtSize(f['大小'])}',
-                            style: TextStyle(fontSize: 11, color: s.outline)),
-                    ]),
-              ),
-            const SizedBox(height: 8),
-            // 卡底一行四钮：热重载 / 删除 / 查看信息 / 打开配置（底边对齐）
-            Row(children: [
-              Expanded(child: _btn('热重载', () => files.isEmpty ? null : _reload(files.first), s)),
-              Expanded(child: _btn('删除', () => files.isEmpty ? null : _delete(files.first), s)),
-              Expanded(child: _btn('查看信息', () => _info(blk), s)),
-              Expanded(child: _btn('打开配置', () => _cfg(blk), s)),
-            ]),
-          ]),
-        ),
+      child: CardBox(
+        title: '${blk['台'] ?? ''}',
+        actions: [
+          Text(swN == 0 ? '${items.length} 项设置' : '$onN/$swN 开着',
+              style: TextStyle(fontSize: 11, color: s.outline)),
+        ],
+        // 卡底一行四钮：热重载 / 删除 / 查看信息 / 打开配置（底边对齐）
+        foot: Row(children: [
+          Expanded(child: _btn('热重载', () => files.isEmpty ? null : _reload(files.first), s)),
+          Expanded(child: _btn('删除', () => files.isEmpty ? null : _delete(files.first), s)),
+          Expanded(child: _btn('查看信息', () => _info(blk), s)),
+          Expanded(child: _btn('打开配置', () => _cfg(blk), s)),
+        ]),
+        children: [
+          if ('${blk['说明'] ?? ''}'.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('${blk['说明']}',
+                  style: TextStyle(fontSize: 11, color: s.onSurfaceVariant)),
+            ),
+          if (items.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [for (final x in items.take(8)) _chip('${x['名'] ?? x['键'] ?? ''}', s)]),
+            ),
+          if (files.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final f in files)
+                      Text('${f['名'] ?? ''} · ${fmtSize(f['大小'])}',
+                          style: TextStyle(fontSize: 11, color: s.outline)),
+                  ]),
+            ),
+        ]
       ),
     );
   }

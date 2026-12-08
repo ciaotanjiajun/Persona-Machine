@@ -150,18 +150,12 @@ class _ParamsPageState extends State<ParamsPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Row(
-          children: [
-            const Expanded(
-              child: Text('机器参数',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
-            ),
-            FilledButton(
-              onPressed: (_dirty && !_busy) ? _save : null,
-              child: Text(_dirty ? '保存' : '没改动'),
-            ),
-          ],
-        ),
+        PageHeader(title: '机器参数', actions: [
+          FilledButton(
+            onPressed: (_dirty && !_busy) ? _save : null,
+            child: Text(_dirty ? '保存' : '没改动'),
+          ),
+        ]),
         const SizedBox(height: 14),
         if (tables.isEmpty)
           const EmptyState('没有可摊的参数文件')

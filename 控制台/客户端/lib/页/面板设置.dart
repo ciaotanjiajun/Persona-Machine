@@ -109,18 +109,12 @@ class _SettingsPageState extends State<SettingsPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Row(
-          children: [
-            const Expanded(
-              child: Text('面板设置',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
-            ),
-            FilledButton(
-              onPressed: (_dirty && !_busy) ? _save : null,
-              child: Text(_dirty ? '保存参数' : '没改动'),
-            ),
-          ],
-        ),
+        PageHeader(title: '面板设置', actions: [
+          FilledButton(
+            onPressed: (_dirty && !_busy) ? _save : null,
+            child: Text(_dirty ? '保存参数' : '没改动'),
+          ),
+        ]),
         const SizedBox(height: 14),
         CardBox(
           title: '面板参数',

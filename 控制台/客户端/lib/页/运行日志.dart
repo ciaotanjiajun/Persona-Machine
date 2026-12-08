@@ -99,8 +99,8 @@ class _LogsPageState extends State<LogsPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('运行日志',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
+        const PageHeader(title: '运行日志'),
+        const SizedBox(height: 14),
         // 筛选行序照老前端 page-log：平台 → 来源 → 条数，一组一行定高 44、
         // 挤了横向滚不换行 —— 点任何一颗钮，别人的位置一个像素都不动。
         // 平台筛选组始终显示；非可切来源（全局日志筛不了平台）时整组置灰禁用，

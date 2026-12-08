@@ -68,33 +68,32 @@ class _ChatPageState extends State<ChatPage> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-          child: Row(
-            children: [
-              const Expanded(
-                child: Text('对话记录',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
-              ),
-              if (_category.isNotEmpty)
-                Text('$_category · ${_lineCount}行 · ${fmtSize(_sizeBytes)}',
-                    style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
-            ],
-          ),
+          child: PageHeader(title: '对话记录', actions: [
+            if (_category.isNotEmpty)
+              Text('$_category · ${_lineCount}行 · ${fmtSize(_sizeBytes)}',
+                  style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+          ]),
         ),
-        if (_personas.length > 1)
-          FilterRow(
-            label: '人格',
-            children: [
-              for (final p in _personas)
-                Choice(p,
-                  selected: _persona == p,
-                  onTap: () {
-                    setState(() => _persona = p);
-                    _pull();
-                  },
-                ),
-            ],
+        const SizedBox(height: 14),
+        if (_personas.length > 1) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: FilterRow(
+              label: '人格',
+              children: [
+                for (final p in _personas)
+                  Choice(p,
+                    selected: _persona == p,
+                    onTap: () {
+                      setState(() => _persona = p);
+                      _pull();
+                    },
+                  ),
+              ],
+            ),
           ),
-        const SizedBox(height: 10),
+          const SizedBox(height: 12),
+        ],
         Expanded(
           child: Container(
             margin: const EdgeInsets.symmetric(horizontal: 16),

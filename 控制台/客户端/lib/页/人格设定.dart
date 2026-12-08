@@ -150,9 +150,9 @@ class _PersonaPageState extends State<PersonaPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('人格设定',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
-        if (_names.isNotEmpty)
+        const PageHeader(title: '人格设定'),
+        const SizedBox(height: 14),
+        if (_names.isNotEmpty) ...[
           FilterRow(label: '人格', children: [
             for (final n in _names)
               Choice(n, selected: n == _sel, onTap: () {
@@ -164,7 +164,8 @@ class _PersonaPageState extends State<PersonaPage> {
                 },
               ),
           ]),
-        const SizedBox(height: 8),
+          const SizedBox(height: 12),
+        ],
         if (_err.isNotEmpty)
           EmptyState('拉取失败：$_err')
         else ...[

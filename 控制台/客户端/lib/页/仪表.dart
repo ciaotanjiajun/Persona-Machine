@@ -73,22 +73,16 @@ class _OverviewPageState extends State<OverviewPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Row(
-          children: [
-            const Expanded(
-              child: Text('运行概览',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
-            ),
-            Text((d['时间'] ?? '').toString(),
-                style: TextStyle(
-                    fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-            const SizedBox(width: 12),
-            if (persona.isNotEmpty) StatusPill('当前 $persona', level: 'on'),
-            const SizedBox(width: 8),
-            FilledButton.tonal(onPressed: _pull, child: const Text('刷新')),
-          ],
-        ),
-        const SizedBox(height: 12),
+        PageHeader(title: '运行概览', actions: [
+          Text((d['时间'] ?? '').toString(),
+              style: TextStyle(
+                  fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          const SizedBox(width: 12),
+          if (persona.isNotEmpty) StatusPill('当前 $persona', level: 'on'),
+          const SizedBox(width: 8),
+          FilledButton.tonal(onPressed: _pull, child: const Text('刷新')),
+        ]),
+        const SizedBox(height: 14),
         // KPI 大数字排：宽了一行 4 个，窄了 2×2 —— 别硬挤成一行把数字截成省略号
         _kpiRow([
           ('已活', _dur(svc['已活'])),

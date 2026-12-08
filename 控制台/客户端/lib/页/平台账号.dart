@@ -167,24 +167,17 @@ class _PlatformPageState extends State<PlatformPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Row(
-          children: [
-            const Expanded(
-              child: Text('平台账号',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
+        PageHeader(title: '平台账号', actions: [
+          if (_msg.isNotEmpty)
+            Flexible(
+              child: Text(_msg, style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
             ),
-            if (_msg.isNotEmpty)
-              Flexible(
-                child:
-                    Text(_msg, style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
-              ),
-            const SizedBox(width: 8),
-            FilledButton(
-              onPressed: _dirty ? _save : null,
-              child: Text(_dirty ? '保存改动' : '没改动'),
-            ),
-          ],
-        ),
+          const SizedBox(width: 8),
+          FilledButton(
+            onPressed: _dirty ? _save : null,
+            child: Text(_dirty ? '保存改动' : '没改动'),
+          ),
+        ]),
         const SizedBox(height: 6),
         Text('${d['文件'] ?? '网络配置.yaml'}',
             style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),

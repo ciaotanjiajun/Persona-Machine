@@ -199,18 +199,12 @@ class _ModelPageState extends State<ModelPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Row(
-          children: [
-            const Expanded(
-              child: Text('模型配置',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
-            ),
-            FilledButton(
-              onPressed: (_dirty && !_busy) ? _save : null,
-              child: Text(_dirty ? '保存' : '没改动'),
-            ),
-          ],
-        ),
+        PageHeader(title: '模型配置', actions: [
+          FilledButton(
+            onPressed: (_dirty && !_busy) ? _save : null,
+            child: Text(_dirty ? '保存' : '没改动'),
+          ),
+        ]),
         const SizedBox(height: 14),
         CardBox(
           title: '服务商',

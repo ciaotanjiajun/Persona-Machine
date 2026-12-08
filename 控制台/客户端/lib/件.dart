@@ -1,12 +1,49 @@
-/// 控制台共享零件 | 概览大数字、键值网格、状态药丸、空状态、日志行
+/// 控制台共享零件 | 页头、概览大数字、键值网格、状态药丸、空状态、日志行
 ///
-/// 与连接控制台(:8000)共用同一套组件 —— 视觉/组件/交互两个项目完全一致。
+/// 机器端(:8100)与连接端(:8000)共用同一套组件 —— 视觉/组件/交互完全一致。
+/// **本文件两端镜像**：改一处就必须同步另一处，别让两个控制台长歪。
 library;
 
 import 'package:flutter/material.dart';
 
 import '主题.dart';
 
+/// 留白规格 | 全站统一，页头/间距都从这里认，别再各页各写一个数。
+///
+/// - 页面内容边距：16（`EdgeInsets.all(16)`；底部撑满的页可用 `fromLTRB(16, 16, 16, 0)`）
+/// - 页头与其下第一块（筛选行/正文）：`SizedBox(height: 14)`
+/// - 筛选行组与其下正文：`SizedBox(height: 12)`（FilterRow 自带行间 8 不动）
+/// - 相邻卡片/大区块之间：`SizedBox(height: 12)`（表单卡堆）/ 16（仪表、概览的大分区）
+class PageHeader extends StatelessWidget {
+  const PageHeader({super.key, required this.title, this.actions = const []});
+
+  /// 页面标题（全中文）。
+  final String title;
+
+  /// 右侧动作（按钮/药丸/说明文字），垂直居中、从左到右挨个排。
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    // 定高 40：不管右边摆不摆按钮、按钮多高，标题都钉在同一高度上。
+    // 以前有的页拿 Row 裸排（按钮把标题顶矮半截）、有的页裸 Text 顶格，
+    // 标题位置跟着动作区走 —— 用户说「有的模块标题位置不一样」就是这。
+    return SizedBox(
+      height: 40,
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(title,
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
+          ),
+          ...actions,
+        ],
+      ),
+    );
+  }
+}
+
+/// 本机 KPI 的大数字卡（概览顶上那排）。
 class BigNumberCard extends StatelessWidget {
   const BigNumberCard({super.key, required this.label, required this.value});
 
@@ -123,6 +160,8 @@ class KvGrid extends StatelessWidget {
             child: Tooltip(
               message: tip,
               triggerMode: tip.isNotEmpty ? TooltipTriggerMode.tap : TooltipTriggerMode.manual,
+              // 值必须一行收尾：软换行（softWrap:false）+ 截断，别让「232 MB」
+              // 这种带空格的值在一格里折成两行。
               child: Text(p[1],
                   maxLines: 1,
                   softWrap: false,
@@ -140,6 +179,7 @@ class KvGrid extends StatelessWidget {
   }
 }
 
+/// 一行「标签 …… 数值」（本机信息那两列清单）。
 class ListRow extends StatelessWidget {
   const ListRow({super.key, required this.label, required this.value});
 
@@ -174,10 +214,12 @@ class ListRow extends StatelessWidget {
   }
 }
 
+/// 状态药丸三档：常态（描边）/ on（次容器）/ warn（三容器）/ err（错容器）。
 class StatusPill extends StatelessWidget {
   const StatusPill(this.text, {super.key, this.level = ''});
 
   final String text;
+  /// ''=常态 · 'on' · 'warn' · 'err'
   final String level;
 
   @override
@@ -219,6 +261,7 @@ class StatusPill extends StatelessWidget {
   }
 }
 
+/// 空状态：图标 + 一句话（居中，灰）。
 class EmptyState extends StatelessWidget {
   const EmptyState(this.text, {super.key, this.icon = Icons.inbox_outlined});
 
@@ -246,6 +289,7 @@ class EmptyState extends StatelessWidget {
   }
 }
 
+/// 卡片：圆角 20、surfaceContainer、一圈淡描边 —— 全站唯一的箱子。
 class CardBox extends StatelessWidget {
   const CardBox({super.key, required this.title, this.actions, required this.children, this.foot});
 
@@ -287,6 +331,7 @@ class CardBox extends StatelessWidget {
   }
 }
 
+/// 日志行：时间 | 标签 | 正文。认不出格式的原样铺，不丢字。
 class LogLine extends StatelessWidget {
   const LogLine(this.raw, {super.key});
 
@@ -329,13 +374,16 @@ class LogLine extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (time.isNotEmpty)
-            Text(time.length >= 19 ? time.substring(11, 19) : time,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontFamily: 'monospace',
-                  color: s.outline,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                )),
+            SizedBox(
+              width: 60,
+              child: Text(time.length >= 19 ? time.substring(11, 19) : time,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontFamily: 'monospace',
+                    color: s.outline,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  )),
+            ),
           if (time.isNotEmpty) const SizedBox(width: 10),
           if (tag.isNotEmpty) ...[
             Text(tag,
@@ -358,6 +406,7 @@ class LogLine extends StatelessWidget {
   }
 }
 
+/// 事件流水一行：时间 | 类别药丸 | 说了什么。
 class EventRow extends StatelessWidget {
   const EventRow(this.time, this.kind, this.text, {super.key});
 
