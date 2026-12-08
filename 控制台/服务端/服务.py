@@ -1222,8 +1222,19 @@ def 情绪页(要求人格=""):
 def _去注释(值):
     """切掉行尾注释：`auto   # 主对话` → ('auto', '   # 主对话')。"""
     引 = ""
-    for i, 字 in enumerate(值):
-        if 引:
+    i = 0
+    while i < len(值):
+        字 = 值[i]
+        if 引 == '"':
+            if 字 == "\\":
+                i += 2          # 双引号里 \" 是转义，别当成收尾
+                continue
+            if 字 == 引:
+                引 = ""
+        elif 引 == "'":
+            if 字 == "'" and i + 1 < len(值) and 值[i + 1] == "'":
+                i += 2          # 单引号里 '' 是转义
+                continue
             if 字 == 引:
                 引 = ""
         elif 字 in "\"'":
@@ -1232,7 +1243,45 @@ def _去注释(值):
             前 = 值[:i]
             值部 = 前.rstrip()
             return 值部, 前[len(值部):] + 值[i:]
+        i += 1
     return 值.rstrip(), ""
+
+
+def _引号跨行(行们, 序, 值):
+    """值以引号开头、本行却没合上（`modern_words: '……` 引号在后面的行才收）。
+
+    YAML 允许单/双引号标量跨行 —— 行式解析只认第一行就只能拿到半截，
+    编辑保存把半截盖上去、后半截留在原地，整份 yaml 就报废了。
+    返回整段的结束行号（不含）；本行已合上或文件到头返回 None/末尾。
+    """
+    引 = 值[0]
+    文, 行号 = 值, 序
+    起 = 1                      # 首行跳过开头那个引号；续行从行首看
+    while True:
+        i = 起
+        while i < len(文):
+            字 = 文[i]
+            合上 = False
+            if 引 == "'":
+                if 字 == "'":
+                    if i + 1 < len(文) and 文[i + 1] == "'":
+                        i += 2
+                        continue
+                    合上 = True
+            elif 字 == "\\":
+                i += 2
+                continue
+            elif 字 == '"':
+                合上 = True
+            if 合上:
+                # 首行合上 = 不跨行（返回 None 走老路）；续行合上 = 整段到这行为止
+                return None if 行号 == 序 else 行号 + 1
+            i += 1
+        行号 += 1
+        起 = 0
+        if 行号 >= len(行们):
+            return 行号                             # 到文件尾都没合上：吞到底
+        文 = 行们[行号]
 
 
 def _类型(值):
@@ -1343,6 +1392,23 @@ def 扫参数(路径):
             件.append(条)
             块头 = 缩进
             continue
+        # 跨行引号标量：`键: '……` 引号到后面的行才合上。整段吞进来按长文本处理，
+        # 记下尾行让 改参数 整段替换 —— 只认第一行的话，改一次就写坏整份 yaml。
+        if 值[:1] in ("'", '"'):
+            跨尾 = _引号跨行(行们, 序, 值)
+            if 跨尾 is not None:
+                原文 = "\n".join([值] + 行们[序 + 1:跨尾])
+                try:
+                    import yaml as _pyyaml
+                    真 = _pyyaml.safe_load(原文)
+                except Exception:  # noqa: BLE001
+                    真 = 原文
+                文 = str(真) if 真 is not None else ""
+                条.update({"值": 文, "类型": "长文本", "只读": False, "全长": len(文),
+                           "尾行": 跨尾})
+                件.append(条)
+                块头 = 缩进
+                continue
         净 = 值.strip("\"'")
         类 = _类型(值)
         if 类 == "文本" and (len(净) > 120 or "\\" in 净):
@@ -1471,8 +1537,12 @@ def _改参数(路径, 改动):
             改动过.append((键路, "\n".join(新行们).strip()))
             continue
         if 类 == "长文本":
-            行们[字["行号"]] = 行们[字["行号"]].partition(":")[0] + ": " + json.dumps(
+            新行 = 行们[字["行号"]].partition(":")[0] + ": " + json.dumps(
                 str(新值), ensure_ascii=False)
+            if 字.get("尾行") and 字["尾行"] > 字["行号"] + 1:
+                行们[字["行号"]:字["尾行"]] = [新行]   # 跨行标量：整段换成一行
+            else:
+                行们[字["行号"]] = 新行
             改动过.append((键路, str(新值).strip()))
             continue
         行 = 行们[字["行号"]]
