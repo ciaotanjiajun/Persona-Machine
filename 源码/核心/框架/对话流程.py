@@ -1355,7 +1355,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             log("[路线] 注入失败: %s" % e)
         # 她库里有哪些梗图（只列题材，不列编号）：接梗时心里有数
         try:
-            from 核心.框架.表情包库 import sticker_prompt as _stk
+            from 核心.插件.网络梗库.网络梗库 import sticker_prompt as _stk
             system_prompt += _stk()
         except Exception as e:                # noqa: BLE001
             log("[表情] 清单注入失败: %s" % e)

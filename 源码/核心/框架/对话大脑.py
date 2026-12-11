@@ -172,7 +172,18 @@ GENERAL_RULE_KEYS = ("never_ai", "say_human", "say_time", "modern_words",
 GROUP_RULE_KEYS = ("unknown_slang", "group_tone")
 
 from 系统.桌面能力 import downloads_dir, open_local_app
-from 核心.框架.表情包库 import collect as collect_stickers, maybe_send_sticker
+# 表情库（collect/maybe_send_sticker）已并入网络梗库本体。网络梗库顶部又 `from 对话大脑
+# import llm_quick/llm_chat`，这里若顶部 import 梗库即成环。故做惰性代理：真正调用时才取，
+# 破循环依赖，对外接口（collect_stickers/maybe_send_sticker）保持不变。
+# 注意：这俩是梗库的「收藏表情」，与下面从 消息通道 import 的 collect_sticker_urls（收集
+# 表情 URL）是两回事，别混。
+def collect_stickers(*a, **k):
+    from 核心.插件.网络梗库 import 网络梗库 as _m
+    return _m.collect(*a, **k)
+
+def maybe_send_sticker(*a, **k):
+    from 核心.插件.网络梗库 import 网络梗库 as _m
+    return _m.maybe_send_sticker(*a, **k)
 from 核心.框架.媒体处理 import maybe_send_voice
 from 通道.消息通道 import (send_notice, LAST_IMAGES, collect_files, collect_images, collect_videos,
                         collect_records, save_incoming_records,

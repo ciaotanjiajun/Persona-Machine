@@ -1351,7 +1351,7 @@ def run_once(force=False):
     done = []
     # 0) 表情图题材：老图没标签，夜里补几张（白天不占资源）
     try:
-        from 核心.框架.表情包库 import label_recent
+        from 核心.插件.网络梗库.网络梗库 import label_recent
         _n = label_recent(6)
         if _n:
             done.append("表情标签：补了 %d 张" % _n)
