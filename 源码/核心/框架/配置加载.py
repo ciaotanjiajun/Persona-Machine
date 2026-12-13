@@ -397,15 +397,18 @@ def private_allowed(uid, 平台=None):
 
 
 def group_allowed(gid, 平台=None):
-    """群是否放行：名单留空 = 不开放任何群。"""
+    """群是否放行：名单留空 = 不开放任何群。
+    白名单在 平台配置.yaml 的 群聊.whitelist（嵌套键），不是扁平 group_whitelist。"""
     cfg = _now()
-    if _名单命中(cfg.get("group_blacklist"), gid, 平台):
+    群聊 = cfg.get("群聊") or {}
+    if _名单命中(群聊.get("blacklist"), gid, 平台):
         return False
-    return _名单命中(cfg.get("group_whitelist") or (), gid, 平台)
+    return _名单命中(群聊.get("whitelist") or (), gid, 平台)
 
 
 def member_blocked(uid):
     """群成员黑名单（在群放行之后单独判断，'*' 放行时仍然生效）。"""
     uid = str(uid)
-    black = [str(x) for x in (_now().get("group_blacklist") or ())]
+    群聊 = (_now().get("群聊") or {})
+    black = [str(x) for x in (群聊.get("blacklist") or ())]
     return uid in black

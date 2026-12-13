@@ -527,7 +527,23 @@ def ts_out(value):
         return 0
     if isinstance(value, bool):
         raise ValueError("时间字段不该是布尔值：%r" % (value,))
-    v = float(value)
+    if isinstance(value, str):
+        # 已经是 TS_FMT 格式的字符串（yaml_dump 半途崩溃后内存里可能留字符串），原样写回
+        text = value.strip()
+        if not text:
+            return 0
+        try:
+            time.strptime(text, TS_FMT)
+            return text          # 已是正确格式，不用再转
+        except ValueError:
+            pass
+        try:
+            v = float(text)      # 数字字符串（如 "1734000000.0"）→ 按 epoch 处理
+        except ValueError:
+            log("[时间] ts_out 收到非时间值 %r，按 0 处理" % (value,))
+            return 0
+    else:
+        v = float(value)
     if v <= 0:
         return 0
     return time.strftime(TS_FMT, time.localtime(v))
@@ -689,7 +705,11 @@ def yaml_dump(path, data):
         return False
     finally:
         if flipped:
-            _ts_walk(data, "in")                  # 内存里立刻还原成浮点
+            # 还原内存里的时间字段为浮点，否则下次 yaml_dump 再 _ts_walk("out") 就拿字符串崩
+            try:
+                _ts_walk(data, "in")
+            except Exception:                          # noqa: BLE001
+                pass
 
 # ---------------- 流水（.jsonl）：一行一条，只增不改 ----------------
 _JSONL_LOCK = threading.Lock()
@@ -1591,7 +1611,10 @@ def rebuild_sessions():
             continue
         k = (kind, chat)
         key = "%s:%s" % (kind, chat)
-        ts = float(it.get("ts") or 0)
+        try:
+            ts = float(it.get("ts") or 0)
+        except (TypeError, ValueError):
+            ts = 0.0
         if it.get("reset"):
             SESSIONS.pop(key, None)
             pend.pop(k, None)
@@ -1990,7 +2013,7 @@ def private_guard(key, text, mtype, target_id, quote_id, is_owner=False):
     from 核心.框架.能力 import 取能力
     situation = 取能力("情绪.situation", lambda: {})      # 延迟导入，避免循环
     sit = situation()
-    mood = sit["phase"]
+    mood = sit.get("phase") or "free"
     if mood == "sleep":
         # 睡着时被私聊砸：私聊分量最重，攒够了就醒，醒不来这条不回
         from 核心.框架.能力 import 取能力
@@ -2043,7 +2066,7 @@ def private_guard(key, text, mtype, target_id, quote_id, is_owner=False):
                               基准=0.05, 斜率=0.06, 封顶=0.60):
             try:
                 pending_add(target_id, "", text, "", target_id,
-                            why=("忙着" + ("（%s）" % sit["activity"] if sit.get("activity") else "")),
+                            why=("忙着" + ("（%s）" % sit.get("activity") if sit.get("activity") else "")),
                             kind="private")
             except Exception as e:                       # noqa: BLE001
                 log("[节奏] 待回复记不下（%s）" % e)
@@ -2302,9 +2325,9 @@ def can_do(action, sit=None):
     # 到这里只剩一件事：日程说她在闲，剩下的交给模型判断。
     # 心情、刚聊过、上次做过没有，都写进提示词当上下文，不再一票否决。
     if action == "jealous":
-        if not s["private_cold_enough"]:
+        if not s.get("private_cold_enough"):
             return False, "私聊还没冷场"
-        if not s["group_active"]:
+        if not s.get("group_active"):
             return False, "群里也不活跃"
 
     return True, "ok"
@@ -2384,7 +2407,14 @@ def drain_pending():
     keep, done = [], 0
     for item in pend:
         kind = item.get("kind")
-        if now - (item.get("since") or now) > 7200:
+        # since 可能被 yaml 存成字符串（'2026-12-13 20:24:24'），必须强转 float
+        # 不转就是 TypeError: float - str，阶段_LLM回复 直接崩 → 全平台不回复
+        _since = item.get("since")
+        try:
+            _since = float(_since) if _since is not None else now
+        except (TypeError, ValueError):
+            _since = now
+        if now - _since > 7200:
             log("[仲裁] pending 过期丢弃：%s" % ACTION_LABEL.get(kind, kind))
             continue
         ok, why = can_do(kind)
@@ -2560,7 +2590,7 @@ def jealous_message():
     _pending_clear("jealous")          # 已经发了，队列里那条别留着重复补
     _global_save()
     log("[仲裁] 抓包：私聊冷了 %s 分钟，群里 %s 分钟前还在说 → 吃醋（发群里 %s）"
-        % (sit["private_cold"], sit["group_hot"], GLOBAL.get("last_group_gid") or "无"))
+        % (sit.get("private_cold"), sit.get("group_hot"), GLOBAL.get("last_group_gid") or "无"))
     return text
 
 
@@ -2750,7 +2780,10 @@ def self_action_text(window_min=45):
         if not isinstance(item, dict):
             continue
         summary = str(item.get("summary") or "").strip()
-        ts = (item.get("ts") or 0.0)
+        try:
+            ts = float(item.get("ts") or 0.0)
+        except (TypeError, ValueError):
+            ts = 0.0
         if not summary or ts <= 0:
             continue
         if now - ts > 180 * 60:                    # 太久远的不算「刚做过」
@@ -2759,7 +2792,11 @@ def self_action_text(window_min=45):
         when = ago_text(gap)
         lines.append("- %s：%s" % (when, summary))
     reason = str(HELP_STATE.get("reason") or "").strip()
-    if reason and now - (HELP_STATE.get("ts") or 0.0) <= window_min * 60:
+    try:
+        _hs_ts = float(HELP_STATE.get("ts") or 0.0)
+    except (TypeError, ValueError):
+        _hs_ts = 0.0
+    if reason and now - _hs_ts <= window_min * 60:
         app = str(HELP_STATE.get("app") or "").strip()
         seen = str(HELP_STATE.get("seen") or "").strip()
         line = "- 刚才：你自己开了%s，被「%s」挡住没法继续，" \
