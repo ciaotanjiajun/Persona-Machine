@@ -2532,12 +2532,18 @@ def sticker_prompt(limit=12):
             "（就这些题材；发不发由你判断，不用报编号）" % "、".join(picks))
 
 
-def maybe_send_sticker(kind, target_id, reply=""):
+def maybe_send_sticker(kind, target_id, reply="", 平台="QQ"):
     """问一次模型要不要配表情；不发时静默返回 False。
 
     先过三道闸：开关、库里有图、距上次发表情的间隔 —— 都过了才问模型，
     免得每条消息都白花一次判断请求。
+
+    平台：表情包是 image 段，只有 QQ 真能发图。抖音只能发纯文本（无头浏览器粘文字），
+    image 段会被协议端降级成 "[图片]" 两个字发出去（就是那句"抖音一直发图片"）。
+    所以非 QQ 平台直接不发表情包。
     """
+    if str(平台 or "QQ").strip() != "QQ":
+        return False          # 抖音/B站发不了真图，别降级成 "[图片]" 刷屏
     if not _cfg("enable", False):
         return False
     files = sticker_files()

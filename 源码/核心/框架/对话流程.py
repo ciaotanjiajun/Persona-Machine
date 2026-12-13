@@ -1837,7 +1837,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                 LAST_REPLY_TARGET[gid_done] = str(event.get("user_id"))
             if not need_confirm:
                 time.sleep(random.uniform(0.4, 1.0))
-                maybe_send_sticker(mtype, target_id, reply)
+                maybe_send_sticker(mtype, target_id, reply, 平台=_平台)
         if cfg_get("记忆学习.learning.record_own") and not need_confirm:
             record_sample("own", reply)      # 默认关：自己学自己容易越走越偏
         if mtype == "group":
