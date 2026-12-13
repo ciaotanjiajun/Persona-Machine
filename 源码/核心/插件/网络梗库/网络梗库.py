@@ -2538,12 +2538,13 @@ def maybe_send_sticker(kind, target_id, reply="", 平台="QQ"):
     先过三道闸：开关、库里有图、距上次发表情的间隔 —— 都过了才问模型，
     免得每条消息都白花一次判断请求。
 
-    平台：表情包是 image 段，只有 QQ 真能发图。抖音只能发纯文本（无头浏览器粘文字），
-    image 段会被协议端降级成 "[图片]" 两个字发出去（就是那句"抖音一直发图片"）。
-    所以非 QQ 平台直接不发表情包。
+    平台：表情包是 image 段，只有真能发图的端点才发。抖音发不了图，image 段会被
+    协议端降级成 "[图片]" 两个字发出去（就是那句"抖音一直发图片"）。
+    按 can_send_image 真实能力判（B 站能发图就照发），拿不到能力再按平台兜底。
     """
-    if str(平台 or "QQ").strip() != "QQ":
-        return False          # 抖音/B站发不了真图，别降级成 "[图片]" 刷屏
+    from 通道.消息通道 import 可发媒体
+    if not 可发媒体("image"):
+        return False          # 这个端点发不了真图，别降级成 "[图片]" 刷屏
     if not _cfg("enable", False):
         return False
     files = sticker_files()

@@ -547,8 +547,16 @@ def tts_say(text):
     return out
 
 
-def maybe_send_voice(kind, target_id, text):
-    """要不要发语音由模型判断；群里默认不发（语音带不了 @）。"""
+def maybe_send_voice(kind, target_id, text, 平台="QQ"):
+    """要不要发语音由模型判断；群里默认不发（语音带不了 @）。
+
+    平台：语音是 record 段，只有真能发语音的端点才发。抖音/B站发不了语音——record
+    段会被协议端丢掉（抖音 段们转纯文本 只认 text/image/face），发出去等于没发还报成功。
+    按 can_send_record 真实能力判（B 站/抖音都是 False），拿不到能力再按平台兜底。
+    """
+    from 通道.消息通道 import 可发媒体
+    if not 可发媒体("record"):
+        return False          # 这个端点发不了语音，别发个空的还当成功
     cfg = cfg_get("生活现场.voice")
     if not cfg["enable"]:
         return False
