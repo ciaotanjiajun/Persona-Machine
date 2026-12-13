@@ -1599,23 +1599,36 @@ def _proto_alert(reason, restart_tried=False, 号=""):
     # 机器人不猜、也不去翻 QQ 的登录标记 —— 它只报「我这边多久没收到心跳」。
     log("[看门狗] 端点失联（%s）%s" % (reason, "，已经重启过一次" if restart_tried else ""))
     _desktop_alert("机器人掉线了：端点没心跳",
-                   "已经 %s 没收到心跳了。可能是 QQ 掉登录，也可能是端点挂了 —— "
+                   "已经 %s 没收到心跳了。可能是账号掉登录，也可能是端点挂了 —— "
                    "到「连接控制台」（127.0.0.1:8000）看账号状态。" % reason)
 
 
 def _客户端去哪(号=""):
     """这个号掉了，人该去哪儿救它 —— 按平台说话，别一律喊「QQ 控制台」。
 
-    以前 B 站那个号心跳断了也提示「桌面 QQ 控制台 → 注入」，照着做当然没用。
-    判据跟 通道/哔哩哔哩.py 一样：看这个端点自报的 app_name。
+    以前 B 站/抖音号心跳断了也提示「桌面 QQ 控制台 → 注入」，照着做当然没用（用户被误导过）。
+    判据：先看端点表里的平台名，再看端点自报的 app_name。
     """
+    名 = ""
     try:
         from 通道.协议适配 import PROTO
         名 = str(((PROTO.get("按端") or {}).get(str(号)) or {}).get("name") or "").lower()
     except Exception:  # noqa: BLE001
         名 = ""
-    if "bili" in 名:
+    平台 = ""
+    try:
+        for x in 端点表():
+            if str(x.get("uin")) == str(号):
+                平台 = str(x.get("平台") or "")
+                break
+    except Exception:  # noqa: BLE001
+        平台 = ""
+    合 = (平台 + " " + 名).lower()
+    if "哔" in 平台 or "bili" in 合:
         return ("B 站那边的协议端没在跑（或没登录）—— 到「连接控制台」127.0.0.1:8000"
+                " 看 %s 这个号" % 号)
+    if "抖" in 平台 or "douyin" in 合 or "dy" == 名:
+        return ("抖音那边的协议端没在跑（或没登录）—— 到「连接控制台」127.0.0.1:8000"
                 " 看 %s 这个号" % 号)
     return "多半是 QQ 没开或没注入（桌面「QQ 控制台」→ 选中 %s → 注入）" % 号
 
