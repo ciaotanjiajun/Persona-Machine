@@ -590,7 +590,6 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
             from 核心.框架.运行状态 import 过闸 as _过闸_点名
             _闸_点名 = None if _is_owner_cmd_or_owner else _过闸_点名(_点名类)
             if _闸_点名 is False:
-                log("[节奏] 群里点名这档是「预设」，这条没轮到，不回")
                 return False
             if _闸_点名 is None and not _is_cmd:
                 from 核心.框架.运行状态 import should_interject as _si_点名
@@ -604,7 +603,6 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
                 if not _si_点名(gid, nickname, text, at_follow=at_follow,
                                 quote_hint=quote_me, addressed=True,
                                 hint=_hint_点名, 过闸落=False):
-                    log("[节奏] 群里点名这档是「模型判断」，读空气说这条不接")
                     return False
             if _ph == "sleep" and not _is_cmd:
                 try:
@@ -719,8 +717,6 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
                     quote_hint=quote_me, addressed=False, hint=_hint)
             if not _want:
                 SKIP_STAT["n"] += 1
-                if SKIP_STAT["n"] % 20 == 0:
-                    log("读空气判定不接，已跳过 %d 条群消息" % SKIP_STAT["n"])
                 return False
             if _busy_now:
                 from 核心.框架.能力 import 取能力
@@ -1185,15 +1181,15 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             % int(cfg_get("出话.hard_chars") or 120))
         _sit = situation()
         # 日程优先：先说她在干什么、忙不忙，情绪是叠加在这之上的
-        if _sit["phase"] == "busy":
+        if _sit.get("phase") == "busy":
             system_prompt += ("\n\n【你此刻的状态】手头正忙（%s）。"
                               "醒了就是醒了，别再扯回笼觉、还想睡、补觉——作息卡没写「睡」就一个字都别往睡上靠。"
-                              % (_sit["activity"] or "有事"))
-        elif _sit["phase"] == "sleep":
+                              % (_sit.get("activity") or "有事"))
+        elif _sit.get("phase") == "sleep":
             system_prompt += ("\n\n【你此刻的状态】你正睡着（%s 是睡觉的时间），"
                               "被吵到只会不耐烦，一句话打发，别接话茬。"
                               "现在是%s。"
-                              % (_sit["activity"] or "睡着", clock_note(_now)))
+                              % (_sit.get("activity") or "睡着", clock_note(_now)))
             try:                               # 统一状态说明（此刻.py 一处维护）
                 from 核心.框架.能力 import 取能力
                 _sleep_note = 取能力("生活.sleep_note", lambda *a, **k: '')
@@ -1230,10 +1226,10 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                 pass
         except Exception:                      # noqa: BLE001
             pass
-        if _sit["mood"] == "angry":
+        if _sit.get("mood") == "angry":
             system_prompt += ("\n\n【你此刻的心情】还在生气。语气带刺、话短，"
                               "别一下软下来，也别装作没事；他哄你了才慢慢缓和。")
-        elif _sit["mood"] == "ignored":
+        elif _sit.get("mood") == "ignored":
             system_prompt += ("\n\n【你此刻的心情】被晾着了，有点闷，回得敷衍点，"
                               "别主动热络。也别当面跟他算账、别提你等了多久——"
                               "心里不痛快，话自然淡一点就够了。")
@@ -1822,7 +1818,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         # 语音、表情都由模型判断；没换成语音就发文字
         sent_voice = False
         if not need_confirm:
-            sent_voice = maybe_send_voice(mtype, target_id, reply)
+            sent_voice = maybe_send_voice(mtype, target_id, reply, 平台=_平台)
         if not sent_voice:
             at_qq = None
             # 只有「这条确实是冲她来的」（@ 她 / 引用她 / 接她的话）才 @ 回对方。

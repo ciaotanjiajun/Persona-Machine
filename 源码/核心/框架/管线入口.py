@@ -33,7 +33,7 @@ _阶段链 = [
 
 
 def 走管线(event, sem):
-    """消息流入口：把 event 包成消息上下文，依次跑 5 个阶段。"""
+    """消息流入口：把 event 包成消息上下文，依次跑 6 个阶段。"""
     if not isinstance(event, dict):
         event = dict(event) if event else {}
     try:
@@ -44,7 +44,8 @@ def 走管线(event, sem):
         ctx.信号量 = sem
     for 阶段 in _阶段链:
         try:
-            if not 阶段(ctx):
+            _ret = 阶段(ctx)
+            if not _ret:
                 return None                 # 这条处理完了（或不接）
         except Exception:                   # noqa: BLE001 —— 单阶段出错不拖垮整条
             import traceback
