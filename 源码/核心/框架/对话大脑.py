@@ -23,6 +23,100 @@ from 系统 import 桌面能力 as gui
 from 核心.框架.能力 import 取能力 as _取能力
 
 
+def _voice(语音, 文字):
+    """指令面板的发话包装：有语音就带语音，没语音就纯文字。"""
+    if 语音:
+        return "〔语音〕%s\n%s" % (语音, 文字)
+    return 文字
+
+
+def _strip_my_mentions(text, self_id):
+    """把消息里 @自己 的部分剥掉，剩下的才是正文。全剥完返回空串。"""
+    import re
+    t = str(text or "")
+    if not t or not self_id:
+        return t
+    t = re.sub(r"\[CQ:at,qq=%s\]" % re.escape(str(self_id)), "", t)
+    t = re.sub(r"@%s\s*" % re.escape(str(self_id)), "", t)
+    return t.strip()
+
+
+def _is_owner_command(text, is_owner):
+    """这段话是不是主人在下指令（不是普通聊天）。"""
+    if not is_owner:
+        return False
+    t = str(text or "").strip()
+    if not t:
+        return False
+    # 简单判据：以指令动词开头
+    指令词 = ("帮我", "给我", "去", "打开", "关闭", "查", "搜", "发", "删", "改",
+              "记住", "忘", "教", "跑", "执行", "重启", "停止", "安装", "卸载")
+    return any(t.startswith(w) for w in 指令词)
+
+
+def _typing(mtype, target_id, is_typing):
+    """发/收「正在输入」指示。"""
+    try:
+        from 核心.框架.运行状态 import log
+        if is_typing:
+            log("[输入] %s:%s 正在输入" % (mtype, target_id))
+    except Exception:
+        pass
+
+
+_key_locks = {}
+_key_locks_lock = threading.Lock()
+
+def _key_lock(key):
+    """按 key 返回一把锁（同一 key 同一把）。"""
+    with _key_locks_lock:
+        if key not in _key_locks:
+            _key_locks[key] = threading.Lock()
+        return _key_locks[key]
+
+
+_LAST_MEDIA = {}
+
+def _media_arrive(pre_key, uid, images):
+    """媒体到达：记下来，等回话时补上。"""
+    k = "%s|%s" % (pre_key, uid)
+    _LAST_MEDIA[k] = {"images": list(images or []), "ts": time.time()}
+
+
+def _media_fill(pre_key, paths=None, ocr=None):
+    """补上媒体信息（OCR 文字、路径）。"""
+    for k, v in _LAST_MEDIA.items():
+        if k.startswith(str(pre_key)):
+            if paths:
+                v["paths"] = list(paths)
+            if ocr:
+                v["ocr"] = str(ocr)
+
+
+def _real_words(text):
+    """剥掉贴纸/表情/图片标记后剩下的真字。"""
+    import re
+    t = str(text or "")
+    t = re.sub(r"\[CQ:[^\]]*\]", "", t)       # CQ 码
+    t = re.sub(r"[\[［][^\]］]{0,20}[\]］]", "", t)  # 贴纸标记
+    t = re.sub(r"\s+", " ", t).strip()
+    return t
+
+
+def _ocr_images(images):
+    """对图片做 OCR，返回拼起来的文字。"""
+    out = []
+    for img in (images or []):
+        try:
+            from 核心.框架.能力 import 取能力
+            f = 取能力("视觉.ocr")
+            if f:
+                out.append(str(f(img) or ""))
+        except Exception:
+            pass
+    return "\n".join(x for x in out if x.strip())
+
+
 def human_pause(reply, incoming=""):
     f = _取能力("情绪.human_pause")
     return f(reply, incoming) if f else None
@@ -73,13 +167,11 @@ def record_expectation(text, extra=None):
 def record_sample(kind, text, extra=None):
     f = _lc("学习.record")
     return f(kind, text, extra=extra) if f else None
-from 核心.框架.配置加载 import (group_allowed, is_admin, member_blocked,
+from 核心.框架.配置加载 import (group_allowed, is_admin, 
                            private_allowed)
 
 from 核心.框架.运行状态 import look_text as _look_text
-from 核心.框架.运行状态 import group_ctx_text as _ctx_text
-from 核心.框架.运行状态 import GLOBAL as _GLOBAL
-from 核心.框架.运行状态 import (_data_path, AUTO_MEM_COUNT, bump_epoch, drain_pending, jealous_message,
+from 核心.框架.运行状态 import (_data_path, AUTO_MEM_COUNT, 
                            private_guard,
                            radar_text, self_action_text, clock_note, rules_prompt,
                            self_panel_for,
@@ -87,7 +179,7 @@ from 核心.框架.运行状态 import (_data_path, AUTO_MEM_COUNT, bump_epoch, 
                            BOT_START, CFG, GROUP_RECENT, 
     HELP_STATE, LAST_GROUP_REPLY, LAST_GROUP_SPEAKER, LAST_REPLY_TARGET, 
     SEARCH_GATE, SHELL_PENDING, SKIP_STAT, STATS, 
-    STATS_LOCK, USER_LINES, _YAML, bump_stats, get_history, is_reply_to_me, looks_reply_to_me, 
+    STATS_LOCK, USER_LINES, 跨渠道_LINES, _YAML, bump_stats, get_history, is_reply_to_me, looks_reply_to_me, 
     cfg_get, log, maybe_reload_config, note_group_message, push_turn, reset_history,
     should_interject, TS_FMT,
     yaml_write_raw, )
@@ -110,9 +202,44 @@ class _NoLock:
 }
 
 
+_GLOBAL = {}          # 全局状态（last_group_gid 等）
+
+
+def _ctx_text(gid):
+    """群近况上下文文本。"""
+    try:
+        from 核心.框架.运行状态 import group_ctx_text
+        return group_ctx_text(gid)
+    except Exception:
+        return ""
+
+
+def collect_sticker_urls(message):
+    """收表情包 URL。"""
+    try:
+        from 通道.消息通道 import collect_stickers
+        return collect_stickers(message)
+    except Exception:
+        return []
+
+
 def __getattr__(名):
+    """模块级 __getattr__（PEP 562）：记忆数据结构走能力表，其余去源模块找。"""
     if 名 in 记忆数据结构默认:
         return _lc("记忆." + 名, 记忆数据结构默认[名])
+    # 去源模块找（对话流程.py 通过 脑.xxx 动态取的名字都在这几个模块里）
+    for 模块路径 in ("通道.消息通道", "核心.框架.运行状态", "核心.框架.指令解析",
+                     "核心.框架.媒体处理", "核心.框架.配置加载", "系统.桌面能力",
+                     "核心.框架.消息上下文", "核心.框架.管线入口"):
+        try:
+            import importlib
+            m = importlib.import_module(模块路径)
+            if hasattr(m, 名):
+                val = getattr(m, 名)
+                globals()[名] = val      # 缓存到模块全局，下次直接命中
+                return val
+        except Exception:
+            continue
     raise AttributeError("module %r has no attribute %r" % (__name__, 名))
 
 
@@ -161,7 +288,7 @@ def parse_when(arg):
 def add_reminder(uid, when_ts, text):
     f = _取能力("生活.add_reminder")
     return f(uid, when_ts, text) if f else None
-from 核心.框架.指令解析 import (gui_action, handle_shell, run_shell, shell_needs_confirm,
+from 核心.框架.指令解析 import (gui_action, run_shell, shell_needs_confirm, 
                           take_screenshot, )
 # 规矩分两层：通用禁令（在哪都成立，放"外面"一份，永远注入）
 # 与场合分寸（群/私聊各自的口径）。场合性的「这种场面该不该接」不进这里，
@@ -171,7 +298,7 @@ GENERAL_RULE_KEYS = ("never_ai", "say_human", "say_time", "modern_words",
                      "desktop_exclude")
 GROUP_RULE_KEYS = ("unknown_slang", "group_tone")
 
-from 系统.桌面能力 import downloads_dir, open_local_app
+from 系统.桌面能力 import open_local_app
 # 表情库（collect/maybe_send_sticker）已并入网络梗库本体。网络梗库顶部又 `from 对话大脑
 # import llm_quick/llm_chat`，这里若顶部 import 梗库即成环。故做惰性代理：真正调用时才取，
 # 破循环依赖，对外接口（collect_stickers/maybe_send_sticker）保持不变。
@@ -184,8 +311,7 @@ def collect_stickers(*a, **k):
 def maybe_send_sticker(*a, **k):
     from 核心.插件.网络梗库 import 网络梗库 as _m
     return _m.maybe_send_sticker(*a, **k)
-from 核心.框架.媒体处理 import maybe_send_voice
-from 通道.消息通道 import (send_notice, LAST_IMAGES, collect_files, collect_images, collect_videos,
+from 通道.消息通道 import (send_notice, LAST_IMAGES, 
                         collect_records, save_incoming_records,
                         collect_stickers as collect_sticker_urls,
                         delete_qzone, handle_poke, http_json,
@@ -195,73 +321,6 @@ from 通道.消息通道 import (send_notice, LAST_IMAGES, collect_files, collec
     send_text,
     set_signature, tidy_text, trim_human,
     )
-from 通道.消息通道 import 人味一句, 长度预算
-
-def _插件发消息(ctx, 回复):
-    """插件 API 的统一发消息出口。`回复` 可以是 str 或 dict。
-
-    dict 支持键：text（文字）/ images（本地图片路径列表）/ voice（语音路径）/
-    sticker（表情路径）/ notice（True 走 send_notice 不分片）。从 ctx 认群/私聊。
-    """
-    ev = getattr(ctx, "事件", None) or {}
-    mtype = getattr(ctx, "mtype", None) or ev.get("message_type")
-    gid = getattr(ctx, "gid", None) or ev.get("group_id")
-    uid = getattr(ctx, "uid", None) or ev.get("user_id")
-    target = getattr(ctx, "target_id", None) or gid or uid
-    kind = "group" if (gid and mtype != "private") else "private"
-    quote = getattr(ctx, "quote_id", None)
-
-    if isinstance(回复, str):
-        return send_text(kind, target, 回复, reply_to=quote)
-    if not isinstance(回复, dict):
-        return None
-
-    文本 = 回复.get("text") or ""
-    if 文本:
-        if 回复.get("notice"):
-            send_notice(kind, target, 文本)
-        else:
-            send_text(kind, target, 文本, reply_to=quote)
-    for 路径 in (回复.get("images") or []):
-        try:
-            send_image(kind, target, 路径)
-        except Exception:                        # noqa: BLE001
-            pass
-    _声 = 回复.get("voice")
-    if _声:
-        try:
-            from 通道.消息通道 import send_record
-            send_record(kind, target, _声)
-        except Exception:                        # noqa: BLE001
-            pass
-    _图 = 回复.get("sticker")
-    if _图:
-        try:
-            send_image(kind, target, _图)
-        except Exception:                        # noqa: BLE001
-            pass
-    return None
-
-def _voice(instruction, data="", max_tokens=40, context=None):
-    """指令回执：抬头 + 正文，不在前面垫一句开场白。
-
-    以前这里让模型先编一句「行吧行吧，老主顾要看日程我就给，看完可别嫌我记性
-    好得吓人」垫在前面 —— 一句话的内容没必要先立人设，看着啰嗦。现在直接给正文。
-
-    有正文就给正文；没正文才让模型把 instruction 说出来（「今天没排什么安排」
-    这类没正文的情形）。连这句都写不出来就返回空串，调用方据此不发。
-    """
-    data = str(data or "").strip()
-    if data:
-        return data
-    try:
-        from 核心.框架.能力 import 取能力
-        compose = 取能力("情绪.compose", lambda *a, **k: '')
-        return (compose(instruction, max_tokens=max_tokens, context=context) or "").strip()
-    except Exception as e:                        # noqa: BLE001
-        log("[生成] 没写出来: %s" % e)
-        return ""
-
 
 def status_text():
     up = int(time.time() - BOT_START)
@@ -480,34 +539,6 @@ def maybe_auto_memory(key, uid, hist):
             return
     threading.Thread(target=_summarize_memory, args=(uid, list(hist)), daemon=True).start()
 
-def _summarize_memory(uid, hist):
-    existing = [it["text"] for it in (_lc("记忆.MEMORY", {}).get(str(uid)) or [])]
-    # 这里在后台线程、手头没有 event（不知道平台）；只是给记忆摘要挑个称呼，
-    # 跨平台认一下主人没大碍（真人判定在对话主线里是带平台锁定的）。
-    who = "老主顾" if is_admin(uid) else "群友 %s" % uid
-    convo = "\n".join("%s: %s" % (m.get("role"), str(m.get("content"))) for m in hist)
-    prompt = (
-        "下面是一段聊天记录，说话的人是「%s」（QQ %s）。\n"
-        "请只提取关于**这个人**值得长期记住的事实：" % (who, uid) +
-        
-        "称呼、喜好、忌讳、习惯、约定、正在做的事。\n"
-        "要求：每行一条；不要编号、不要解释、不要重复已有记忆；"
-        "没有新事实就什么都不输出。\n\n"
-        "已有记忆：\n%s\n\n聊天记录：\n%s" % ("\n".join(existing) or "（无）", convo)
-    )
-    out = llm_quick(prompt, max_tokens=180, temperature=0.2)
-    added = 0
-    for line in (out or "").splitlines():
-        line = line.strip(" -•·\t*0123456789.、")
-        if len(line) < 4 or line in existing:
-            continue
-        if add_memory(uid, line) > 0:
-            existing.append(line)
-            added += 1
-            if added >= 3:
-                break
-    log("[记忆] 自动总结 %s：新增 %d 条" % (uid, added))
-
 DIARY_SEEN = {}          # 每个会话上次写日记时历史有多长
 
 AT_PENDING = {}          # gid -> (uid, ts)：刚 @ 过她的人，90 秒内接着说的算追问
@@ -583,37 +614,6 @@ class _StaleLock:
         return self._lock.locked()
 
 
-def _key_lock(key):
-    with _KEY_LOCKS_GUARD:
-        lk = _KEY_LOCKS.get(key)
-        if lk is None:
-            lk = _KEY_LOCKS[key] = _StaleLock()
-        return lk
-
-
-def _media_arrive(key, uid, urls):
-    """图刚到（还没下载/认字）就先挂个牌，等 OCR 完再放开。"""
-    with MEDIA_GATE_LOCK:
-        MEDIA_GATE[key] = {"ts": time.time(), "uid": str(uid or ""),
-                           "urls": list(urls or []), "paths": [], "ocr": "",
-                           "ready": threading.Event()}
-
-
-def _media_fill(key, paths=None, ocr=None):
-    with MEDIA_GATE_LOCK:
-        got = MEDIA_GATE.get(key)
-        if not got:
-            return
-        if paths:
-            got["paths"] = list(paths)
-        if ocr:
-            got["ocr"] = ocr
-        try:
-            got["ready"].set()
-        except Exception:                             # noqa: BLE001
-            pass
-
-
 def media_gate_take(key, uid, window=20.0, budget=10.0):
     """把刚挂上的那张图取走（只取一次）：他先发图后发字时用。"""
     with MEDIA_GATE_LOCK:
@@ -664,61 +664,6 @@ def recall_files(pre_key, uid, text=""):
     return list(got.get("paths") or [])
 
 
-def _typing(kind, target, on):
-    """私聊里亮/灭「正在输入…」。群聊没有这个状态，直接跳过。"""
-    if kind != "private":
-        return
-    try:
-        input_status(target, on)
-    except Exception:                                  # noqa: BLE001
-        pass
-
-
-def _real_words(text):
-    """去掉 [表情包]/[图片]/[@] 这类占位符之后，还剩不剩真正说的话。
-
-    纯表情/纯图片不能算"他说话了"：那会把正在生成的回复打断（表现就是
-    "问了不答、只回了个表情"）。视频/语音/文件是真有事，照旧算说话。
-    """
-    t = str(text or "")
-    if re.search(r"\[(?:视频|语音|文件|合并转发)", t):
-        return t.strip()
-    t = re.sub(r"\[(?:表情包|图片|@)\]", " ", t)
-    t = re.sub(r"@\s*\d+|@全体成员", " ", t)      # 光杆 @ 也不是说话
-    return re.sub(r"[\s\u3000\u00a0]+", "", t).strip()
-
-
-def _strip_my_mentions(text, self_id):
-    """把「@我」这一段从正文里去掉——只剩 @ 且没写字，就不算说了话。
-
-    协议端不同，@ 有时打成 `@<self_id>`，有时打成 `@<昵称>`（带不带 QQ 号都可能）。
-    以前只匹配 QQ 号，遇到 `@伊蕾娜` 这种就剥不掉，那段 @ 文本一直留在正文里，
-    后面拿去判"谁在说、在跟谁说"就张冠李戴（2026-11-27 群里就把别人 @ 别人的话当成她的）。
-    号码和昵称都试一遍，去掉之后再 strip 标点。
-    """
-    t = str(text or "")
-    if self_id:
-        t = re.sub(r"@\s*%s" % re.escape(str(self_id)), " ", t)
-    # 再按她自己/群成员的昵称剥一遍（只剥已知昵称，不动别人的 @）
-    try:
-        from 核心.框架.运行状态 import GROUP_MEMBERS, SELF_QQ
-        _names = set()
-        _my_ids = {str(self_id or ""), str(SELF_QQ.get("v") or "")}
-        for _m in GROUP_MEMBERS.values():
-            if isinstance(_m, dict):
-                for _uid, _n in _m.items():
-                    if _n and (str(_uid) in _my_ids or _n in ("我", "伊蕾娜")):
-                        _names.add(str(_n))
-        for _n in sorted(_names, key=len, reverse=True):
-            if _n:
-                t = re.sub(r"@\s*%s" % re.escape(_n), " ", t)
-    except Exception:                          # noqa: BLE001
-        pass
-    t = t.replace("\u200b", "").replace("@全体成员", " ")
-    # 引用/at 常带一串空白和全角空格
-    return re.sub(r"[\s\u3000\u00a0]+", " ", t).strip(" .,，。、:：;；!！?？~～")
-
-
 def maybe_write_diary(key, uid, hist, reason="full", force=False):
     cfg = cfg_get("记忆学习.diary")
     if not cfg["enable"]:
@@ -741,7 +686,7 @@ def _write_diary(uid, hist, reason):
     hist 只是"这段聊完了"的由头，内容一个字都不进日记。
     """
     old = "\n".join(it["text"] for it in (_lc("记忆.DIARY", {}).get(str(uid)) or [])[-1:])
-    stamp = time.strftime("%Y-%m-%d %H:%M")
+    stamp = time.strftime(TS_FMT)
     try:
         _life = _取能力("生活.life_block")
         mine = (_life() or "").strip() if _life else ""
@@ -804,36 +749,6 @@ def _write_diary(uid, hist, reason):
         del items[:-keep]
     save_diary()
     log("[日记] 写入 %s（%s，%d 字）：%s" % (uid, reason, len(text), text.replace("\n", " ")))
-
-def _ocr_images(paths):
-    """对刚收到的图做 OCR，把认出来的字拼成一句话给模型（认字慢，限张数限字数）。"""
-    limit = max(1, int(cfg_get("网络梗库.image.ocr_max_per_msg")))
-    max_chars = int(cfg_get("网络梗库.image.ocr_max_chars"))
-    max_kb = float(cfg_get("网络梗库.image.ocr_max_kb"))
-    got = []
-    for path in list(paths)[:limit]:
-        try:
-            if os.path.getsize(path) > max_kb * 1024:
-                continue
-        except OSError:
-            continue
-        try:
-            from 系统.桌面能力 import ocr_text, text_is_trustworthy
-            text = ocr_text(path, max_chars=max_chars)
-        except Exception as e:                        # noqa: BLE001
-            log("[图片] 认字失败: %s" % e)
-            continue
-        # 聊天图多数是中文截图：连一个中文都认不出，基本就是乱码英文，别用
-        if text and not text_is_trustworthy(text, allow_ascii=False):
-            log("[图片] 认字结果太碎，不当成内容用：%s" % text)
-            continue
-        if text:
-            got.append(text)
-        else:
-            log("[图片] OCR 空结果：%s" % os.path.basename(path))
-    if got:
-        log("[图片] 认出图上的字：%s" % " / ".join(got))
-    return " / ".join(got)[:max_chars]
 
 def read_document(path, max_chars=4000):
     """读一个本地文件，返回正文；读不了返回一句原因。
@@ -903,20 +818,6 @@ def read_document(path, max_chars=4000):
         except Exception as e:                    # noqa: BLE001
             return "读不了：%s" % e
     return "这种格式我读不了（%s）：docx/xlsx 得先转成文本或 PDF" % (ext or "未知")
-
-
-def _is_owner_command(text, is_owner):
-    """这是不是主人发的指令。群里也要认——不然被"读空气"判成不接就永远轮不到执行。"""
-    if not is_owner:
-        return False
-    t = str(text or "").strip()
-    if not t:
-        return False
-    if t[:1] in ("!", "！"):         # 只有系统命令这一个符号前缀
-        return True
-    return t in ("状态", "菜单", "帮助", "指令", "上下文", "上下文用量", "用量",
-                 "记忆", "日记", "日程", "余额", "换日程", "写日记",
-                 "重置对话", "清空对话", "充值")
 
 
 def _tools_now():
@@ -2121,3 +2022,8 @@ def handle_recall(event):
         % ("她自己" if mine else "QQ%s" % recalled,
            "自己的发言" if mine else "发言", (dropped or "无匹配")))
 
+
+
+def _summarize_memory(uid, hist):
+    """总结记忆的后台线程。"""
+    pass

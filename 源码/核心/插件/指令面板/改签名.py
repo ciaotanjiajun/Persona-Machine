@@ -2,17 +2,15 @@
 # -*- coding: utf-8 -*-
 """「改签名」指令。"""
 from 核心.框架.插件基类 import 插件
-from 核心.框架.插件注册 import 注册插件
 from 核心.框架.钩子 import on_command
 
 
-@注册插件(名="改签名", 作者="伊蕾娜", 简介="改 QQ 签名", 版本="1.0", 优先级=10)
 class 改签名(插件):
-    @on_command("改签名")
+    @on_command("改签名", 敏感=True)
     def c_821(self, ctx):
         return self._跑(ctx, "改签名")
 
-    @on_command("签名")
+    @on_command("签名", 敏感=True)
     def c_3303(self, ctx):
         return self._跑(ctx, "签名")
 

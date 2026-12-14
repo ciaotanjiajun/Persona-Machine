@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """插件钩子 —— 照 AstrBot 的 handler/filter，标记插件方法「什么时候被调用」。
 
+from __future__ import annotations
 加载器（插件加载器.py）在实例化插件时，把这些标记好的方法收进「钩子索引」，
 按消息/指令/事件分桶，调度时直接查桶，不再靠 dir() 反射（快、准）。
 
@@ -16,7 +17,6 @@
   @on_event("notice")      非消息事件（入群/戳一戳/通知等）
   @on_event("*")           任意事件
 """
-from __future__ import annotations
 
 
 def on_message(函):
@@ -25,11 +25,18 @@ def on_message(函):
     return 函
 
 
-def on_command(名: str):
-    """指令钩子：只在用户指令命中 `名` 时调用。"""
+def on_command(名: str, 敏感: bool = False):
+    """指令钩子：只在用户指令命中 `名` 时调用。
+
+    敏感=True 表示这条指令对外有不可逆影响（发说说/删数据等），
+    框架会拦一道安全门：配置默认关 + 开了要主人二次确认 + 全量留痕。
+    敏感性由插件自己声明，框架不硬编码哪些指令敏感。
+    """
     def 装饰(函):
         函._插件钩子 = "command"
         函._插件指令 = 名
+        if 敏感:
+            函._插件敏感 = True
         return 函
     return 装饰
 

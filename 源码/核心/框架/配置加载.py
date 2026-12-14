@@ -355,6 +355,25 @@ def 主人号(平台=None):
     return 表[0][0]
 
 
+def 统一身份(uid, 平台=None):
+    """跨渠道统一身份：同一个人在 QQ/B站/抖音的不同号 → 同一个身份键。
+
+    owners 里标了 `号@平台` 的条目属于同一个人（主人），
+    统一映射到 "owner"；其他人按 (平台, 号) 各自一个键。
+    """
+    uid = str(uid or "").strip()
+    if not uid:
+        return ""
+    表 = 名单条目(_now().get("owners"))
+    台 = 认台(平台) if 平台 else ""
+    for 号, 条台 in 表:
+        if 台 and 条台 and 条台 != 台:
+            continue
+        if 号 == uid:
+            return "owner"
+    return "%s:%s" % (台 or "QQ", uid)
+
+
 def is_admin(uid, 平台=None):
     """是不是主人（owners 里认）。按 (平台, 号) 锁定；条目没标平台的跨平台认。"""
     return _名单命中(_now().get("owners"), uid, 平台)

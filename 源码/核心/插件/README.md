@@ -47,10 +47,8 @@
 
 ```python
 from 核心.框架.插件基类 import 插件
-from 核心.框架.插件注册 import 注册插件
 from 核心.框架.钩子 import on_command
 
-@注册插件(名="我的插件", 简介="示例：查天气", 作者="你", 版本="1.0")
 class 我的插件(插件):
     @on_command("天气")
     def 查天气(self, ctx, 参数):

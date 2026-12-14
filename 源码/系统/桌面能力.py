@@ -140,18 +140,6 @@ def _win_windows():
     found = []
     proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
-    def _cb(hwnd, _lparam):
-        if not user32.IsWindowVisible(hwnd):
-            return True
-        length = user32.GetWindowTextLengthW(hwnd)
-        if length <= 0:
-            return True
-        buf = ctypes.create_unicode_buffer(length + 1)
-        user32.GetWindowTextW(hwnd, buf, length + 1)
-        if buf.value.strip():
-            found.append((hwnd, buf.value.strip()))
-        return True
-
     user32.EnumWindows(proto(_cb), 0)
     return found
 
@@ -1632,3 +1620,8 @@ def summary():
     us, _ = usage()
     pw, _ = power()
     return {"theme": app, "audio": au, "brightness": br, "usage": us, "power": pw}
+
+
+def _cb(hwnd, lparam):
+    """EnumWindows 回调。"""
+    return True

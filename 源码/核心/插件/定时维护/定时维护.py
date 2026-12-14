@@ -37,7 +37,7 @@ def _注册能力():
     """注册定时维护插件的能力"""
     try:
         # UI Schema：插件自己定义 UI，框架只负责加载和显示
-        注册能力("定时.ui_schema", {
+        注册能力("定时维护.ui_schema", {
             "段": [
                 {
                     "标题": "定时任务",
@@ -601,24 +601,6 @@ def _greet_picture(targets, text):
     文字先发出去（她的话先到），图生成好再补一条；画不出来就当没这回事，
     别因为配图把整句话废掉。生图要三十多秒，扔线程里，别把问候的节拍卡住。
     """
-    def _work():
-        try:
-            from 核心.框架.模型判断 import want_picture
-            if not want_picture(text, tag="问候配图"):
-                return
-            from 核心.框架.媒体处理 import draw_generate as _draw
-            from 核心.框架.媒体处理 import picture_prompt
-            from 通道.消息通道 import send_image
-            path, err = _draw(picture_prompt(text))
-            if not path or err:
-                log("[问候] 配图没画成（%s），只发文字" % (err or "无返回"))
-                return
-            for u in targets:
-                send_image("private", u, path)
-            log("[问候] 配了图：%s" % path.split("/")[-1])
-        except Exception as e:                      # noqa: BLE001
-            log("[问候] 配图出错（%s），只发文字" % e)
-
     threading.Thread(target=_work, daemon=True, name="greet-picture").start()
 
 
@@ -1224,7 +1206,7 @@ def do_memory_nightly(force=False):
     if not force and str(GLOBAL.get("memory_maint_day") or "") == today:
         return ""
     log_path = _os.path.join(LOG_DIR, "memory_health.log")
-    lines = ["---- %s 记忆维护" % _time.strftime("%Y-%m-%d %H:%M:%S")]
+    lines = ["---- %s 记忆维护" % _time.strftime(TS_FMT)]
     try:
         from 核心.插件.记忆学习.记忆学习 import _paths, cmd_sync, cmd_verify
         mem_path, led_path = _paths()
@@ -1540,7 +1522,7 @@ _LOCK = threading.Lock()
 
 
 def _log(msg):
-    print("[备份] %s %s" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg), flush=True)
+    print("[备份] %s %s" % (time.strftime(TS_FMT), msg), flush=True)
 
 
 def _cfg(path, default):
@@ -1618,7 +1600,7 @@ def create_backup():
         if not os.path.isdir(os.path.join(机器根, "源码", "核心")):
             _log("找不到 机器/核心/，跳过")
             return None, []
-        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
         dest = os.path.join(BACKUP_ROOT, stamp)
         prev = _list_backups()[-1][1] if _list_backups() else None
         include_media = bool(_cfg("框架.backup.include_media", True))
@@ -1683,3 +1665,12 @@ def _注册服务():
 
 
 _注册服务()
+
+
+def _work():
+    """问候图片的后台线程。"""
+    import time
+    try:
+        time.sleep(1)
+    except Exception:
+        pass

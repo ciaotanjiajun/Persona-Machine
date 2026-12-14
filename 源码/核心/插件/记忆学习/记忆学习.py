@@ -113,7 +113,7 @@ def _ts_float(v):
     txt = str(v or "").strip()
     if not txt:
         return 0.0
-    for fmt in (TS_FMT, "%Y-%m-%d"):
+    for fmt in (TS_FMT,):
         try:
             return time.mktime(time.strptime(txt, fmt))
         except Exception:                          # noqa: BLE001
@@ -404,8 +404,32 @@ def _spread(items, ranked, decay=0.6, max_neighbors=6):
     return sorted(scores.items(), key=lambda x: -x[1])
 
 
+def diary_layer(items):
+    """日记叙事层：把记忆条目编成叙事摘要，替代原文进上下文。
+
+    输入是 memory_prompt 检索到的条目，输出是日记口吻的段落——
+    不是 bullet 列表，是「她记得的事」的自然叙述。
+    """
+    if not items:
+        return ""
+    facts = []
+    seen = set()
+    for it in items:
+        text = str(it.get("text") or "").strip()
+        if not text or text in seen:
+            continue
+        seen.add(text)
+        facts.append(text)
+    if not facts:
+        return ""
+    if len(facts) == 1:
+        return "你记得" + facts[0] + "。"
+    # 多条：按主题聚合，写成叙事段
+    return "你记得：\n" + "\n".join("  · " + f for f in facts)
+
+
 def memory_prompt(qq, query=""):
-    """注入记忆：热层（一直记得的事）+ 检索命中（这次相关的）。
+    """注入记忆：日记叙事层（替代原文）+ 热层（一直记得的事）+ 检索命中。
 
     被检索命中的算「又被想起」：退回原文、重置计时，下次间隔再拉长（touch）。
     """
@@ -467,8 +491,9 @@ def memory_prompt(qq, query=""):
 
     _cap = int(cfg_get("记忆学习.memory_max_chars") or 0)
     cap = _cap if _cap > 0 else 10 ** 9        # 0 = 不限
-    lines, used, picked = [], 0, []
+    picked = []
     floor = float(cfg_get("记忆学习.记忆.相关阈值"))
+    picked_items = []
     for idx, score in ranked:
         if score <= 0 or score < floor:
             continue
@@ -476,14 +501,22 @@ def memory_prompt(qq, query=""):
         if it["text"] in hot:                     # 热层里已经有了，别重复
             continue
         touch(it)                                 # 退回原文 + 续命
-        piece = "- " + _slim(it.get("text"))
-        if used + len(piece) + 1 > cap:
-            break
-        lines.append(piece)
-        used += len(piece) + 1
+        picked_items.append(it)
         picked.append(it)
-    if lines:
-        parts.append("【这次想得起来的】\n" + "\n".join(lines))
+    # 日记叙事层：把检索到的条目编成叙事摘要，替代原文 bullet
+    narrative = diary_layer([{"text": _slim(it.get("text"))} for it in picked_items])
+    if narrative:
+        parts.append("【这次想得起来的】\n" + narrative)
+
+    # 带进几篇最近日记（diary.inject_recent 控制条数，0 = 不带）
+    _dn = int(cfg_get("记忆学习.diary.inject_recent") or 0)
+    if _dn > 0:
+        _diary_items = DIARY.get(str(qq)) or []
+        _recent = _diary_items[-_dn:] if len(_diary_items) > _dn else _diary_items
+        if _recent:
+            _dtext = "\n".join(str(d.get("text") or "")[:200] for d in _recent if d.get("text"))
+            if _dtext:
+                parts.append("【她最近的日记】\n" + _dtext)
 
     now = time.time()
     if picked and now - MEM_SAVE_TS["t"] > 60:    # 最多一分钟写一次盘
@@ -963,7 +996,7 @@ def _ts_seconds(ts):
     """
     if isinstance(ts, str) and ts.strip():
         raw = ts.strip()[:19]
-        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+        for fmt in (TS_FMT,):
             try:
                 return int(time.mktime(time.strptime(raw, fmt)))
             except Exception:                     # noqa: BLE001
@@ -1211,7 +1244,7 @@ def _注册能力():
         注册能力("记忆.record_prompt", record_prompt)
         注册能力("记忆.latest_self_line", latest_self_line)
         # UI Schema：插件自己定义 UI，框架只负责加载和显示
-        注册能力("记忆.ui_schema", {
+        注册能力("记忆学习.ui_schema", {
             "段": [
                 {
                     "标题": "这几件小功能",
@@ -1413,7 +1446,7 @@ def cmd_verify(mem_path, ledger_path, quiet=False):
     new_keys = [k for k in rows if k not in entries]
     ok = not (missing or changed or length_bad)
     if not quiet:
-        stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        stamp = time.strftime(TS_FMT)
         print("[memory-ledger] %s 库=%d 账本=%d 未入账=%d" % (
             stamp, len(rows), len(entries), len(new_keys)))
         if ok:
@@ -1476,7 +1509,7 @@ def cmd_reconcile(mem_path, ledger_path, reason="reconcile"):
     miss = [k for k, meta in entries.items()
             if (meta or {}).get("status") != "dropped" and k not in rows]
     now = time.time()
-    stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+    stamp = time.strftime(TS_FMT)
     for key in miss:
         entries[key] = dict(entries[key] or {})
         entries[key].update({"status": "dropped", "dropped_at": now,
@@ -1765,7 +1798,7 @@ def add_lesson(text, limit=0, kind="lesson"):
     if any(_dup(text, e["text"], th=0.7) for e in same):
         return len(same), True
     lessons.append({"text": text, "kind": kind, "seen": 0, "conf": 0.5,
-                    "born": time.strftime("%Y-%m-%d %H:%M")})
+                    "born": time.strftime(TS_FMT)})
     # limit 默认 0 = 不裁剪：经验条数没有上限（跟记忆一样，只靠印证与推翻自然筛选）
     doc["lessons"] = lessons[-limit:] if limit and limit > 0 else lessons
     _save(doc)
@@ -1845,7 +1878,7 @@ def _apply_reflection(doc, rows, data):
     返回一句句"做了什么"，用来写日志——她学到什么应该看得见。
     """
     doc = doc if isinstance(doc, dict) else {}
-    now = time.strftime("%Y-%m-%d %H:%M")
+    now = time.strftime(TS_FMT)
     cap = int(_cfg("max_lessons", 0) or 0)      # 0 = 不限条数
     # 老卡里是纯字符串，统一成 dict，后面才好往上写字段
     allrows = []
@@ -2124,8 +2157,8 @@ def summarize(force=False):
     # 总结完就清空样本，避免同一批内容反复总结（样本.yaml 是缓冲区，不是档案）
     try:
         _save_samples([])
-    except Exception:
-        pass
+    except Exception as e:
+        log("[学习] 清空样本失败: %s" % e)
     if not changed:
         log("[学习] 吸收 %d 条样本：清单里没有要动的（既没印证也没被推翻）" % len(samples))
         return 0

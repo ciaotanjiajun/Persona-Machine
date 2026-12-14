@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """服务注册表 —— 让插件声明「我有后台服务（常驻线程）」，启动器扫描拉起。
 
+from __future__ import annotations
 和 能力.py 同构的解耦机制：插件模块加载时把自己的后台循环函数「注册」进来，
 启动入口按名拉线程，不再 `from 核心.插件.X import y_loop` 硬 import。
 这样拆仓后，插件仓库里的服务也能被启动器发现并拉起。
@@ -18,7 +19,6 @@
 
 服务 = 一个「无参、常驻循环」的函数。名字用于线程名（好排查）。
 """
-from __future__ import annotations
 
 from typing import Callable
 

@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """插件 API 门面 —— 照 AstrBot 的 astrbot/api。插件调它，不直接摸底层。
 
+from __future__ import annotations
 加载器把这门面注入到每个插件的 `self.API`。插件里：
 
     self.API.发消息(ctx, "收到")     # 回消息
@@ -12,7 +13,6 @@
 门面把「底层怎么发消息/怎么取配置」藏起来，插件只管用。底层函数由外部
 （对话大脑/消息通道）在启动时注入进来，这样插件不依赖具体平台/通道。
 """
-from __future__ import annotations
 
 from typing import Callable, Optional
 

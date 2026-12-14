@@ -2,13 +2,11 @@
 # -*- coding: utf-8 -*-
 """「删说说」指令。"""
 from 核心.框架.插件基类 import 插件
-from 核心.框架.插件注册 import 注册插件
 from 核心.框架.钩子 import on_command
 
 
-@注册插件(名="删说说", 作者="伊蕾娜", 简介="删 QQ 空间说说", 版本="1.0", 优先级=10)
 class 删说说(插件):
-    @on_command("删说说")
+    @on_command("删说说", 敏感=True)
     def c_8018(self, ctx):
         return self._跑(ctx, "删说说")
 

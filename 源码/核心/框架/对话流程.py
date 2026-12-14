@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """对话流程 —— 把 对话大脑.handle_message 的巨型流程，拆成一组「阶段方法」。
 
+from __future__ import annotations
 每个方法 = 管线一个阶段的 `跑(消息上下文)`，方法体**照抄 handle_message 原文**，
 只把局部变量改成读写 消息上下文（ctx）。逻辑零改动，结构重组。
 
@@ -10,7 +11,6 @@
 
 阶段方法命名：`阶段_<名>(ctx)`，返回 True=继续、False=已处理/截断。
 """
-from __future__ import annotations
 
 from .消息上下文 import 消息上下文
 
@@ -487,6 +487,7 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
     GROUP_RECENT = 脑.GROUP_RECENT
     AT_PENDING = 脑.AT_PENDING
     SKIP_STAT = 脑.SKIP_STAT
+    from 核心.框架.运行状态 import _IRT_COOLDOWN
     LAST_GROUP_REPLY = 脑.LAST_GROUP_REPLY
     LAST_GROUP_SPEAKER = 脑.LAST_GROUP_SPEAKER
     HELP_STATE = 脑.HELP_STATE
@@ -591,15 +592,14 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
             _闸_点名 = None if _is_owner_cmd_or_owner else _过闸_点名(_点名类)
             if _闸_点名 is False:
                 return False
-            if _闸_点名 is None and not _is_cmd:
+            # @ 她 / 引用她 = 冲她来的，跳过读空气直接回。
+            # 2026-12-14 用户：「QQ 回复太慢」——读空气每条 5 秒 LLM，
+            # 10 条里 8 条判「不接」白等。@ 了就该回，不用问模型。
+            if _闸_点名 is None and not _is_cmd and not at_me and not quote_me:
                 from 核心.框架.运行状态 import should_interject as _si_点名
                 _hint_点名 = ""
-                if quote_me:
-                    _hint_点名 = ("这条引用了你刚说的一句话（顺手引一下而已，"
-                                 "不一定是在问你）。他要是在聊自己的事，就不用接。\n")
-                if not at_me:
-                    _hint_点名 += ("这条不是 @ 你、也不是引用你的话——"
-                                  "是判出来说像在接你的话题。再看一眼：真在问你吗？\n")
+                _hint_点名 += ("这条不是 @ 你、也不是引用你的话——"
+                              "是判出来说像在接你的话题。再看一眼：真在问你吗？\n")
                 if not _si_点名(gid, nickname, text, at_follow=at_follow,
                                 quote_hint=quote_me, addressed=True,
                                 hint=_hint_点名, 过闸落=False):
@@ -712,6 +712,14 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
                 except Exception:                     # noqa: BLE001
                     pass
             if not _want:
+                # 同群 5 秒内不重复调读空气（日志里同一条消息被调两次，白等 5 秒）
+                _irt_cd = _IRT_COOLDOWN.get(str(gid), 0)
+                if time.time() - _irt_cd < 5.0:
+                    log("[读空气] 同群 %s 冷却中（%.0f 秒前刚判过），跳过"
+                        % (gid, time.time() - _irt_cd))
+                    SKIP_STAT["n"] += 1
+                    return False
+                _IRT_COOLDOWN[str(gid)] = time.time()
                 _want = should_interject(
                     gid, nickname, text, at_follow=at_follow,
                     quote_hint=quote_me, addressed=False, hint=_hint)
@@ -914,6 +922,19 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
         def _title(e, n, x=""):
             return ("%s %s%s" % (e, n, (" · " + x) if x else "")) + "\n" + "─" * 20
 
+    # ---- 敏感门：主人回复「确认」兑现挂着的敏感指令 ----
+    if is_owner:
+        try:
+            from 核心.框架.敏感门 import 处理确认文本
+            _确认回 = 处理确认文本(ctx)
+            if _确认回:
+                # 标记已确认，让下面的插件钩子正常跑（安全门会放行）
+                ctx._已确认 = True
+                cmd = _确认回.get("指令", cmd)
+                ctx.cmd = cmd
+        except Exception as e:                    # noqa: BLE001
+            log("[敏感门] 确认处理出错: %s" % e)
+
     # ---- 插件指令钩子：先让 @on_command 插件接，谁返回 dict 谁短路 ----
     # ctx.cmd/key/… 必须在派发前就位：插件全靠 ctx.cmd 切参数、ctx.key 找会话，
     # 以前这两项到段尾（return True 前）才写，指令插件一碰就 AttributeError，
@@ -1058,7 +1079,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
      note_group_message, LAST_GROUP_REPLY, LAST_REPLY_TARGET, DIARY_SEEN,
      maybe_send_voice, maybe_send_sticker, maybe_random_poke, human_pause,
      record_sample, send_epoch, apps_prompt, dm_state, downloads_dir,
-     GROUP_CLIP_CACHE, GROUP_RECENT, USER_LINES, radar_text, self_action_text,
+     GROUP_CLIP_CACHE, GROUP_RECENT, USER_LINES, 跨渠道_LINES, radar_text, self_action_text,
      self_panel_for, auto_lookup, light_turn, recall_files, tidy_text,
      trim_human, web_fetch, 人味一句, 说话系数, 长度预算, _ctx_text,
      mentioned_me) = (
@@ -1071,7 +1092,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         脑.DIARY_SEEN, 脑.maybe_send_voice, 脑.maybe_send_sticker,
         脑.maybe_random_poke, 脑.human_pause, 脑.record_sample, 脑.send_epoch,
         脑.apps_prompt, 脑.dm_state, 脑.downloads_dir, 脑.GROUP_CLIP_CACHE,
-        脑.GROUP_RECENT, 脑.USER_LINES, 脑.radar_text, 脑.self_action_text,
+        脑.GROUP_RECENT, 脑.USER_LINES, 脑.跨渠道_LINES, 脑.radar_text, 脑.self_action_text,
         脑.self_panel_for, 脑.auto_lookup, 脑.light_turn, 脑.recall_files,
         脑.tidy_text, 脑.trim_human, 脑.web_fetch,
         脑.人味一句, 脑.说话系数, 脑.长度预算, 脑._ctx_text, 脑.mentioned_me)
@@ -1243,6 +1264,17 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             _line = "〔私聊〕" + str(text)
             if not _ul or list(_ul)[-1] != _line:
                 _ul.append(_line)
+        # 跨渠道：同一个人在 QQ/B站/抖音说的话统一记，换平台不断片
+        if text:
+            from 核心.框架.配置加载 import 统一身份 as _统一
+            _uid_cross = _统一(str(event.get("user_id") or ""),
+                               str(event.get("平台") or ""))
+            if _uid_cross:
+                _xul = 跨渠道_LINES.setdefault(
+                    _uid_cross, deque(maxlen=(int(cfg_get("框架.上限.跨会话发言条数")) or None)))
+                _xline = "〔%s〕%s" % (str(event.get("平台") or "QQ"), str(text))
+                if not _xul or list(_xul)[-1] != _xline:
+                    _xul.append(_xline)
         mem = memory_prompt(event.get("user_id"), text)
         if mem:
             system_prompt += mem
@@ -1333,6 +1365,16 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                 system_prompt += ("\n\n【他最近在群里／别处说过的话】"
                                   "同一个人，不一定是跟你说的：\n"
                                   + _截行(["- " + x for x in _pl], _额度 // 2))
+            # 跨渠道：他在别的平台（B站/抖音）说过的话也带进来
+            from 核心.框架.配置加载 import 统一身份 as _统一2
+            _xkey = _统一2(str(event.get("user_id") or ""),
+                           str(event.get("平台") or ""))
+            _xpl = [x for x in list(跨渠道_LINES.get(_xkey, []))
+                    if str(x).strip() and str(x) != "〔%s〕%s" % (str(event.get("平台") or "QQ"), str(text))]
+            if _xpl:
+                system_prompt += ("\n\n【他在别的地方跟你说过】"
+                                  "同一个人，换了个地方说话：\n"
+                                  + _截行(["- " + x for x in _xpl], _额度 // 2))
             _mine_in_groups = []
             for _g, _lines in GROUP_RECENT.items():
                 for _ln in list(_lines):

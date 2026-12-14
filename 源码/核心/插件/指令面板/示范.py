@@ -2,11 +2,9 @@
 # -*- coding: utf-8 -*-
 """「示范」指令。"""
 from 核心.框架.插件基类 import 插件
-from 核心.框架.插件注册 import 注册插件
 from 核心.框架.钩子 import on_command
 
 
-@注册插件(名="示范", 作者="伊蕾娜", 简介="收下一个例子", 版本="1.0", 优先级=10)
 class 示范(插件):
     @on_command("示范 ")
     def c_6243(self, ctx):

@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """管线入口 —— 消息流入口，跑「对话流程」的 6 个阶段方法。
 
+from __future__ import annotations
 彻底重构后，handle_message 的巨型流程拆成 6 个阶段方法（对话流程.py）：
     阶段_事件分流 → 阶段_预处理 → 阶段_判断接否 → 阶段_指令处理
                  → 阶段_消息钩子 → 阶段_LLM回复
@@ -13,7 +14,6 @@
 
     走管线(event, sem)     # 替代 直接调 handle_message
 """
-from __future__ import annotations
 
 from .消息上下文 import 消息上下文
 from .对话流程 import (

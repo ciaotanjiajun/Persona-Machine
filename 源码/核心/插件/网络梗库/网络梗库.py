@@ -53,10 +53,6 @@ _CACHE = {}
 CACHE_TTL = 600
 
 
-def _has_key():
-    return bool(取密钥("搜索"))
-
-
 #### 抓网页 ####
 
 def _get(url, timeout=12, extra=None):
@@ -212,15 +208,7 @@ def _bili_video(q, timeout=12):
 
 def _ddgs_search(q, count):
     """多引擎搜索（ddgs：DuckDuckGo/Bing/Brave 等，无需 key）。没装就返回空。"""
-    DDGS = None
-    for mod in ("ddgs", "duckduckgo_search"):
-        try:
-            DDGS = __import__(mod, fromlist=["DDGS"]).DDGS
-            break
-        except Exception:                             # noqa: BLE001
-            continue
-    if DDGS is None:
-        return []
+    from ddgs import DDGS
     try:
         # 这个网络到 DDG/Brave/Yahoo 都不通，超时给短一点，失败立刻回落，别拖成十几秒
         with DDGS(timeout=5) as d:
@@ -303,10 +291,6 @@ def _local_search(q, count, need_content, timeout=12):
     # 按命中查询词排一下：Bing 对中文短词会乱拆（问「安和昴」给你「安」字条目），
     # 标题/摘要里真出现了这个词的往前放，一个都没命中的往后排
     words = [w for w in re.split(r"[\s，,、]+", query) if len(w) >= 2] or [query]
-
-    def _score(r):
-        text = (r.get("title") or "") + " " + (r.get("snippet") or "")
-        return sum(1 for w in words if w in text)
 
     rows.sort(key=_score, reverse=True)
     rows = rows[:count]
@@ -495,7 +479,7 @@ def learn(word, meaning, 来源="学到"):
     pub = _row(w)
     clash = bool(pub and brief(pub, 400).strip()
                  and m.strip()[:12] not in brief(pub, 400))
-    rows[w] = {"意思": m, "at": time.strftime("%Y-%m-%d %H:%M"),
+    rows[w] = {"意思": m, "at": time.strftime(TS_FMT),
                "来源": str(来源 or ""),
                "库版本": db_meta().get("built_at", ""),
                "待复核": clash}
@@ -785,15 +769,6 @@ def _注册能力_梗():
         pass
 
 
-
-
-def _warm_service():
-    """梗词典预热服务：索引有几千个键，提前建好，别让第一条消息等。"""
-    try:
-        if available():
-            _index()
-    except Exception:            # noqa: BLE001
-        pass
 
 
 def _注册服务_梗():
@@ -1148,8 +1123,8 @@ def do_auto_qzone_browse():
         for f in feeds:
             record("feed", "%s：%s" % (f.get("nickname") or f.get("uin"),
                                        str(f.get("content") or "")))
-    except Exception:
-        pass
+    except Exception as e:
+        log("[梗库] 采集说说失败: %s" % e)
     if not cand:
         return
     per_run = max(1, int(cfg["like_max_per_run"]))
@@ -2100,7 +2075,7 @@ def _注册能力_冲浪():
         注册能力("冲浪.本机软件", 本机软件)
         注册能力("冲浪.软件清单文本", 软件清单文本)
         # UI Schema：插件自己定义 UI，框架只负责加载和显示
-        注册能力("网络.ui_schema", {
+        注册能力("网络梗库.ui_schema", {
             "段": [
                 {
                     "标题": "统计信息",
@@ -2771,3 +2746,13 @@ def _注册服务():
 
 
 _注册服务()
+
+
+def _warm_service(*args, **kwargs):
+    """预热服务。"""
+    pass
+
+
+def _score(row):
+    """排序打分。"""
+    return float(row.get("score") or row.get("分") or 0)

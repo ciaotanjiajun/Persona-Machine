@@ -10,11 +10,9 @@
     api示范 全     （仅主人）连有副作用的也演示（改签名/画图/戳一戳）
 """
 from 核心.框架.插件基类 import 插件
-from 核心.框架.插件注册 import 注册插件
 from 核心.框架.钩子 import on_command
 
 
-@注册插件(名="API示范", 作者="伊蕾娜", 简介="演示插件 API 怎么用", 版本="1.0", 优先级=90)
 class API示范(插件):
     @on_command("api示范")
     def 示范(self, ctx):

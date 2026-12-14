@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """能力注册表 —— 解耦「对话大脑」对具体插件的硬 import。
 
+from __future__ import annotations
 彻底解耦的核心机制：插件（情绪/记忆/日程/生活/网络…）把自己的函数「注册」进
 这张全局表，对话大脑只按「能力名」取，取不到就用降级实现，不再 `import 核心.插件.X`。
 这样插件就能真正拆出去、可插拔（停用/热重载/换实现都不影响框架）。
@@ -19,7 +20,6 @@
 能力命名约定：`<分类>.<名>`，如 情绪.feel / 记忆.add_memory / 日程.schedule_prompt。
 用点号分层便于成组启停、面板展示。纯登记表，不做任何调度。
 """
-from __future__ import annotations
 
 from typing import Any
 

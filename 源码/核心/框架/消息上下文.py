@@ -2,13 +2,13 @@
 # -*- coding: utf-8 -*-
 """消息上下文 —— 一条消息从进到出，各阶段共享的状态容器。
 
+from __future__ import annotations
 重构 handle_message 的关键：它那 3577 行里散落的局部变量（text/at_me/to_me/
 _ph/_is_cmd/quote_id…）互相交织传递。把它们收进一个 `消息上下文` 对象，阶段链
 （管线）各阶段读写它，替代原来函数内的局部变量传递。
 
 阶段写完后，handle_message 拆成一组「阶段.跑(消息上下文)」，数据靠这个对象流。
 """
-from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any, Optional

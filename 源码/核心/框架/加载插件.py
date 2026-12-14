@@ -1,22 +1,25 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """插件加载器 - 确保所有插件模块被导入并注册能力"""
+import importlib
 import os
 import sys
-import importlib
 
 def 加载所有插件():
     """加载核心/插件/目录下的所有插件"""
     当前目录 = os.path.dirname(os.path.abspath(__file__))
-    插件目录 = os.path.join(当前目录, '核心', '插件')
+    插件目录 = os.path.join(os.path.dirname(当前目录), '插件')
     
     if not os.path.exists(插件目录):
         print(f"插件目录不存在: {插件目录}")
         return
     
-    # 添加项目根目录到 Python 路径
-    if 当前目录 not in sys.path:
-        sys.path.insert(0, 当前目录)
+    # 添加项目根目录到 Python 路径（核心/ 的父目录，让 `核心.插件.X.Y` 能被 import）
+    # 别把 核心/框架/ 加进来——那会让裸名 `import 能力` 和包路径 `核心.框架.能力`
+    # 变成两个不同模块实例，注册表分裂（2026-12-14 踩过的坑）
+    src根 = os.path.dirname(os.path.dirname(当前目录))  # 机器/源码/
+    if src根 not in sys.path:
+        sys.path.insert(0, src根)
     
     已加载 = []
     
