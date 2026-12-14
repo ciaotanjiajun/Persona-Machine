@@ -1393,40 +1393,26 @@ def _do_bili_play(owner, used=0):
     except Exception as e:                             # noqa: BLE001
         log("[冲浪] 插一嘴没成：%s" % e)
 
-    # 分享：B 站上刷到的东西就在 B 站上说 —— 发的是**视频卡**，他点开就能看。
-    # 分工是他定的：**B 站偏视频分享，QQ 偏聊天**，所以这条先走 B 站私信，
-    # 只有 B 站这边认不出他（没互关 / 端点没连上）才退回 QQ 私聊。
+    # 分享：刷到好东西就发 QQ 给他（2026-12-14 他定的：抖音+B站都发 QQ）。
     情报 = _bili.说明(详)
     文案 = ""
     try:
         from 核心.框架.对话大脑 import llm_quick
         文案 = llm_quick(
-            "你刚在 B 站刷到这条，想私信发给老主顾（他也在 B 站）。\n%s\n"
+            "你刚在 B 站刷到这条，想发给老主顾看看。\n%s\n"
             "按你的口气说一两句：说清是什么、你觉得哪儿有意思，别念数据、"
             "别列清单、别提 AI，也别写「分享」这种词。只输出这一两句。"
             % 情报[:900], max_tokens=110, temperature=0.9)
         文案 = " ".join(str(文案 or "").split())
     except Exception as e:                             # noqa: BLE001
         log("[冲浪] 分享文案没写出来：%s" % e)
-    if 文案:
-        主 = ""
+    if 文案 and owner:
         try:
-            主 = _bili.主人B站号()
+            send_text("private", owner, (文案 + "\n" + str(详.get("链接") or "")).strip(),
+                      trim=True)
+            做.append("发 QQ 跟他说了")
         except Exception as e:                         # noqa: BLE001
-            log("[冲浪] 认不出他的 B 站号：%s" % e)
-        if 主:
-            try:
-                if _bili.分享视频(主, 详.get("bvid") or 详.get("aid"), 文案):
-                    做.append("B 站私信把视频发给他了")
-            except Exception as e:                     # noqa: BLE001
-                log("[冲浪] B 站分享视频没发成：%s" % e)
-        elif owner:
-            try:
-                send_text("private", owner, (文案 + "\n" + str(详.get("链接") or "")).strip(),
-                          trim=True)
-                做.append("QQ 上跟他说了")
-            except Exception as e:                     # noqa: BLE001
-                log("[冲浪] 分享给主人失败：%s" % e)
+            log("[冲浪] 分享给主人失败：%s" % e)
 
     # B 站上主动留痕：够有意思就发条动态（公开动作，有每日上限）
     try:
@@ -1950,6 +1936,90 @@ def do_auto_bili():
             _global_save()
         except Exception:                              # noqa: BLE001
             pass
+
+
+def do_auto_douyin():
+    """主动刷抖音：翻几条推荐流 → 挑一条有意思的 → 发 QQ 给他。
+
+    跟 do_auto_bili 同款套路：走「连接」的抖音协议端，不碰鼠标键盘。
+    分享发的是 QQ 私信（2026-12-14 他定的：抖音+B站都发 QQ）。
+    """
+    _ok, _why = check_can_trigger("douyin")
+    if not _ok:
+        log("[抖音] 这轮不去：%s" % _why)
+        return
+    from 通道 import 抖音 as _dy
+    if not _dy.可用():
+        log("[抖音] 接口这会儿用不上（端点没认出来），跳过")
+        return
+    # 跟 B 站一样别刷太勤：抖音推荐流翻太勤也会被风控
+    _gap = float(cfg_get("生活现场.auto.douyin.min_gap_minutes") or 45)
+    _since = (time.time() - float(GLOBAL.get("last_douyin_play") or 0)) / 60
+    if GLOBAL.get("last_douyin_play") and _since < _gap:
+        log("[抖音] 距上次刷才 %d 分钟（至少隔 %d 分钟），这轮不刷"
+            % (int(_since), int(_gap)))
+        return
+    try:
+        from 核心.框架.配置加载 import 剥台
+        owner = 剥台(str(cfg_get("owners")[0]))
+    except Exception:                                  # noqa: BLE001
+        owner = str(get_self_qq() or "")
+    try:
+        条们 = _dy.刷(3)
+    except Exception as e:                             # noqa: BLE001
+        log("[抖音] 刷推荐流没成：%s" % e)
+        return
+    if not 条们:
+        log("[抖音] 推荐流翻不出东西，这轮算了")
+        return
+    GLOBAL["last_douyin_play"] = time.time()
+    # 挑一条最像"值得发给他"的：让模型从这批里选一条
+    情报们 = "\n".join("%d. %s" % (i + 1, _dy.说明(条)) for i, 条 in enumerate(条们))
+    选号 = 0
+    try:
+        from 核心.框架.对话大脑 import llm_quick
+        选 = llm_quick(
+            "你刚刷了几条抖音推荐流：\n%s\n"
+            "挑一条你觉得最值得发给老主顾看的（有意思/搞笑/涨知识/他会有共鸣）。\n"
+            "只回那个数字编号（1-%d）。都不值得就回 0。" % (情报们, len(条们)),
+            max_tokens=4, temperature=0.3)
+        选号 = int(str(选 or "0").strip() or 0)
+    except Exception:                                  # noqa: BLE001
+        选号 = 0
+    if not (1 <= 选号 <= len(条们)):
+        log("[抖音] 模型觉得这批都不值得发，跳过")
+        add_explore({"ts": time.time(), "summary": "刷抖音，没挑到值得发的"})
+        return
+    条 = 条们[选号 - 1]
+    情报 = _dy.说明(条)
+    文案 = ""
+    try:
+        文案 = llm_quick(
+            "你刚在抖音刷到这条，想发给老主顾看看。\n%s\n"
+            "按你的口气说一两句：说清是什么、你觉得哪儿有意思，别念数据、"
+            "别列清单、别提 AI，也别写「分享」这种词。只输出这一两句。"
+            % 情报[:600], max_tokens=110, temperature=0.9)
+        文案 = " ".join(str(文案 or "").split())
+    except Exception as e:                             # noqa: BLE001
+        log("[抖音] 分享文案没写出来：%s" % e)
+    if 文案 and owner:
+        try:
+            send_text("private", owner, 文案, trim=True)
+            log("[抖音] 发 QQ 跟他说了：%s" % 文案[:40])
+        except Exception as e:                         # noqa: BLE001
+            log("[抖音] 分享给主人失败：%s" % e)
+    try:
+        seen_record("抖音", str(条.get("文案") or "")[:80], 情报[:400])
+    except Exception:                                  # noqa: BLE001
+        pass
+    add_explore({"ts": time.time(),
+                 "summary": "刷抖音：%s" % str(条.get("文案") or "")[:30]})
+    try:
+        from 核心.插件.情绪引擎.情绪引擎 import cheer_up
+        cheer_up("在抖音刷到有意思的东西")
+    except Exception:                                  # noqa: BLE001
+        pass
+    log("[抖音] 这一轮：%s" % 情报[:60])
 
 
 def _like_pool(cfg):
@@ -2547,9 +2617,13 @@ def maybe_send_sticker(kind, target_id, reply="", 平台="QQ"):
     from 通道.消息通道 import onebot_api          # 延迟导入，避免循环依赖
     action = "send_private_msg" if kind == "private" else "send_group_msg"
     key = "user_id" if kind == "private" else "group_id"
+    # 用 base64:// 而不是 file:// —— 协议层的图片上传只认 base64（跟 send_image 同款）
+    import base64 as _b64
+    with open(path, "rb") as _f:
+        _raw = _f.read()
     resp = onebot_api(action, **{key: target_id,
                                  "message": [{"type": "image",
-                                              "data": {"file": "file://" + path}}]})
+                                              "data": {"file": "base64://" + _b64.b64encode(_raw).decode()}}]})
     ok = bool(resp) and resp.get("status") == "ok"
     log("[表情] %s %s" % (os.path.basename(path), "已发送" if ok else "发送失败"))
     return ok
