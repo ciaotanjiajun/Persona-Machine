@@ -358,21 +358,25 @@ def collect_images(message):
                 # OneBot 12 的段用 file_id，11 用 file：三个键都认
                 file_ = str(data.get("file") or data.get("file_id") or "")
                 url_ = str(data.get("url") or "")
-                # MD5 文件名优先走 get_image 本机缓存，比 CDN 直链稳
-                # （CDN rkey 会过期 400，本机缓存只要是刚收的就在）
-                pick = file_ if _is_md5_name(file_) else (url_ or file_)
-                if pick:
-                    urls.append(pick)
+                # CDN 直链能拼就用它，别再塞 MD5 兜底（两条都试会重复下 + 刷多余错误日志）
+                # CDN 拼不出来才用 MD5 名去 get_image 查本机缓存
+                if _is_md5_name(file_):
+                    if url_:
+                        urls.append(url_)
+                    else:
+                        urls.append(file_)
+                elif url_ or file_:
+                    urls.append(url_ or file_)
     elif isinstance(message, str):
         urls.extend(IMG_CQ_RE.findall(message))
         for m in re.findall(r"\[CQ:image,[^\]]*\]", message):
             mm = re.search(r"url=([^,\]]+)", m)
             ff = re.search(r"file=([^,\]]+)", m)
-            # MD5 文件名优先（get_image 本机缓存），CDN 直链留做 file 不是 md5 时的备选
-            if ff and _is_md5_name(ff.group(1)):
-                urls.append(ff.group(1))
-            elif mm:
+            # CDN 直链能拼就用它，MD5 文件名只在没 CDN 链接时兜底
+            if mm:
                 urls.append(mm.group(1))
+            elif ff and _is_md5_name(ff.group(1)):
+                urls.append(ff.group(1))
             elif ff and ff.group(1):
                 urls.append(ff.group(1))
     out, seen = [], set()
