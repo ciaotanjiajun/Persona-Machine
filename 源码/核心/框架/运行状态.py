@@ -1746,7 +1746,7 @@ RECV_STAT = {"total": 0}
 # 主动行为清单。bili 是 2026-11-23 加的：上 B 站（走连接那边的哔哩哔哩协议端），
 # 跟 play（开本机软件玩）分开 —— 一个碰键鼠、一个只走接口。
 AUTO_KINDS = ("signature", "qzone", "profile_like", "greet", "poke",
-              "qzone_browse", "qzone_comment", "play", "bili")
+              "qzone_browse", "qzone_comment", "play", "bili", "douyin")
 
 LAST_USER_MSG = {}
 

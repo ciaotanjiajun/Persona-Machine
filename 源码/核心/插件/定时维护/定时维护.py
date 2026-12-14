@@ -23,8 +23,8 @@ from 核心.框架.运行状态 import (GLOBAL, LOG_DIR, AUTO_KINDS, check_can_t
                            CFG, SESSIONS, cfg_get,
                            log, )
 from 核心.插件.网络梗库.网络梗库 import do_auto_qzone, gen_auto_text
-from 核心.插件.网络梗库.网络梗库 import (do_auto_bili, do_auto_play, do_auto_profile_like,
-                          do_auto_qzone_browse, do_auto_qzone_comment)
+from 核心.插件.网络梗库.网络梗库 import (do_auto_bili, do_auto_douyin, do_auto_play,
+                          do_auto_profile_like, do_auto_qzone_browse, do_auto_qzone_comment)
 from 核心.插件.生活现场.生活现场 import (REMINDERS, REM_LOCK, current_activity,
                               save_reminders, )
 from 核心.框架.运行状态 import (maybe_reload_config, ago_text, _data_path,
@@ -1096,6 +1096,7 @@ def _run_action(name):
           "qzone_comment": do_auto_qzone_comment,
           "play": do_auto_play,
           "bili": do_auto_bili,
+          "douyin": do_auto_douyin,
           "greet": do_auto_greet}.get(name)
     if not fn:
         return
