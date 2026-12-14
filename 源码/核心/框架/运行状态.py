@@ -166,18 +166,6 @@ def endpoint_summary():
     return "%d 个端点 | %s" % (len(表), " · ".join(片))
 
 
-def _网络配置在哪(人=""):
-    """这个人格的网络配置在哪：数据/人格/<人>/网络配置.yaml。
-
-    只回答「在哪」，**不搬迁**（搬迁在 _人格配置路径() 里做一次，别两处都动手）。
-    """
-    新 = os.path.join(人格根, str(人), "网络配置.yaml") if 人 else ""
-    if 新 and os.path.exists(新):
-        return 新
-    无 = os.path.join(人格根, "网络配置.yaml")
-    return 新 or 无
-
-
 def _读平铺yaml(路径):
     """只认 `键: 值`（`#` 后面是注释，缩进行与列表项不管）。
 
@@ -399,7 +387,8 @@ def 日志清理(days=None):
     except Exception:                                  # noqa: BLE001
         keep_days = 20.0
     cut = _t.time() - keep_days * 86400
-    cut_str = _t.strftime("%Y-%m-%d %H:%M:%S", _t.localtime(cut))
+    cut_str = _t.strftime(TS_FMT, _t.localtime(cut))    # .jsonl 用（TS_FMT 可读格式）
+    cut_log = _t.strftime("%Y-%m-%d %H:%M:%S", _t.localtime(cut))  # .log 用（同 TS_FMT）
     total_in = total_out = removed = 0
     # 端点那一侧自己的日志归它自己滚（那是它的实现细节，它想留几天由它配），
     # 我们别伸手：两边各清各的只会互相踩。
@@ -436,8 +425,8 @@ def 日志清理(days=None):
                 rows = []
                 with open(path, "r", encoding="utf-8", errors="replace") as f:
                     for line in f:
-                        head = line
-                        if len(head) == 19 and head[4] == "-" and head[13] == ":" and head < cut_str:
+                        head = line[:19]
+                        if len(head) == 19 and head[4] == "-" and head[13] == ":" and head < cut_log:
                             total_in += 1
                             continue
                         total_out += 1
@@ -496,13 +485,14 @@ _YAML.width = 4096
 _YAML.indent(mapping=2, sequence=4, offset=2)
 
 # ---------------- 时间戳：磁盘一种写法，内存一种类型 ----------------
-# 磁盘：一律 "2026-11-14 10:25:01"（TS_FMT）。人眼能读，手改也不会算错。
+# 磁盘：一律 "2026-11-14 10:25:01"（TS_FMT = %Y-%m-%d %H:%M:%S）。可读格式。
 # 内存：一律 float（epoch 秒）。代码里比较、相减，都是数字。
 # 转换只发生在四个边界：yaml_load、yaml_dump、jsonl_read、jsonl_append。
 # "这是不是时间字段"只看键名（TS_KEYS + 后缀规则），**不靠值的大小或长相去猜**——
 # 以前既看键名又看数值大小，还兼容四种写法，结果 QQ 号可能被写成日期、
 # 时间写错格式却静默变成 0，出了问题只能靠猜。
 TS_FMT = "%Y-%m-%d %H:%M:%S"
+TS_FILE = "%Y-%m-%d_%H%M%S"   # 文件名专用（不能有空格和冒号）
 
 # 时间字段：显式名单 + 统一后缀。新加时间字段就按这两条来，别造第三种写法。
 TS_KEYS = frozenset({
@@ -1072,6 +1062,7 @@ LAST_GROUP_SPEAKER = {}
 LAST_REPLY_TARGET = {}   # gid -> 上次回复的人
 
 USER_LINES = {}      # uid -> 他最近说的话
+跨渠道_LINES = {}    # 统一身份 -> 他最近说的话（跨 QQ/B站/抖音）
 
 # 软件清单归 网络梗库 插件（2026-12-03 用户「网络在用就放网络」），自动扫 .desktop。
 # 这儿不再存一份：清单只有一份真相，别再挂个 APPS 让人抄回来。
@@ -1301,11 +1292,18 @@ def scrub_qq(text):
         nums |= {str(x) for x in (CFG.get("owners") or [])}
     for members in GROUP_MEMBERS.values():
         nums |= {str(k) for k in members}
+    # 私聊联系人也进表（USER_LINES 的 key 就是 user_id）
+    try:
+        nums |= {str(k) for k in USER_LINES.keys()}
+    except Exception:
+        pass
     for num in sorted((n for n in nums if n and len(n) >= 5), key=len, reverse=True):
         if num not in out:
             continue
         out = re.sub(r"(?:QQ|qq)\s*%s" % re.escape(num), " ", out)
         out = out.replace(num, " ")
+    # 「QQ<数字>」格式无条件剥（不管号码认不认识）
+    out = re.sub(r"(?:QQ|qq)\s*\d{5,}", " ", out)
     return re.sub(r"[ \t\u3000]{2,}", " ", out).strip()
 
 
@@ -1345,10 +1343,6 @@ def group_ctx_text(gid):
         if text.startswith("我："):
             continue
         # 把行首的「QQ<uid>：」换成「<昵称>（QQ<uid>）：」
-        def _repl(m):
-            uid = m.group(1)
-            name = members.get(uid) or ""
-            return ("%s（QQ%s）：" % (name, uid)) if name else m.group(0)
         text = re.sub(r"QQ(\d+)：", _repl, text)
         # 把「@她自己」换成「@你」，别的 @ 一律留原样
         out.append(text.replace("@%s" % me, "@你") if me else text)
@@ -1360,7 +1354,8 @@ def is_reply_to_me(gid, nickname, text, hint=""):
     加一个 hint 参数（调用方塞 @ 谁、引用了谁的现场）——以前模型只看到
     「昵称：文本」，谁 @ 谁都看不见，只能瞎猜"是不是冲我来的"，于是张冠李戴。
     """
-    ctx = "\n".join(list(GROUP_RECENT.get(str(gid), []))[:])
+    # 只取最近 80 行：判「接不接」用不着全群历史，全量灌进去 prompt 65 万字全靠 clip 砍
+    ctx = "\n".join(list(GROUP_RECENT.get(str(gid), []))[-80:])
     prompt = (
         "这是 QQ 群的最近聊天。带「我：」的是你自己（伊蕾娜）刚刚说的话。\n"
         "带「@某人」的是 @ 那个人——不是 @ 你的话就不是在叫你。\n\n%s\n\n"
@@ -1508,7 +1503,8 @@ def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
         if _too:
             pace_note = ("你在这个群刚说过话（%s），要不要接这句你自己掂量。\n" % _why)
     # ---- 上下文 ----
-    ctx = "\n".join(GROUP_RECENT.get(str(gid), []))
+    # 只取最近 80 行：判「接不接」用不着全群历史，全量灌进去 prompt 65 万字全靠 clip 砍
+    ctx = "\n".join(list(GROUP_RECENT.get(str(gid), []))[-80:])
     busy_note = ""          # 忙的时候根本走不到这儿（上面已经一刀切拦了）
     # 她自己刚说了什么（提示词第 3 位）：避免"同一句你刚说过"还反复说
     self_note = ""
@@ -1551,6 +1547,7 @@ def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
     return decision
 
 SKIP_STAT = {"n": 0}
+_IRT_COOLDOWN = {}   # gid -> 上次调读空气的时间戳（同群 5 秒内不重复调）
 
 SENT_IDS = OrderedDict()
 
@@ -2811,3 +2808,8 @@ def self_action_text(window_min=45):
             + "\n".join(lines))
 
 
+
+
+def _repl(m):
+    """QQ 号替换回调。"""
+    return "QQ" + m.group(1) + "："

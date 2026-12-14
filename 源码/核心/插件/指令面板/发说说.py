@@ -2,17 +2,15 @@
 # -*- coding: utf-8 -*-
 """「发说说」指令。"""
 from 核心.框架.插件基类 import 插件
-from 核心.框架.插件注册 import 注册插件
 from 核心.框架.钩子 import on_command
 
 
-@注册插件(名="发说说", 作者="伊蕾娜", 简介="发 QQ 空间说说", 版本="1.0", 优先级=10)
 class 发说说(插件):
-    @on_command("发说说")
+    @on_command("发说说", 敏感=True)
     def c_5103(self, ctx):
         return self._跑(ctx, "发说说")
 
-    @on_command("说说")
+    @on_command("说说", 敏感=True)
     def c_2019(self, ctx):
         return self._跑(ctx, "说说")
 

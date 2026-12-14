@@ -2,17 +2,15 @@
 # -*- coding: utf-8 -*-
 """「忘教」指令。"""
 from 核心.框架.插件基类 import 插件
-from 核心.框架.插件注册 import 注册插件
 from 核心.框架.钩子 import on_command
 
 
-@注册插件(名="忘教", 作者="伊蕾娜", 简介="删一条经验", 版本="1.0", 优先级=10)
 class 忘教(插件):
-    @on_command("忘教 ")
+    @on_command("忘教 ", 敏感=True)
     def c_6494(self, ctx):
         return self._跑(ctx, "忘教 ")
 
-    @on_command("忘教：")
+    @on_command("忘教：", 敏感=True)
     def c_9878(self, ctx):
         return self._跑(ctx, "忘教：")
 

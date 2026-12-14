@@ -2,11 +2,9 @@
 # -*- coding: utf-8 -*-
 """「看经验」指令。"""
 from 核心.框架.插件基类 import 插件
-from 核心.框架.插件注册 import 注册插件
 from 核心.框架.钩子 import on_command
 
 
-@注册插件(名="看经验", 作者="伊蕾娜", 简介="看攒下的经验", 版本="1.0", 优先级=10)
 class 看经验(插件):
     @on_command("/教")
     def 指令0(self, ctx):

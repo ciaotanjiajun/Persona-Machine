@@ -26,16 +26,6 @@ ASK_HELP_AGAIN = (
     "（务必把「%s」这个名字说出来）"
 )
 
-def _voice(instruction, max_tokens=40):
-    """让她自己说一句；模型写不出来就返回空串（绝不念稿）。"""
-    try:
-        from 核心.框架.能力 import 取能力
-        compose = 取能力("情绪.compose", lambda *a, **k: '')        # 延迟导入，避免循环
-        return (compose(instruction, max_tokens=max_tokens) or "").strip()
-    except Exception:                               # noqa: BLE001
-        return ""
-
-
 def handle_shell(text, key, mtype, target_id):
     sh = cfg_get("动作路线.shell")
     if not sh["enable"]:

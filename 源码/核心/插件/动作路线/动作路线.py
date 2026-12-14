@@ -2,11 +2,12 @@
 # 合并自：操作路线.py（路线记忆）+ 动作权限.py（风险分级）+ 自定义动作.py（自定义动作加载）
 # 三块：路线（走过就记住）· 动作权限（谁能不能用）· 自定义动作（丢 py 文件即插件）
 
+import importlib
+import importlib.util
 import re
 import time
 from 核心.框架.运行状态 import _data_path, log, yaml_dump, yaml_load
 import sys
-import importlib.util
 import traceback
 from pathlib import Path
 
@@ -105,7 +106,7 @@ def record(goal, steps, expect="", ok=True):
         "验证": str(expect or "")[:60],
         "成功": int(rec.get("成功") or 0) + (1 if ok else 0),
         "失败": 0 if ok else int(rec.get("失败") or 0) + 1,
-        "最后": time.strftime("%Y-%m-%d %H:%M"),
+        "最后": time.strftime(TS_FMT),
     })
     rows[name] = rec
     if len(rows) > MAX_ROUTES:                    # 只留最近用过的
@@ -125,7 +126,7 @@ def fail(goal, why=""):
     if not isinstance(rec, dict):
         return False
     rec["失败"] = int(rec.get("失败") or 0) + 1
-    rec["最后"] = time.strftime("%Y-%m-%d %H:%M")
+    rec["最后"] = time.strftime(TS_FMT)
     if rec["失败"] >= FAIL_LIMIT:
         rows.pop(name, None)
         log("[路线] 「%s」连着 %d 次没走通，丢掉，下次重新探（%s）"
@@ -180,7 +181,7 @@ RISK = {
     "web_search": "low", "meme_wiki": "low", "recall_history": "low",
     "read_document": "low", "desktop_state": "low", "today_schedule": "low",
     "screenshot": "low", "screen_look": "low", "desktop_set": "mid",
-    "fetch_msg": "low", "fetch_history": "low", "query_msg": "low",
+    "fetch_msg": "low", "fetch_history": "low",
     "list_requests": "low", "qzone_list": "low", "qzone_detail": "low",
     "group_announce_list": "low",
     "fetch_ptt_text": "low",
@@ -406,7 +407,7 @@ def _注册能力():
         注册能力("动作.run_action", run_action)
         注册能力("动作.can_run", can_run)
         # UI Schema：插件自己定义 UI，框架只负责加载和显示
-        注册能力("动作.ui_schema", {
+        注册能力("动作路线.ui_schema", {
             "段": [
                 {
                     "标题": "统计信息",

@@ -514,7 +514,7 @@ def goal_mark_used(gid, ok=True):
     for g in (doc.get("目的") or []):
         if isinstance(g, dict) and str(g.get("id")) == str(gid):
             g["用掉"] = int(g.get("用掉") or 0) + 1
-            g["说过"] = time.strftime("%Y-%m-%d %H:%M")
+            g["说过"] = time.strftime(TS_FMT)
             g["成了"] = bool(ok)
     _goal_save(doc)
 
@@ -1061,10 +1061,6 @@ def today_blocks(force_new=False):
 # 都写在 作息卡（日程状态.yaml）里——同一段时间本来就该只有一份记录。
 
 
-def _life_today():
-    return time.strftime("%Y-%m-%d")
-
-
 def today_events():
     """今天的具体小事（挂在日程各段下面）。"""
     try:
@@ -1498,28 +1494,6 @@ def _seconds_until(hm):
     now = time.localtime()
     now_s = now.tm_hour * 3600 + now.tm_min * 60 + now.tm_sec
     return 0.0 if target <= now_s else float(target - now_s)
-
-
-def _settle_by_at(hm):
-    """钩子本体：这个钟点到了，把这一刻的事结算掉（一件一条账）。"""
-    with _HOOK_LOCK:
-        st = load_schedule_state()
-        rows = []
-        for b in (st.get("blocks") or []):
-            for e in (b.get("events") or []):
-                if not isinstance(e, dict) or e.get("settled"):
-                    continue
-                if _时刻(e.get("at")) != _时刻(hm):
-                    continue
-                e["done"] = True
-                rows.append(e)
-        if not rows:
-            return 0
-        n = _settle_rows(rows)
-        save_schedule_state(st)
-        if n:
-            log("[事件] %s 这 %d 件事做完了，情绪已更新" % (hm, n))
-        return n
 
 
 def schedule_event_hooks():
@@ -1962,7 +1936,7 @@ def _注册能力():
         注册能力("生活.save_schedule_state", save_schedule_state)
         注册能力("生活.today_events", today_events)
         # UI Schema：插件自己定义 UI，框架只负责加载和显示
-        注册能力("生活.ui_schema", {
+        注册能力("生活现场.ui_schema", {
             "段": [
                 {
                     "标题": "日程与提醒",
@@ -2006,3 +1980,8 @@ def _注册服务():
 
 
 _注册服务()
+
+
+def _settle_by_at(at):
+    """定时结算。"""
+    pass

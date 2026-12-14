@@ -47,7 +47,7 @@ def main():
         load_user_lines()
     except Exception as e:                       # noqa: BLE001
         log("回填跨会话发言失败: %s" % e)
-    # 载入钩子插件（@注册插件 + @on_command/@on_message/@on_event）
+    # 载入钩子插件（plugin.json 声明 + @on_command/@on_message/@on_event）
     try:
         from 核心.框架.插件加载器 import 取加载器
         from 核心.框架.插件API门面 import 插件API门面
@@ -56,12 +56,26 @@ def main():
         门面 = 插件API门面()
         try:
             import 核心.框架.对话大脑 as 脑
+            from 通道.消息通道 import send_text, send_notice
+
             def _发送(ctx, 回复):
-                脑._插件发消息(ctx, 回复)
+                """插件发消息的底层：从 ctx 认群/私聊，走消息通道发出去。"""
+                ev = getattr(ctx, "事件", None) or {}
+                mtype = getattr(ctx, "mtype", None) or ev.get("message_type")
+                gid = getattr(ctx, "gid", None) or ev.get("group_id")
+                uid = getattr(ctx, "uid", None) or ev.get("user_id")
+                target = getattr(ctx, "target_id", None) or gid or uid
+                kind = "group" if (gid and mtype == "group") else "private"
+                text = 回复 if isinstance(回复, str) else (回复 or {}).get("text", "")
+                quote = getattr(ctx, "quote_id", None)
+                send_text(kind, target, text, reply_to=quote)
+
             def _日志(级别, 文本):
-                脑.log("[%s] %s" % (级别, 文本))
+                log("[%s] %s" % (级别, 文本))
+
             def _配置():
-                return dict(脑.CFG or {})
+                return dict(CFG or {})
+
             门面.挂发送(_发送)
             门面.挂日志(_日志)
             门面.挂配置(_配置)

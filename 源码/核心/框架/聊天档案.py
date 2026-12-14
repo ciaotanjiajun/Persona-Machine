@@ -41,7 +41,7 @@ def record(kind, who, text, me=False, chat="", uid="", away=False, sys=False):
 
 def mark_reset(kind, chat):
     """记一条"这个会话被重置过"：会话历史从全档派生时以它为界。"""
-    rec = {"ts": time.strftime("%Y-%m-%d %H:%M:%S"), "kind": str(kind or ""),
+    rec = {"ts": time.strftime(TS_FMT), "kind": str(kind or ""),
            "chat": str(chat or ""), "uid": "", "who": "系统",
            "me": False, "text": "[重置对话]", "reset": True}
     path = HISTORY_PATHS.get(str(kind) or "", HISTORY_PATHS["private"])

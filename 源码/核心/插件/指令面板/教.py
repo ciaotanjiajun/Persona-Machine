@@ -2,11 +2,9 @@
 # -*- coding: utf-8 -*-
 """「教」指令。"""
 from 核心.框架.插件基类 import 插件
-from 核心.框架.插件注册 import 注册插件
 from 核心.框架.钩子 import on_command
 
 
-@注册插件(名="教", 作者="伊蕾娜", 简介="教一条经验", 版本="1.0", 优先级=10)
 class 教(插件):
     @on_command("教 ")
     def 指令0(self, ctx):

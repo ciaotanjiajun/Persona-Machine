@@ -209,3 +209,47 @@ def gap_seconds(prev_text, next_text, cap=6.0, floor=0.3):
     if gap is None:
         gap = 0.4 + len(str(next_text or "")) * 0.03
     return max(floor, min(gap, cap))
+
+
+def 拆条(text, cap=6.0):
+    """把一条长回复拆成几条短消息分开发，间隔也一起定。模型判，挂了整条发。
+
+    为什么交给模型：纯标点断句判不出「好家伙，还整上...了😂」该整句、「堵门上了呀，沫雪」
+    该断——逗号前是感叹短语还是可断点，是语义的事。模型懂语义、连「该隔多久」一起给，
+    才像真人连发。返回 [{'text': 这条, 'gap': 发完这条到下一条隔几秒}, ...]，最后一条 gap=0。
+    """
+    raw = str(text or "").strip()
+    if not raw:
+        return []
+    data = _query(
+        "你刚想好一句回复，准备发出去。真人会把它拆成几条短消息连发（一条一个意思），\n"
+        "并在心里估每条之间隔多久（手上打字的停顿）。请把这句回复拆成 1~%d 条连发的消息，\n"
+        "每条给一个到下一条的间隔秒数（最后一条给 0）。\n"
+        "拆条要求：按语义断句，一条一个意思，别把「好家伙，还整上门了」这种完整感叹硬拆；\n"
+        "句尾重复堆叠的笑声（哈哈/哈哈哈/呜呜呜）去掉，单个语气词（呀/啦/吗）留着；\n"
+        "表情（😂）和问号感叹号保留。间隔别超过 %.0f 秒。\n"
+        "要发的回复：「%s」" % (6, cap, raw),
+        '{"msgs": [{"text": "这条内容", "gap": 到下一条的秒数}], "reason": "一句话"}',
+        max_tokens=400)
+
+    msgs = data.get("msgs") if isinstance(data, dict) else None
+    if not isinstance(msgs, list) or not msgs:
+        # 模型挂了 / 不合规：整条发，间隔按字数兜底
+        return [{"text": raw, "gap": 0.0}]
+    out = []
+    for m in msgs:
+        if not isinstance(m, dict):
+            continue
+        t = str(m.get("text") or "").strip()
+        if not t:
+            continue
+        g = m.get("gap", 0.0)
+        try:
+            g = float(g)
+        except (TypeError, ValueError):
+            g = 0.0
+        out.append({"text": t, "gap": max(0.0, min(g, cap))})
+    if not out:
+        return [{"text": raw, "gap": 0.0}]
+    out[-1]["gap"] = 0.0          # 最后一条不等
+    return out

@@ -33,6 +33,23 @@
 
   <title>机器人控制台</title>
   <link rel="manifest" href="manifest.json">
+  <!--
+    Flutter Web 必须让 html/body 撑满视口，否则 flt-glass-pane 退化成 0×0，
+    引擎画不出首帧（页面白屏、永远卡「加载中…」）。官方模板默认就有这段，别删。
+  -->
+  <style>
+    html, body {
+      height: 100%;
+      width: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: transparent;
+    }
+    body { display: block; }
+    flutter-view { display: block; width: 100vw; height: 100vh; }
+    flt-glass-pane { display: block; width: 100%; height: 100%; }
+  </style>
 </head>
 <body>
   <!--

@@ -146,19 +146,13 @@ def _条名():
 
 
 def adapt(action, params=None):
-    """(真正要调的 action, 参数)；这一端不支持就返回 (None, None)。
-
-    调用方不用改：onebot_api 里拿到 None 就当"这功能这会儿没有"，静默降级。
-    """
+    """(真正要调的 action, 参数)；这一端不支持就抛 RuntimeError。"""
     act = str(action or "")
     params = params if isinstance(params, dict) else {}
     if act in STANDARD:
         return act, params
     if act in 扩展动作 and act in _条().get("关", ()):
-        if act not in _warned:
-            _warned.add(act)
-            log("[协议] %s 在这个端点上没有，相关功能先关着" % act)
-        return None, None
+        raise RuntimeError("协议端不支持动作 %s" % act)
     # 别名：参数名可能也得跟着换（poke 一类）
     if act in ALIAS:
         real = ALIAS[act]

@@ -578,7 +578,7 @@ def _注册能力():
         注册能力("情绪.set_mood", set_mood)
         注册能力("情绪.mood_now", mood_now)
         # UI Schema：插件自己定义 UI，框架只负责加载和显示
-        注册能力("情绪.ui_schema", {
+        注册能力("情绪引擎.ui_schema", {
             "段": [
                 {
                     "标题": "这几件小功能",

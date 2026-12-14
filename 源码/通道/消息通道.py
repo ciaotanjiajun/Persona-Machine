@@ -19,10 +19,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 
-from 核心.框架.运行状态 import 机器根
 from 核心.框架.运行状态 import (cfg_get, check_can_trigger, media_dir, set_active_lock, send_epoch,
                            note_bot_msg, CFG, GROUP_RECENT, POKE_LAST, RECV_STAT, SEEN, SEEN_LOCK, SELF_QQ, 
-                           SELF_NICK, SEM, log, remember_sent, sent_by_me, TS_FMT,
+                           SELF_NICK, SEM, log, remember_sent, sent_by_me, TS_FMT, TS_FILE,
                            记心跳, 心跳们, 主号, 端点, 端点表, 端点当前, 设当前号, 当前号, 我的号,
                            设平台, 平台,
 )
@@ -64,21 +63,13 @@ def onebot_api(action, timeout=None, **params):
     # 端点适配：标准动作照发，扩展动作按对面的支持情况映射或者直接降级。
     # 以后换一个端点只改 协议适配 里的表，这里不用动。
     原名 = action
-    try:
-        from 通道.协议适配 import adapt as _adapt
-        action, params = _adapt(action, params)
-    except Exception:                       # noqa: BLE001
-        pass
-    if not action:
-        return None
+    from 通道.协议适配 import adapt as _adapt
+    action, params = _adapt(action, params)
     # 名单里的「号@平台」混进 user_id/group_id 时出口剥成裸号（桥接端只认数字）
-    try:
-        from 核心.框架.配置加载 import 剥台 as _剥台
-        for _k in ("user_id", "group_id"):
-            if _k in params and params[_k] is not None:
-                params[_k] = _剥台(params[_k])
-    except Exception:                       # noqa: BLE001
-        pass
+    from 核心.框架.配置加载 import 剥台 as _剥台
+    for _k in ("user_id", "group_id"):
+        if _k in params and params[_k] is not None:
+            params[_k] = _剥台(params[_k])
     # 用哪个号发：这条线程正在替谁干活就用谁的地址（协议端投递进来时按 self_id 设好）。
     # 以前这里恒用 CFG["onebot_url"] —— 第二个号一接上，回复就会从小号的嘴里出来。
     条 = 端点当前()
@@ -414,7 +405,7 @@ def save_incoming_videos(key, items):
         ext = url_ext if url_ext in (".mp4", ".mov", ".mkv", ".webm", ".avi", ".flv",
                                      ".m4v", ".gif") else (_ext_of(item.get("file") or "")
                                                           or ".mp4")
-        stamp = time.strftime("%Y%m%d_%H%M%S")
+        stamp = time.strftime(TS_FILE)
         path = os.path.join(media_dir("videos"), "qq-%s_%d%s" % (stamp, i, ext))
         try:
             with open(path, "wb") as f:
@@ -427,18 +418,6 @@ def save_incoming_videos(key, items):
         LAST_VIDEOS[str(key)] = out
         log("[媒体] 视频已存到 %s" % "、".join(out))
     return out
-
-
-def _mime_of(b):
-    if b[:8] == b"\x89PNG\r\n\x1a\n":
-        return "image/png"
-    if b[:3] == b"\xff\xd8\xff":
-        return "image/jpeg"
-    if b[:6] in (b"GIF87a", b"GIF89a"):
-        return "image/gif"
-    if b[:4] == b"RIFF" and b[8:12] == b"WEBP":
-        return "image/webp"
-    return "image/jpeg"
 
 
 def collect_records(message):
@@ -496,7 +475,7 @@ def save_incoming_records(key, items):
         ext = _ext_of(item.get("file") or real) or ".amr"
         if ext.lower() not in (".amr", ".silk", ".slk"):
             ext = ".amr"
-        stamp = time.strftime("%Y%m%d_%H%M%S")
+        stamp = time.strftime(TS_FILE)
         path = os.path.join(media_dir("records"), "qq-%s_%d%s" % (stamp, i, ext))
         try:
             with open(path, "wb") as f:
@@ -523,6 +502,27 @@ def _fetch_bytes(url, limit_mb=8):
             path = str(url)[7:] if str(url).startswith("file://") else str(url)
             with open(path, "rb") as f:
                 return f.read(int(limit_mb * 1024 * 1024) + 1)
+        if not str(url).startswith(("http://", "https://")):
+            # 裸文件名（CQ file= 那种）：先 image_real_url 查真实地址，
+            # 还不行就问协议端 get_file 要本地路径。
+            real = image_real_url(str(url))
+            if str(real).startswith(("http://", "https://")):
+                url = real
+            elif str(real).startswith(("file://", "/")):
+                path = str(real)[7:] if str(real).startswith("file://") else str(real)
+                with open(path, "rb") as f:
+                    return f.read(int(limit_mb * 1024 * 1024) + 1)
+            else:
+                try:
+                    info = onebot_api("get_file", file=str(url))
+                    p = str(((info or {}).get("data") or {}).get("path") or "")
+                    if p and os.path.isfile(p):
+                        with open(p, "rb") as f:
+                            return f.read(int(limit_mb * 1024 * 1024) + 1)
+                except Exception:                              # noqa: BLE001
+                    pass
+                log("取图片失败(%s): 不是有效的图片地址（裸文件名也没解析出路径）" % str(url)[:80])
+                return None
         req = urllib.request.Request(str(url), headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(req, timeout=20) as r:
             return r.read(int(limit_mb * 1024 * 1024) + 1)
@@ -551,11 +551,6 @@ def _ext_of_url(url):
 
 INCOMING_DIR = os.path.join(tempfile.gettempdir(), "qqbot-incoming")
 _MEDIA_INDEX = {"map": {}, "built": False}
-
-
-def _media_digest(raw):
-    import hashlib
-    return hashlib.sha1(raw).hexdigest()
 
 
 def _sweep_incoming():
@@ -596,7 +591,7 @@ def save_incoming_files(key, files):
             log("[媒体] 文件没下下来：%s" % name)
             continue
         safe = re.sub(r'[\\/:*?"<>|]', "_", str(name)) or "file"
-        stamp = time.strftime("%Y%m%d_%H%M%S")
+        stamp = time.strftime(TS_FILE)
         path = os.path.join(media_dir("docs"), "qq-%s-%s" % (stamp, safe))
         try:
             with open(path, "wb") as f:
@@ -645,7 +640,7 @@ def save_incoming_images(key, urls):
             continue
         url_ext = _ext_of_url(real) or _ext_of_url(url)
         ext = url_ext or _ext_of(raw)
-        stamp = time.strftime("%Y%m%d_%H%M%S")
+        stamp = time.strftime(TS_FILE)
         # 收到的图只落临时目录：她要看的（OCR/描述）用完就算，
         # 真喜欢、要留的会自己收进 素材/表情包库，媒体库不再堆别人的图。
         try:
@@ -924,9 +919,8 @@ def _ascii_heavy(s):
 def split_reply(text, limit):
     """按她自己写的换行分条；超硬上限（防刷屏）才强制拆，条数也兜底合并。
 
-    不按标点替她断句：一句一口气、逗号处断开发、末尾不带句号，都是她打字
-    的行文习惯，归学习层的经验管（见 数据/学习经验.yaml 里她自己攒的行文经验）。
-    代码只负责不发出超长、超量的消息。
+    备用路径（send_text 现在走 模型判断.拆条，模型判「怎么断 + 隔多久」）。
+    这里保留最朴素的换行拆法，模型挂了时也还有一条能用的退路。
     """
     text = (text or "").strip()
     if not text:
@@ -944,7 +938,6 @@ def split_reply(text, limit):
     hard = int(cfg_get("出话.hard_chars"))
     limit = hard if limit <= 0 else min(int(limit), hard)
     piece = int(cfg_get("出话.piece_chars") or 40)     # 一条大概多长
-    # 每条长度也抖一下：真人不会每条都恰好一样长
     piece = max(12, int(piece * random.uniform(0.75, 1.35)))
 
     pieces = []
@@ -952,18 +945,15 @@ def split_reply(text, limit):
         block = PLACEHOLDER_RE.sub("", block).strip()
         if not block:
             continue
-        # 先按句末断：一句一条
         for sent in re.split(r"(?<=[。！？!?])", block):
             sent = sent.strip()
             if not sent:
                 continue
             pieces.extend(_cut_long(sent, piece))
-    # 去除句末句号与断点处的逗号，保留问号与感叹号
     pieces = [p.strip().lstrip("。，,、；;：: ").strip()
               .rstrip("。，,、；;").strip() for p in pieces]
     pieces = [p for p in pieces if re.search(r"[\w\u4e00-\u9fff]", p)]
 
-    # 分条数量不设上限，超长由 reply_hard_chars 控制
     return [p for p in pieces if p.strip()]
 
 
@@ -1073,6 +1063,12 @@ def send_notice(kind, target_id, text):
     body = str(text or "").strip()
     if not body:
         return False
+    # 指令回复也要洗 QQ 号：记忆/日记/状态里都可能带号码
+    try:
+        from 核心.框架.运行状态 import scrub_qq as _scrub_qq
+        body = _scrub_qq(body)
+    except Exception:                    # noqa: BLE001
+        pass
     resp = onebot_api(action, **{key: target_id,
                                  "message": [{"type": "text", "data": {"text": body}}]})
     return bool(resp) and (resp or {}).get("status") == "ok"
@@ -1118,10 +1114,20 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
     action = "send_private_msg" if kind == "private" else "send_group_msg"
     key = "user_id" if kind == "private" else "group_id"
     all_ok = True
-    chunks = split_reply(text, 0) if split else [str(text).strip()]
-    # split_reply 对空文本/纯占位符返回 []，下面 chunks[0] 直接 IndexError；
-    # 非分条路径的 [str(text).strip()] 也可能是 ['']——空消息不发，返回假
-    chunks = [c for c in chunks if str(c).strip()]
+    if split:
+        # 模型拆条：连「怎么断」和「隔多久」一起判（纯标点断句判不出「好家伙，」该不该连）。
+        # 模型挂了就整条发，不会卡住不回。
+        try:
+            from 核心.框架.模型判断 import 拆条 as _拆条
+            items = _拆条(text)
+        except Exception:                    # noqa: BLE001
+            items = [{"text": str(text).strip(), "gap": 0.0}]
+        # items: [{'text': 这条, 'gap': 到下一条隔几秒}]
+    else:
+        items = [{"text": str(text).strip(), "gap": 0.0}]
+    items = [it for it in items if str(it.get("text", "")).strip()]
+    chunks = [str(it["text"]).strip() for it in items]
+    gaps = [float(it.get("gap", 0.0)) for it in items]
     if not chunks:
         log("[发送] %s %s: 空消息，不发" % (kind, target_id))
         return False
@@ -1132,6 +1138,7 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
         # 所以这里给一颗 平台专属.抖音.split（照 AstrBot 的 platform_specific）：
         # 默认开（用户要的就是分段），嫌慢就关掉 —— 关了这边一次发完，分条只留给 QQ / B 站。
         chunks = ["\n".join(c for c in chunks if str(c).strip())]
+        gaps = [0.0]
         log("[发送] 抖音不分条（平台专属.抖音.split 关着）：合成 1 条发")
     epoch = send_epoch(target_id)          # 这一批分片属于哪一次对话
     if len(chunks) > 1:
@@ -1169,11 +1176,8 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
         if mid:
             remember_sent(mid)
         if index < len(chunks) - 1:
-            try:
-                from 核心.框架.模型判断 import gap_seconds
-                wait = gap_seconds(chunks[index], chunks[index + 1])
-            except Exception:                    # noqa: BLE001
-                wait = 0.0                       # 判断层都没了，就别再干等
+            # 间隔由模型拆条时一起定（gaps[index]），不在这儿再判一次
+            wait = gaps[index] if index < len(gaps) else 0.0
             if wait > 0:
                 time.sleep(wait)
     if all_ok and kind == "private":
@@ -1290,6 +1294,11 @@ def post_qzone(content, routine=None, images=None):
         log("[门禁] 这条说说没发：新主题要先问老主顾")
         return False, "公共门禁拦下：新主题需确认"
     pics = [str(p) for p in (images or []) if p]
+    try:
+        from 核心.框架.运行状态 import scrub_qq as _scrub_qq
+        content = _scrub_qq(content)
+    except Exception:                    # noqa: BLE001
+        pass
     resp = onebot_api("send_qzone_msg", content=content,
                       images=pics, ugc_right=1, target_uins=[])
     if pics and not (resp and resp.get("status") == "ok"):

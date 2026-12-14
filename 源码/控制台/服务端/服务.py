@@ -841,7 +841,7 @@ def 概览(要求人格=""):
     自动 = 读状态(_人格目录(看, "配置", "自动维护", "自动状态.yaml"))
     今 = 自动.get("today") if isinstance(自动.get("today"), dict) else {}
     行们 = _读尾巴(os.path.join(日志根, "bot.log"), 4000)
-    return {"ok": True, "时间": time.strftime("%Y-%m-%d %H:%M:%S"),
+    return {"ok": True, "时间": time.strftime(TS_FMT),
             "看的": 看, "当前": 当前人格(), "人格们": 名们,
             "昵称": str(人设.get("名字") or "") if isinstance(人设, dict) else "",
             "服务": 服务概况(机器人单元(看)), "本机": 本机概况(),
@@ -2270,9 +2270,9 @@ def 导入插件(内容=None, 链接=None, 文件名=""):
     if not 内容 or not str(内容).strip():
         raise ValueError("没有内容（要么粘代码，要么给链接）")
     内容 = str(内容)
-    # 基本体检：得像 python、得有 @注册插件（否则装了也不生效）
-    if "@注册插件" not in 内容:
-        raise ValueError("这不是一个插件：里面没有 @注册插件（照 插件模板.py 写）")
+    # 基本体检：得像 python、得有 class 定义
+    if "class " not in 内容:
+        raise ValueError("这不是一个插件：里面没有 class 定义（照 插件模板.py 写）")
     路 = os.path.join(目录, 名)
     i = 1
     while os.path.exists(路):              # 重名加序号
@@ -2360,7 +2360,7 @@ def 容量页():
                "大小": _备份占用()[0], "说明": "夜间维护留下的历史快照", "能清": True,
                "备注": "%d 份 | 最老 %s" % (len(备们), 备们[-1][0] if 备们 else "无")})
     加("数据", 数据根, "记忆、日记、对话全在这", False, "这是她本人，不要动")
-    return {"ok": True, "时间": time.strftime("%Y-%m-%d %H:%M:%S"), "项": 项,
+    return {"ok": True, "时间": time.strftime(TS_FMT), "项": 项,
             "合计": sum(x["大小"] for x in 项),
             "备份": [{"名": 名, "大小": _量的(路)[1]} for 名, 路 in 备们]}
 
@@ -2931,6 +2931,17 @@ def 网页(端口=0, 地址="", 开浏览器=True):
                 return self._安全(容量页, "容量算不出来")
             if 路 == "/api/plugins":
                 return self._安全(插件们, "插件列表读不出")
+            if 路 == "/api/connection":
+                # 连接状态：三个协议端的连接看护写 数据/连接状态.json，这里读出来给控制台
+                try:
+                    _状态路径 = os.path.join(Bot根, "数据", "连接状态.json")
+                    _状态 = {}
+                    if os.path.isfile(_状态路径):
+                        with open(_状态路径, encoding="utf-8") as f:
+                            _状态 = json.load(f)
+                    return self._回(json.dumps({"ok": True, "连接": _状态}, ensure_ascii=False))
+                except Exception as e:  # noqa: BLE001
+                    return self._回(json.dumps({"ok": False, "message": str(e)}, ensure_ascii=False))
             if 路 == "/api/plugin-ui":
                 # 获取插件的 UI Schema（插件自己定义 UI，框架只负责加载和显示）
                 插件名 = self._参().get("插件", "")

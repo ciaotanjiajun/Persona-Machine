@@ -25,7 +25,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from 核心.框架.运行状态 import CFG, VOICE_LAST, cfg_get, log, media_dir
+from 核心.框架.运行状态 import CFG, VOICE_LAST, TS_FILE, cfg_get, log, media_dir
 
 
 #### 看图 ####
@@ -308,7 +308,7 @@ def draw_generate(prompt, size=None, timeout=None):
 
     out_dir = media_dir("images")          # media/<机器人QQ>/Pictures
     path = os.path.join(out_dir, "ai-%s%s" % (
-        time.strftime("%Y%m%d_%H%M%S"), _draw_ext(raw)))
+        time.strftime(TS_FILE), _draw_ext(raw)))
     with open(path, "wb") as f:
         f.write(raw)
     log("[生图] %s → %s（%d KB，%s）" % (
@@ -378,7 +378,7 @@ def grab_frames(path, count=2):
     out = []
     for i, at in enumerate(points[:count], 1):
         target = os.path.join(out_dir, "vframe-%s-%d.jpg"
-                              % (time.strftime("%Y%m%d_%H%M%S"), i))
+                              % (time.strftime(TS_FILE), i))
         r = _run([FFMPEG, "-y", "-ss", "%.2f" % at, "-i", path, "-frames:v", "1",
                   "-q:v", "4", target])
         if r and os.path.isfile(target) and os.path.getsize(target) > 0:

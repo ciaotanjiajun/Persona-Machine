@@ -158,7 +158,7 @@ def _注册能力():
         注册能力("换装.current_version", current_version)
         注册能力("换装.look_text", look_text)
         # UI Schema：插件自己定义 UI，框架只负责加载和显示
-        注册能力("换装.ui_schema", {
+        注册能力("换装皮肤.ui_schema", {
             "段": [
                 {
                     "标题": "当前装扮",

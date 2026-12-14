@@ -2,11 +2,9 @@
 # -*- coding: utf-8 -*-
 """「上下文」指令。"""
 from 核心.框架.插件基类 import 插件
-from 核心.框架.插件注册 import 注册插件
 from 核心.框架.钩子 import on_command
 
 
-@注册插件(名="上下文", 作者="伊蕾娜", 简介="看上下文用量", 版本="1.0", 优先级=10)
 class 上下文(插件):
     @on_command("上下文")
     def 上下文(self, ctx):

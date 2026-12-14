@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """密钥钩子 —— 需要密钥的功能按名字取，不用管密钥存哪。
 
+from __future__ import annotations
 以前散着：生图的在 image_gen.api_key、搜索的在 search_key、对话的在
 模型.api_key，每处各记各的 CFG 路径，新插件想用一把 key 还得翻源码找它塞哪了。
 
@@ -19,7 +20,6 @@
 自定义密钥：在 数据/密钥配置.yaml 里加一个字段（如 my_key: 'xxx'），
 按名 取密钥("my_key") 就能取到，不用改这张表。
 """
-from __future__ import annotations
 
 # 功能名 → CFG 里那把 key 落在哪个字段。只认字段名，不留别名
 # （2026-12-01 用户：「把兜底、兼容这些全删了」——以前 13 个别名认 3 个字段，

@@ -2,17 +2,15 @@
 # -*- coding: utf-8 -*-
 """「重置对话」指令。"""
 from 核心.框架.插件基类 import 插件
-from 核心.框架.插件注册 import 注册插件
 from 核心.框架.钩子 import on_command
 
 
-@注册插件(名="重置对话", 作者="伊蕾娜", 简介="清空这段对话记忆", 版本="1.0", 优先级=10)
 class 重置对话(插件):
-    @on_command("重置对话")
+    @on_command("重置对话", 敏感=True)
     def 指令0(self, ctx):
         return self._run(ctx, "重置对话")
 
-    @on_command("清空对话")
+    @on_command("清空对话", 敏感=True)
     def 指令1(self, ctx):
         return self._run(ctx, "清空对话")
 

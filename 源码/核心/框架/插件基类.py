@@ -2,15 +2,14 @@
 # -*- coding: utf-8 -*-
 """插件基类 —— 照 AstrBot 的 Star / StarMetadata，每个插件继承它。
 
-一个插件 = 一个继承 `插件` 的类，用 `@注册插件` 登记，用 `@on_message` 等钩子
+from __future__ import annotations
+一个插件 = 一个继承 `插件` 的类，元数据在 plugin.json 里声明，用 `@on_message` 等钩子
 挂上消息/指令/事件处理。框架的加载器负责扫 `核心/插件/`、import、实例化、
 按优先级调度。插件本身不管消息怎么来、怎么发，只管「收到什么 → 回什么」。
 
     from 核心.框架.插件基类 import 插件
-    from 核心.框架.插件注册 import 注册插件
     from 核心.框架.钩子 import on_message, on_command
 
-    @注册插件(名="天气", 作者="伊蕾娜", 简介="查天气", 版本="1.0", 优先级=40)
     class 天气(插件):
         @on_message
         def 收到(self, ctx):
@@ -21,7 +20,6 @@
 元数据（name/author/desc/version）对齐 AstrBot 的 StarMetadata，便于面板/帮助列插件。
 优先级数字小的先跑（默认 50），基础对话最末。
 """
-from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
