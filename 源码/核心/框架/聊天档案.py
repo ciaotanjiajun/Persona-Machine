@@ -18,6 +18,18 @@ from 核心.框架.运行状态 import _data_path, jsonl_append, jsonl_read, log
 HISTORY_PATHS = {"group": _data_path("群聊全档.jsonl"),
                  "private": _data_path("私聊全档.jsonl")}
 
+def 归档kind(group_id):
+    """会话该进哪份档：真实群号 >0 才算群，否则私聊。
+
+    刻意**不看 message_type**——协议端把私聊错报成 group 时，照 message_type 分流
+    会把私聊污染进群聊全档（2026-12-13 真机踩过：私聊被劈成两半、一半错投群档）。
+    群号>0 是「真是个群」唯一的硬信号。group_id 可能是 int 或数字串，都扛。
+    """
+    try:
+        return "group" if int(group_id or 0) > 0 else "private"
+    except (TypeError, ValueError):
+        return "private"
+
 LOCK = threading.Lock()
 
 def record(kind, who, text, me=False, chat="", uid="", away=False, sys=False):

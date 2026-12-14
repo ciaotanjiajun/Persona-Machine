@@ -75,9 +75,10 @@ def 阶段_事件分流(ctx: 消息上下文) -> bool:
         if event.get("post_type") == "message_sent":
             try:
                 from 通道.消息通道 import 自己发过的 as _已记过
-                from 核心.框架.聊天档案 import record as _record
+                from 核心.框架.聊天档案 import record as _record, 归档kind
                 _t = segments_text(event.get("message"))
-                _is_group = event.get("message_type") == "group"
+                # kind 按真实群号判（归档kind：>0 才是群），不信 message_type——协议层把私聊错报成 group 会污染群档
+                _is_group = 归档kind(event.get("group_id")) == "group"
                 _chat = event.get("group_id") or event.get("target_id")
                 if _t and _chat and not _已记过("group" if _is_group else "private",
                                                 _chat, _t):
@@ -91,10 +92,10 @@ def 阶段_事件分流(ctx: 消息上下文) -> bool:
         if str(event.get("user_id")) == str(event.get("self_id")):
             try:
                 from 通道.消息通道 import 自己发过的 as _已记过
-                from 核心.框架.聊天档案 import record as _record
+                from 核心.框架.聊天档案 import record as _record, 归档kind
                 _t = segments_text(event.get("message"))
                 if _t:
-                    _is_group = event.get("message_type") == "group"
+                    _is_group = 归档kind(event.get("group_id")) == "group"
                     _chat = event.get("group_id") if _is_group else event.get("target_id")
                     if _chat and not _已记过("group" if _is_group else "private", _chat, _t):
                         _record("group" if _is_group else "private", "我", _t, me=True,
@@ -247,8 +248,11 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
     # 收发的消息都留一份档：她闲着会自己翻（chat_archive）。
     # 无权看的群（关掉的、黑名单群）和不看的人，不入档——她没看见，就不该翻得到
     try:
+        # 归档 kind 按真实群号判（归档kind：>0 才是群），不信 message_type——协议层把私聊错报成 group 会污染群档
+        from 核心.框架.聊天档案 import 归档kind
+        _arch_kind = 归档kind(event.get("group_id"))
         _arch_ok = True
-        if mtype == "group":
+        if _arch_kind == "group":
             _arch_ok = (cfg_get("群聊.enable")
                         and group_allowed(event.get("group_id"))
                         and not member_blocked(event.get("user_id")))
@@ -268,9 +272,9 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
             # 不然她下一轮会以为"上下文"是他发来的一句话（真发生过）。
             _sys = bool(_is_owner_command(_strip_my_mentions(_arch_text, self_id),
                                           ctx.is_owner))
-            _archive(mtype, nickname or str(event.get("user_id")), _arch_text,
+            _archive(_arch_kind, nickname or str(event.get("user_id")), _arch_text,
                      me=False, sys=_sys,
-                     chat=str(event.get("group_id") if mtype == "group"
+                     chat=str(event.get("group_id") if _arch_kind == "group"
                               else event.get("user_id")),
                      uid=str(event.get("user_id") or ""), away=_away)
     except Exception as e:                    # noqa: BLE001
@@ -602,7 +606,8 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
                               "是判出来说像在接你的话题。再看一眼：真在问你吗？\n")
                 if not _si_点名(gid, nickname, text, at_follow=at_follow,
                                 quote_hint=quote_me, addressed=True,
-                                hint=_hint_点名, 过闸落=False):
+                                hint=_hint_点名, 过闸落=False,
+                                msg_id=event.get("message_id")):
                     return False
             if _ph == "sleep" and not _is_cmd:
                 try:
@@ -722,7 +727,8 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
                 _IRT_COOLDOWN[str(gid)] = time.time()
                 _want = should_interject(
                     gid, nickname, text, at_follow=at_follow,
-                    quote_hint=quote_me, addressed=False, hint=_hint)
+                    quote_hint=quote_me, addressed=False, hint=_hint,
+                    msg_id=event.get("message_id"))
             if not _want:
                 SKIP_STAT["n"] += 1
                 return False

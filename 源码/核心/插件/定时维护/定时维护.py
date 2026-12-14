@@ -981,7 +981,8 @@ def check_backlog():
             return
         # 接不接只看读空气（跟平时群里接话同一个判断），不再有秒数/次数硬拦
         from 核心.框架.运行状态 import should_interject
-        if not should_interject(chat, target.get("who") or "", str(target.get("text") or "")):
+        if not should_interject(chat, target.get("who") or "", str(target.get("text") or ""),
+                                msg_id=str(target.get("message_id") or target.get("mid") or "")):
             log("[补看] 读空气：这条不接")
             return
 
