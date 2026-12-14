@@ -80,7 +80,7 @@ def current_version():
         idx = default                              # 模型没打算换，就继续穿这套
     st["版本"] = idx
     if int(last if last is not None else -1) != idx:
-        st["since"] = time.time()
+        st["since"] = time.strftime("%Y-%m-%d %H:%M:%S")   # 直接写 TS_FMT，不给 yaml_dump 留竞态窗口
         try:
             _global_save()
         except Exception:                         # noqa: BLE001
