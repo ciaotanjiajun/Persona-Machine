@@ -813,7 +813,16 @@ def trim_human(text, budget=None):
             if total + len(sent) > hard:
                 room = hard - total
                 if room >= 8:
-                    tail = sent[:room].rstrip(TRIM_TAIL).strip()
+                    # 在自然停顿点切，不在句中硬切——「反差感也拉满了，冷」这种半句就是
+                    # 字符硬切的产物。找 room 以内最后一个停顿点（逗号/顿号/分号/冒号），
+                    # 没有就整句丢弃，不留残句。
+                    tail = sent[:room]
+                    cut = max(tail.rfind(c) for c in "，,、；;：:")
+                    if cut >= 1:
+                        tail = tail[:cut + 1]
+                    else:
+                        tail = ""
+                    tail = tail.rstrip(TRIM_TAIL).strip()
                     if tail:
                         keep.append(tail)
                 cut_here = True
