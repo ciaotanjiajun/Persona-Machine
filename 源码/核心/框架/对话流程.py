@@ -1106,13 +1106,15 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
     # 502、空回复、异常、被新消息打断 —— 任何一条路都不许把它们留在身上，
     # 否则下一条消息会被「上一条还没处理完」「不打断她正在回」永远挡在外面。
     _ep_谁 = _uid_now
-    try:
-        sem.acquire()
-    except Exception:                         # noqa: BLE001
+    # sem.acquire() 不能无限等：LLM 调用慢（大上下文/中转站抖）时上一条攥着 sem，
+    # 这条一等就是永远 —— _conv_lock 不放，后面全排队 3 分钟放弃。
+    # 给 120 秒上限：等不到就当这条处理不了，放开锁和 owner，别把会话锁死。
+    if not sem.acquire(timeout=120):
+        log("[并发] %s 并发槽等了 2 分钟没等到，这条放弃" % key)
         _conv_done()
         from 核心.框架.运行状态 import 收工 as _收工
         _收工(_ep_key, _ep_谁)
-        raise
+        return False
     try:
         _now = time.localtime()
         # 他发来 B 站链接就自己先看一遍：标题、UP 主、简介，有字幕连字幕一起读。
@@ -1579,7 +1581,11 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             except Exception as e:                # noqa: BLE001
                 log("[看图] 描述失败: %s" % e)
         if descs:
-            user_content += "（发来的图：%s）" % "；".join(descs)
+            user_content += ("（发来的图：%s）\n"
+                             "看图别当图注：别复述画面上有什么、别用「他做了什么动作」这种看图说话的口气。"
+                             "像真人刷到图一样反应——笑一声、损一句、吐槽、好奇、懒得理，都行；"
+                             "图上的字别念出来当回复，除非他让你读。"
+                             "他一次发好几张就别张张都点评，挑一张有意思的说就够了。") % "；".join(descs)
         if saved_stickers:
             user_content += ("（发来 %d 个表情包；表情包不是照片，"
                              "按它的情绪或梗回应就行，别当成图片去描述内容）"

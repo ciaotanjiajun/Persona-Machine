@@ -544,11 +544,50 @@ _KEY_LOCKS = {}
 _KEY_LOCKS_GUARD = threading.Lock()
 
 
+class _StaleLock:
+    """带过期的会话锁：持锁线程卡死（LLM 挂/网络断）时自动放开，不让一条消息锁死整个会话。
+
+    普通 threading.Lock 没有超时释放 —— 拿了锁的线程一卡，后面全排队 3 分钟放弃。
+    这里记认领时间，acquire 发现锁被攥了超 _STALE 秒就强放（偷锁），保证会话不死。
+    """
+    _STALE = 300.0   # 5 分钟没放锁 = 拿锁那条已经死了
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._ts = 0.0
+
+    def acquire(self, timeout=None):
+        ok = self._lock.acquire(timeout=timeout) if timeout is not None \
+            else self._lock.acquire()
+        if ok:
+            self._ts = time.time()
+            return True
+        # 没拿到：看看是不是被死线程攥着
+        if self._ts and time.time() - self._ts > self._STALE:
+            try:
+                self._lock.release()        # 偷锁：老持有者已经死了
+            except RuntimeError:
+                pass
+            self._ts = time.time()
+            return self._lock.acquire(timeout=0.1)
+        return False
+
+    def release(self):
+        try:
+            self._lock.release()
+            self._ts = 0.0
+        except RuntimeError:
+            pass
+
+    def locked(self):
+        return self._lock.locked()
+
+
 def _key_lock(key):
     with _KEY_LOCKS_GUARD:
         lk = _KEY_LOCKS.get(key)
         if lk is None:
-            lk = _KEY_LOCKS[key] = threading.Lock()
+            lk = _KEY_LOCKS[key] = _StaleLock()
         return lk
 
 
