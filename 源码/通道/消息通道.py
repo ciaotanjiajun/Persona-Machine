@@ -227,24 +227,32 @@ def forward_text(raw, limit_msgs=None, limit_chars=None):
     return text
 
 
-_抖音昵称 = {"名": "", "号": "", "ts": 0.0}
+_抖音昵称 = {"名": "", "号": "", "ts": 0.0, "失败": 0.0}
 
 
 def _她的抖音昵称(号):
-    """她那个抖音号叫什么（"喵呜"）。缓存十分钟：只在群里 @ 那条路上用。"""
+    """她那个抖音号叫什么（"喵呜"）。缓存十分钟：只在群里 @ 那条路上用。
+
+    get_login_info 要起无头浏览器查登录态，十几秒起步，timeout 给 15 秒。
+    失败后 5 分钟内不重试（抖音那个接口不是喊一嗓子就应的）。
+    """
     号 = str(号 or "")
     if _抖音昵称["名"] and _抖音昵称["号"] == 号 and time.time() - _抖音昵称["ts"] < 600:
         return _抖音昵称["名"]
+    if time.time() - _抖音昵称.get("失败", 0.0) < 300:
+        return ""
     旧 = 设当前号(号)
     try:
-        回 = onebot_api("get_login_info", timeout=5) or {}
+        回 = onebot_api("get_login_info", timeout=15) or {}
         名 = str(((回.get("data") or {}) or {}).get("nickname") or "")
     except Exception:                       # noqa: BLE001
         名 = ""
     finally:
         设当前号(旧)
     if 名:
-        _抖音昵称.update(名=名, 号=号, ts=time.time())
+        _抖音昵称.update(名=名, 号=号, ts=time.time(), 失败=0.0)
+    else:
+        _抖音昵称["失败"] = time.time()
     return 名
 
 
@@ -332,6 +340,12 @@ def collect_stickers(message):
     return out[:limit]
 
 
+def _is_md5_name(name):
+    """判断是不是 QQ 图片缓存的 md5 文件名（32 位 hex）。"""
+    基 = os.path.splitext(os.path.basename(str(name or "")))[0].lower()
+    return len(基) == 32 and all(c in "0123456789abcdef" for c in 基)
+
+
 def collect_images(message):
     limit = int(cfg_get("网络梗库.image.max_per_msg"))
     urls = []
@@ -342,21 +356,24 @@ def collect_images(message):
                     continue
                 data = seg.get("data") or {}
                 # OneBot 12 的段用 file_id，11 用 file：三个键都认
-                url = (data.get("url") or data.get("file")
-                       or data.get("file_id") or "")
-                if url:
-                    urls.append(str(url))
+                file_ = str(data.get("file") or data.get("file_id") or "")
+                url_ = str(data.get("url") or "")
+                # MD5 文件名优先走 get_image 本机缓存，比 CDN 直链稳
+                # （CDN rkey 会过期 400，本机缓存只要是刚收的就在）
+                pick = file_ if _is_md5_name(file_) else (url_ or file_)
+                if pick:
+                    urls.append(pick)
     elif isinstance(message, str):
         urls.extend(IMG_CQ_RE.findall(message))
         for m in re.findall(r"\[CQ:image,[^\]]*\]", message):
             mm = re.search(r"url=([^,\]]+)", m)
-            if mm:
-                urls.append(mm.group(1))
-                continue
-            # 直链缺 rkey 时协议端给的就是 url= 空的 —— 这时退回 file= 的
-            # 文件名（QQ 本地缓存按 md5 命名），让 get_image 去本机缓存捞。
             ff = re.search(r"file=([^,\]]+)", m)
-            if ff and ff.group(1):
+            # MD5 文件名优先（get_image 本机缓存），CDN 直链留做 file 不是 md5 时的备选
+            if ff and _is_md5_name(ff.group(1)):
+                urls.append(ff.group(1))
+            elif mm:
+                urls.append(mm.group(1))
+            elif ff and ff.group(1):
                 urls.append(ff.group(1))
     out, seen = [], set()
     for u in urls:
@@ -1889,6 +1906,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 _昵称 = {}
+_昵称失败 = {}      # 号 → 上次 get_login_info 失败时刻；5 分钟内不重试
 
 
 def get_self_qq():
@@ -1901,35 +1919,44 @@ def get_self_qq():
         return 号
     if SELF_QQ["v"]:
         return SELF_QQ["v"]
-    resp = onebot_api("get_login_info")
-    data = (resp or {}).get("data")
-    uid = data.get("user_id") if isinstance(data, dict) else None
-    if uid:
-        SELF_QQ["v"] = str(uid)
-        nick = data.get("nickname")
-        if nick:
-            SELF_NICK["v"] = str(nick)
-            _昵称[str(uid)] = str(nick)
+    _查自己("get_self_qq")
     return SELF_QQ["v"]
 
 
 def get_self_nickname():
-    """她自己的 QQ 昵称（按号各一份）。用来把「自己发的东西」从样本里排掉，认不出就空串。"""
+    """她自己的昵称（按号各一份）。用来把「自己发的东西」从样本里排掉，认不出就空串。"""
     号 = 我的号()
     if 号 and _昵称.get(号):
         return _昵称[号]
     if not 号 and SELF_NICK["v"]:
         return SELF_NICK["v"]
-    resp = onebot_api("get_login_info")
-    data = (resp or {}).get("data")
-    if isinstance(data, dict):
-        k = str(data.get("user_id") or 号 or "")
-        if data.get("user_id"):
-            SELF_QQ["v"] = str(data.get("user_id"))
-        if data.get("nickname"):
-            SELF_NICK["v"] = str(data.get("nickname"))
-            if k:
-                _昵称[k] = str(data["nickname"])
-            return str(data["nickname"])
+    _查自己("get_self_nickname")
     return _昵称.get(号) or SELF_NICK["v"]
+
+
+def _查自己(来路):
+    """get_login_info 拿自己的号和昵称。带失败缓存：超时后 5 分钟内不再重试。
+
+    抖音那条 get_login_info 要起无头浏览器查登录态，十几秒起步。
+    以前不带失败缓存，每次拿昵称都穿透一次，超时了昵称又缓存不上，下回还查。
+    """
+    号 = 我的号()
+    上回 = _昵称失败.get(号 or "unknown", 0.0)
+    if time.time() - 上回 < 300:
+        return                              # 刚失败过，别再撞了
+    try:
+        resp = onebot_api("get_login_info", timeout=10)
+    except Exception:                       # noqa: BLE001
+        resp = None
+    data = (resp or {}).get("data")
+    if not isinstance(data, dict) or not data.get("user_id"):
+        _昵称失败[号 or "unknown"] = time.time()
+        log("[%s] get_login_info 没拿到自己的信息（5 分钟内不重试）" % 来路)
+        return
+    _昵称失败.pop(号 or "unknown", None)
+    SELF_QQ["v"] = str(data.get("user_id"))
+    nick = data.get("nickname")
+    if nick:
+        SELF_NICK["v"] = str(nick)
+        _昵称[str(data["user_id"])] = str(nick)
 

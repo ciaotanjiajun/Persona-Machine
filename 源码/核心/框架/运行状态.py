@@ -501,6 +501,8 @@ TS_KEYS = frozenset({
     "last_private", "last_group", "last_group_mine", "last_qzone",
     "last_active", "last_talk", "last_play", "last_bot", "last_user",
     "last_summary",
+    "last_bot_private", "last_outing", "last_live_event", "feel_tick",
+    "last_bili_play", "last_douyin_play",
 })
 TS_SUFFIXES = ("_at", "_ts", "_until")
 
@@ -542,8 +544,8 @@ def ts_out(value):
 def ts_in(value):
     """磁盘 → 内存：只认 TS_FMT 一种写法，返回浮点秒。
 
-    空值当"没有"。别的写法一律当场报错——不兼容、不猜、不静默归零：
-    磁盘上的时间只有一种样子，出现别的说明写错了地方，越早炸越容易查。
+    空值当"没有"。别的写法记一行日志按 0 处理——不猜，但也不能因为一个字段
+    写坏就让整张卡读不出来（全局状态读不出来＝主动消息冷却全丢）。
     """
     if value is None:
         return 0.0
@@ -552,7 +554,10 @@ def ts_in(value):
     if isinstance(value, (int, float)):
         if value == 0:
             return 0.0
-        raise ValueError("磁盘上的时间只写 %r 形式，读到了数字 %r" % (TS_FMT, value))
+        # 数字是写盘侧没走 ts_out（有人直接 time.time() 赋值）——
+        # 不猜它是 epoch 还是别的，按"没发生过"处理，日志留痕方便追。
+        log("[时间] 磁盘上出现了裸数字 %r（只认 %r），按空处理" % (value, TS_FMT))
+        return 0.0
     text = str(value).strip()
     if not text:
         return 0.0
