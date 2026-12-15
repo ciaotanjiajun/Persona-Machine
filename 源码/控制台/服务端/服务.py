@@ -3220,20 +3220,47 @@ def 网页(端口=0, 地址="", 开浏览器=True):
                 return self._回(json.dumps(出, ensure_ascii=False, default=str))
             if 路 == "/api/plugins/toggle":
                 try:
-                    import json as _j
-                    状态路 = os.path.join(配置根, "插件状态.json")
-                    try:
-                        with open(状态路, encoding="utf-8") as f:
-                            状态 = _j.load(f) or {}
-                    except Exception:      # noqa: BLE001
-                        状态 = {}
-                    名 = 体.get("名") or ""
+                    名 = str(体.get("名") or "").strip()
                     if not 名:
                         raise ValueError("没给插件名")
-                    状态[名] = bool(体.get("开"))
-                    with open(状态路, "w", encoding="utf-8") as f:
-                        _j.dump(状态, f, ensure_ascii=False, indent=2)
-                    出 = {"ok": True, "输出": "%s 已设为 %s（重启或热重载后生效）" % (名, "启用" if 状态[名] else "停用")}
+                    开 = bool(体.get("开"))
+                    动作 = "启用" if 开 else "停用"
+                    # 热生效：加载器只在机器人进程里，得让它自己去 启用/停用
+                    # （以前只写 插件状态.json，页面显示改了、机器人还在跑旧的）。
+                    个们 = 运行中的人格() or [选人格(体.get("人格") or "", 人格们())]
+                    回们 = []
+                    热 = 0
+                    错 = ""
+                    for 人 in 个们:
+                        try:
+                            回 = _机器人内部(人, {"动作": 动作, "名": 名})
+                            if 回.get("ok"):
+                                热 += 1
+                            else:
+                                错 = str(回.get("输出") or 回.get("message") or "")
+                            回们.append("%s：%s" % (
+                                人, 回.get("输出") or 回.get("message") or "?"))
+                        except Exception as e:      # noqa: BLE001
+                            回们.append("%s：机器人没应（%s）" % (人, e))
+                    if 热:
+                        出 = {"ok": True, "输出": "；".join(回们)}
+                    elif 错:
+                        出 = {"ok": False, "message": "；".join(回们)}
+                    else:
+                        # 机器人没在跑：只存盘，下次启动生效
+                        import json as _j
+                        状态路 = os.path.join(配置根, "插件状态.json")
+                        try:
+                            with open(状态路, encoding="utf-8") as f:
+                                状态 = _j.load(f) or {}
+                        except Exception:           # noqa: BLE001
+                            状态 = {}
+                        状态[名] = 开
+                        with open(状态路, "w", encoding="utf-8") as f:
+                            _j.dump(状态, f, ensure_ascii=False, indent=2)
+                        出 = {"ok": True,
+                              "输出": "%s 已设为 %s（机器人没在跑，下次启动生效）"
+                                      % (名, 动作)}
                 except Exception as e:  # noqa: BLE001
                     出 = {"ok": False, "message": "%s: %s" % (type(e).__name__, e)}
                 return self._回(json.dumps(出, ensure_ascii=False, default=str))

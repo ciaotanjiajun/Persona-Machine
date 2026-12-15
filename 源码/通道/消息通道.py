@@ -1786,14 +1786,20 @@ class Handler(BaseHTTPRequestHandler):
                 好 = 加载.卸下(名)
             elif 动作 == "重载":
                 好 = 加载.重载(名)
+            elif 动作 == "启用":
+                好 = 加载.启用(名)
+            elif 动作 == "停用":
+                好 = 加载.停用(名)
             elif 动作 == "重载全部":
                 数 = 加载.重载全部()
                 return self._reply(200, {"ok": True, "输出": "热重载 %d 个" % 数})
             else:
                 return self._reply(400, {"ok": False, "message": "不认识的插件动作：%s" % 动作})
+            说法 = {"卸下": "已卸下", "重载": "已重载",
+                    "启用": "已启用", "停用": "已停用"}.get(动作, "已处理")
             return self._reply(200, {
                 "ok": bool(好),
-                "输出": ("%s：%s" % ("已卸下" if 动作 == "卸下" else "已重载", 名)) if 好
+                "输出": ("%s：%s" % (说法, 名)) if 好
                         else ("没找到或失败：%s" % 名)})
         except Exception as e:                        # noqa: BLE001
             return self._reply(500, {"ok": False, "message": "%s: %s" % (type(e).__name__, e)})
