@@ -164,7 +164,7 @@ class _PlatformPageState extends State<PlatformPage> {
             'uin': r.uin.text.trim(),
             'url': r.url.text.trim(),
             'token': r.tok.text.trim(),
-            // 平台是端点自己报的，不传（服务端认平台() 会问 app_name）
+            '平台': r.platform,
           },
       ],
     });

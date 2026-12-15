@@ -1768,12 +1768,10 @@ def _存端点表(路, 主号="", 端点们=None):
         原 = f.read()
     行们 = 原.splitlines()
     旧表 = {}
-    旧台 = {}
     旧值 = 读状态(路)
     for 条 in (旧值.get("端点") or []) if isinstance(旧值.get("端点"), list) else []:
         if isinstance(条, dict) and str(条.get("uin") or "").strip():
             旧表[str(条["uin"]).strip()] = str(条.get("token") or "").strip()
-            旧台[str(条["uin"]).strip()] = str(条.get("平台") or "").strip()
     新表 = []
     for 条 in (端点们 or []):
         if not isinstance(条, dict):
@@ -1781,14 +1779,7 @@ def _存端点表(路, 主号="", 端点们=None):
         uin = str(条.get("uin") or "").strip()
         url = str(条.get("url") or "").strip()
         tok = str(条.get("token") or "").strip()
-        # 平台：整条**没带这个键**就是「没说」，沿用文件里原来那个（老脚本 / 旧版页面
-        # 发上来的就是这样）；明确带了空串才是「我就是要改成未指定」。
-        # 2026-11-26 出过一次：接口出参漏了平台，页面草稿里全是空，一按保存就把
-        # yaml 里的平台名抹平 —— 平台一走空，她的记忆和语气就串到另一家平台上。
-        if "平台" in 条:
-            台 = str(条.get("平台") or "").strip()
-        else:
-            台 = 旧台.get(uin, "")
+        台 = str(条.get("平台") or "").strip()
         if not uin and not url and not tok:
             continue                                     # 空行，跳过
         if not (uin.isdigit() and len(uin) >= 5):
