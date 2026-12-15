@@ -847,13 +847,6 @@ def trim_human(text, budget=None):
     return out or body
 
 
-# 旧版随机给句尾塞「啊/吧/呢」的假人味已撤（任务77）——口吻从模型自己的话里来，
-# 不靠出口硬塞。人味一句 保留恒等签名，调用点不用改。
-def 人味一句(text, p=None):
-    """保留模型自己写出的口吻，不随机追加语气词。"""
-    return str(text or "")
-
-
 # 出站要剥掉的占位符：这些是「别人发来的消息」在她上下文里的写法
 # （[图片] / [表情包] / [视频] / [语音] / [文件：x] / [@] / [撤回了一条消息]），
 # 不是她能说出口的话。19:22 那次她张嘴要画图，却只发了一个文字「[图片]」——
@@ -1067,7 +1060,7 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
     except Exception:                    # noqa: BLE001
         pass
     if trim:
-        text = 人味一句(trim_human(text))
+        text = trim_human(text)
     # 出口统一兜一次「不念 QQ 号」：以前只有正常回复那条路清洗过，
     # 忙时快捷回复、待回复补发这两条漏了——18:57 那条「100000001 华为上身？」
     # 就是忙时快捷回复照抄群友整活句漏出去的。
@@ -1508,7 +1501,7 @@ def note_meta(event):
 # 心跳里 good=false = 协议端的 QQ 接收通道"哑了"：心跳还在发，但收不到任何消息。
 # 2026-11-08 就是这么静音了一整天（hook receive path stale 从 11-07 21:43 起），
 # 所以这里加个看门狗：连续多次 good=false 就自己重启 QQ，把 hook 重新注入。
-STALE_STAT = {"since": 0.0, "last_fix": 0.0, "warned": 0, "按号": {}}
+STALE_STAT = {"按号": {}}
 
 
 def check_recv_stale(status, 号=""):
@@ -1522,7 +1515,6 @@ def check_recv_stale(status, 号=""):
     good = status.get("good")
     online = status.get("online")
     now = time.time()
-    STALE_STAT["since"] = 记["since"]      # 老字段留个镜像，别处按它算
     if good is not False:
         if 记["since"]:
             log("[看门狗] %s 的接收通道恢复了（哑了 %d 分钟）"

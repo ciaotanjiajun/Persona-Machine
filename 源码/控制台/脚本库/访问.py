@@ -23,8 +23,8 @@
     访问令牌: 一串你自己定的字
 
    · 浏览器第一次带 `?令牌=…` 打开，页面把它记进 sessionStorage，
-     之后每个 fetch 自带 `X-控制台令牌` 头；
-   · 命令行 `curl -H 'X-控制台令牌: …'`；
+     之后每个 fetch 自带 `X-Console-Token` 头；
+   · 命令行 `curl -H 'X-Console-Token: …'`；
    · 本机（127.0.0.1 / ::1）**永远不需要** —— 令牌是给外面那条路的。
 
 令牌比对用 `hmac.compare_digest`：定长比较，别让时间差把令牌一位一位试出来。
@@ -88,7 +88,7 @@ def 要令牌(客户端ip, 监听地址, 令牌):
 def _正(值):
     """HTTP 头是 latin-1 解出来的：令牌里写中文时，把它当 UTF-8 字节再解一次。
 
-    不这么做的表现很难查：同一串中文，`?令牌=…` 放行、`X-控制台令牌` 不放行。
+    不这么做的表现很难查：同一串中文，`?令牌=…` 放行、`X-Console-Token` 不放行。
     解不出来就原样返回（多半本来就是个 ASCII 令牌）。
     """
     文 = str(值 or "")
@@ -104,15 +104,13 @@ def 取令牌(头们, 查询):
     令牌建议用 ASCII（`secrets.token_urlsafe()` 那种）；中文也能用，只是要多这道正字。
     """
     # **头名必须是 ASCII**：`X-控制台令牌` 这种中文头名 http.server 直接不认（实测 401 就是这个），
-    # 所以对外叫 `X-Console-Token`；中文名留着，给「自己拼头」的老调用方一个机会。
-    for 键 in ("X-Console-Token", "x-console-token", "X-Token", "x-token",
-               "X-控制台令牌", "x-控制台令牌"):
-        try:
-            值 = 头们.get(键) if 头们 is not None else None
-        except AttributeError:
-            值 = None
-        if 值:
-            return _正(值).strip()
+    # 所以对外只叫 `X-Console-Token`。
+    try:
+        值 = 头们.get("X-Console-Token") if 头们 is not None else None
+    except AttributeError:
+        值 = None
+    if 值:
+        return _正(值).strip()
     for 键 in ("令牌", "token"):
         if 查询 and 查询.get(键):
             return str(查询.get(键)).strip()

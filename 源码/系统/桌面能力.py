@@ -981,7 +981,7 @@ def open_local_app_ex(query, local_only=False):
         focus_window_of(app)
         log("[桌面] 「%s」这会儿已经在跑，不再重复启动" % str(app.get("name") or ""))
         return app, None, False
-    # MCP 兜底清单的 exec 是空串（只有 .desktop 名）：拼出「 >/dev/null」空命令
+    # 本机扫描清单的 exec 是空串（只有 .desktop 名）：拼出「 >/dev/null」空命令
     # 也会 return True——假成功，软件其实没起来。空 exec 就老实报没启动方式。
     import shlex as _shlex
     _exec = str(app.get("exec") or "").strip()
