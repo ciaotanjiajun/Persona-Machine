@@ -542,15 +542,11 @@ class Seg<T> extends StatelessWidget {
     required this.segments,
     required this.selected,
     required this.onSelectionChanged,
-    this.style,
   });
 
   final List<ButtonSegment<T>> segments;
   final Set<T> selected;
   final void Function(Set<T>) onSelectionChanged;
-
-  /// 兼容旧签名（原 SegmentedButton 的样式），胶囊条不套这个，忽略即可。
-  final ButtonStyle? style;
 
   @override
   Widget build(BuildContext context) {

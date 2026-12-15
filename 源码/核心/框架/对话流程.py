@@ -1267,7 +1267,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             if _uid_cross:
                 _xul = 跨渠道_LINES.setdefault(
                     _uid_cross, deque(maxlen=(int(cfg_get("框架.上限.跨会话发言条数")) or None)))
-                _xline = "〔%s〕%s" % (str(event.get("平台") or "QQ"), str(text))
+                _xline = "〔%s〕%s" % (str(event.get("平台") or ""), str(text))
                 if not _xul or list(_xul)[-1] != _xline:
                     _xul.append(_xline)
         mem = memory_prompt(event.get("user_id"), text)
@@ -1365,7 +1365,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             _xkey = _统一2(str(event.get("user_id") or ""),
                            str(event.get("平台") or ""))
             _xpl = [x for x in list(跨渠道_LINES.get(_xkey, []))
-                    if str(x).strip() and str(x) != "〔%s〕%s" % (str(event.get("平台") or "QQ"), str(text))]
+                    if str(x).strip() and str(x) != "〔%s〕%s" % (str(event.get("平台") or ""), str(text))]
             if _xpl:
                 system_prompt += ("\n\n【他在别的地方跟你说过】"
                                   "同一个人，换了个地方说话：\n"
@@ -1422,7 +1422,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                           "立刻停手，截图发给我并傲娇求助（就一句，你自己组织，别客气）。")
         # 说话的地方：QQ 之外还有哔哩哔哩私信（协议端投递时打了「平台」标）。
         # 同一个人格的记忆只有一份，换平台不是换人 —— 别问「你是谁」，也别拒。
-        _平台 = str(event.get("平台") or "QQ").strip()
+        _平台 = str(event.get("平台") or "").strip()
         if _平台 and _平台 != "QQ":
             能收 = ("这边只能收文字" if _平台 == "抖音" else "这边只能收文字和图")
             不可提 = ("别许诺发语音、发图、发文件，"
@@ -1856,7 +1856,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         # 语音、表情都由模型判断；没换成语音就发文字
         sent_voice = False
         if not need_confirm:
-            sent_voice = maybe_send_voice(mtype, target_id, reply, 平台=_平台)
+            sent_voice = maybe_send_voice(mtype, target_id, reply)
         if not sent_voice:
             at_qq = None
             # 只有「这条确实是冲她来的」（@ 她 / 引用她 / 接她的话）才 @ 回对方。
@@ -1871,7 +1871,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                 LAST_REPLY_TARGET[gid_done] = str(event.get("user_id"))
             if not need_confirm:
                 time.sleep(random.uniform(0.4, 1.0))
-                maybe_send_sticker(mtype, target_id, reply, 平台=_平台)
+                maybe_send_sticker(mtype, target_id, reply)
         if cfg_get("记忆学习.learning.record_own") and not need_confirm:
             # 配对学习：她这句是接哪条话的，跟回复一起落样，让总结看得出她怎么接话
             record_sample("own", reply,

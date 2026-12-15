@@ -2515,13 +2515,13 @@ def sticker_prompt(limit=12):
             "（就这些题材；发不发由你判断，不用报编号）" % "、".join(picks))
 
 
-def maybe_send_sticker(kind, target_id, reply="", 平台="QQ"):
+def maybe_send_sticker(kind, target_id, reply=""):
     """问一次模型要不要配表情；不发时静默返回 False。
 
     先过三道闸：开关、库里有图、距上次发表情的间隔 —— 都过了才问模型，
     免得每条消息都白花一次判断请求。
 
-    平台：表情包是 image 段，只有真能发图的端点才发。抖音发不了图，image 段会被
+    表情包是 image 段，只有真能发图的端点才发。抖音发不了图，image 段会被
     协议端降级成 "[图片]" 两个字发出去（就是那句"抖音一直发图片"）。
     按 can_send_image 真实能力判（B 站能发图就照发），拿不到能力就不发。
     """

@@ -24,10 +24,10 @@ class _LogsPageState extends State<LogsPage> {
   String _persona = '';
   List<String> _personas = [];
   List<String> _rows = [];
-  // 来源清单优先念服务端回包的「源们」；念不到就用这几样兜底
-  List<String> _sources = const ['运行日志', '事件流', '服务输出', '记忆体检'];
-  // 平台清单同理：服务端「平台们」；平台可切=源里带〔人格｜平台〕标记的那几路
-  List<String> _plats = const ['全部', 'QQ', '哔哩哔哩', '抖音'];
+  // 来源清单由服务端「源们」给出
+  List<String> _sources = [];
+  // 平台清单由服务端「平台们」给出
+  List<String> _plats = [];
   bool _platOn = true;
   String _err = '';
   bool _loading = true;
@@ -59,32 +59,24 @@ class _LogsPageState extends State<LogsPage> {
       });
       return;
     }
-    // 回包键名兼容：行 / 日志 / lines
-    final rows = <String>[];
-    for (final key in const ['行', '日志', 'lines']) {
-      final v = d[key];
-      if (v is List) {
-        rows.addAll(v.map((e) => e.toString()));
-        break;
-      }
-    }
+    final rows =
+        (d['行'] as List).map((e) => e.toString()).toList();
     final srcs =
-        ((d['源们'] as List?) ?? const []).map((e) => e.toString()).toList();
+        (d['源们'] as List).map((e) => e.toString()).toList();
     final ps =
-        ((d['平台们'] as List?) ?? const []).map((e) => e.toString()).toList();
+        (d['平台们'] as List).map((e) => e.toString()).toList();
     final pk =
-        ((d['人格们'] as List?) ?? const []).map((e) => e.toString()).toList();
+        (d['人格们'] as List).map((e) => e.toString()).toList();
     setState(() {
       _loading = false;
       _err = '';
       _rows = rows;
-      if (srcs.isNotEmpty) _sources = srcs;
-      if (ps.isNotEmpty) _plats = ps;
-      if (pk.isNotEmpty) _personas = ['全部', ...pk];
+      _sources = srcs;
+      _plats = ps;
+      _personas = ['全部', ...pk];
       if (_persona.isEmpty) _persona = '全部';
-      _platOn = d['平台可切'] != false;
-      final p = d['平台']?.toString();
-      if (p != null && p.isNotEmpty) _plat = p;
+      _platOn = d['平台可切'] as bool;
+      _plat = d['平台'].toString();
     });
     _stickToBottom();
   }

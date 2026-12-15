@@ -354,11 +354,7 @@ def 服务概况(单元名=单元):
 
 # ---------------------------------------------------------------- 人格
 def 默认人格():
-    """主单元（ExecStart 里没带 --人格 的那种）实际跑的是谁。
-
-    现在网络配置.yaml 按人格分了（数据/人格/<人格>/网络配置.yaml），进程也由 --人格 启动；
-    这里只在「没带 --人格」时兜底，看第一个有数据的目录。
-    """
+    """调用方没指定人格时，取第一个有数据的人格。"""
     名们 = 人格们()
     return 名们[0] if 名们 else ""
 
@@ -550,22 +546,20 @@ def 端点主号(人格名="", 表=None):
 
 
 def 认平台(端名=""):
-    """这个号是哪个平台的：只看端点自己报的 app_name（qqhook-bili / qqhook-protocol）。
+    """这个号是哪个平台的：只看端点自己报的 app_name / self.platform。
 
     认不出来就返回空串 —— 控制台只写「不知道」，不猜。
     刻意不去翻 连接/人格/账号索引.yaml：那份清单归连接那边，机器人这边连它叫什么
     都不该知道（端点表就是机器人眼里的全部），两边各读各的文件才不会有第二处真相。
     """
     名 = str(端名 or "").strip().lower()
-    if not 名:
-        return ""
-    if "bili" in 名:
+    if 名 in ("qq", "qq-protocol"):
+        return "QQ"
+    if 名 in ("bilibili", "qqhook-bili"):
         return "哔哩哔哩"
-    # 抖音协议端（连接/抖音）自报的是 qqhook-douyin。不认这一条的话，
-    # 一个抖音号会在这一页被标成 QQ —— 那正是「猜错一个号，记忆和语气全串台」。
-    if "douyin" in 名 or "qqhook-dy" in 名 or "dyhook" in 名:
+    if 名 in ("douyin", "qqhook-douyin"):
         return "抖音"
-    return "QQ"
+    return ""
 
 
 def _解状态(答):
@@ -2299,7 +2293,7 @@ def 删除插件(路径):
         名 = ""
     名 = 名 or os.path.basename(目)
     shutil.rmtree(目)
-    # 插件状态表里的老键也清掉（不然换回来的时候状态还是旧那份）
+    # 插件状态表里的键也清掉（不然换回来的时候状态还是旧那份）
     try:
         状态路 = os.path.join(配置根, "插件状态.json")
         with open(状态路, encoding="utf-8") as f:
@@ -2499,9 +2493,9 @@ def 日志页(源="运行日志", 行数=300, 筛="", 人格名="", 平台名="�
                 标.append(("", ""))
     总 = len(行们)
     未标 = sum(1 for 人, _平 in 标 if not 人) if 源 == "运行日志" else 0
-    # 人格：有标记的就按标记；没标记（改动前的老行）一律留下，不能因为分了维就把历史吃掉
+    # 人格：只认带〔人格｜平台〕标记的行
     留 = [(行, 标[i][1]) for i, 行 in enumerate(行们)
-         if (not 标[i][0]) or (not 人格名) or 标[i][0] == 人格名]
+         if (not 人格名) or 标[i][0] == 人格名]
     if 筛:
         留 = [(行, 平) for 行, 平 in 留 if 筛 in 行]
     if 平台名 != "全部" and 源 in ("运行日志", "事件流"):
@@ -2856,28 +2850,6 @@ def 网页(端口=0, 地址="", 开浏览器=True):
                             self.send_header("Content-Length", str(len(原)))
                             self.end_headers()
                             return self._写(原)
-            if 路.startswith("/assets/"):
-                表 = {"material.js": ("text/javascript; charset=utf-8", "material.js"),
-                      "material-symbols-rounded.woff2": ("font/woff2",
-                                                         "material-symbols-rounded.woff2"),
-                      # 控制台自己的标识（抽屉头那颗 psychology 的同一张图）：
-                      # 浏览器标签和项目目录里的快捷方式共用它。
-                      "logo.svg": ("image/svg+xml", "logo.svg")}
-                名 = 路[len("/assets/"):]
-                if 名 not in 表:
-                    return self.send_error(404)
-                类型, 文件名 = 表[名]
-                try:
-                    with open(os.path.join(本层, "资源库", 文件名), "rb") as f:
-                        原 = f.read()
-                except OSError:
-                    return self.send_error(404)
-                self.send_response(200)
-                self.send_header("Content-Type", 类型)
-                self.send_header("Cache-Control", "no-store, must-revalidate")
-                self.send_header("Content-Length", str(len(原)))
-                self.end_headers()
-                return self._写(原)
             if 路 == "/api/同步":
                 return self._回(json.dumps(两端状态.同步包(参.get("自")),
                                            ensure_ascii=False))

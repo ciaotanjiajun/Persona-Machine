@@ -284,10 +284,10 @@ def card_kind(name):
 
 
 def _find_card(name):
-    """在 配置/自动维护、配置/人工维护、配置/（老位置）里找这张卡，返回现成的那个。"""
+    """在 配置/自动维护、配置/人工维护 里找这张卡，返回现成的那个。"""
     base = account_dir(SUBDIR_YAML)
-    for sub in (SUBDIR_AUTO, SUBDIR_MANUAL, ""):
-        p = os.path.join(base, sub, name) if sub else os.path.join(base, name)
+    for sub in (SUBDIR_AUTO, SUBDIR_MANUAL):
+        p = os.path.join(base, sub, name)
         if os.path.exists(p):
             return p
     return ""
@@ -329,7 +329,7 @@ def _data_path(name):
     if name.endswith((".yaml", ".yml")) or not os.path.splitext(name)[1]:
         found = _find_card(name)
         if found:
-            return found                       # 老位置或已归类，就用现成的
+            return found                       # 已归类，就用现成的
         kind = card_kind(name)
         base = account_dir(SUBDIR_YAML, 基)
         if kind:
@@ -729,9 +729,7 @@ def yaml_write_raw(path, text):
 #   人设.yaml —— 人设/温度/延迟/概率等逻辑参数
 #   密钥配置.yaml —— 只放 API Key：brain_key 给对话，image_key 给生图
 #   网络配置.yaml —— 监听端口、OneBot 地址与 token
-# 先把 配置/ 根下的卡按「自动维护 / 人工维护」分进子目录（只搬一次）。
-# 必须在下面这些 _data_path(...) 常量之前：否则路径会定在搬走前的老位置，
-# 之后热加载、日记原稿、记忆账本就全找不到文件了。
+# 各张卡在 配置/自动维护、配置/人工维护 里；下面这些路径常量必须在这儿先定好。
 PERSONA_PATH = _data_path("人设卡片.yaml")
 SECRETS_PATH = _machine_path("密钥配置.yaml")
 REPLY_PATH = _data_path("模型配置.yaml")
@@ -751,7 +749,6 @@ RULES_PATH = _machine_path("通用规则.yaml")
 PARAMS_PATH = _machine_path("参数配置.yaml")   # 只剩基础节奏（线程节拍/缓存/日志），机器级、账号通用
 # 功能自己的数（记忆 / 日程 / 超时 / 间隔…）跟那件本事一起写在 行为规则.yaml，一个数只有一处
 # 网络配置**按人格分**（2026-11-23）：一个进程只伺候一个人格，端口/token/投递都是它自己的。
-# 老位置 数据/网络配置.yaml 由 _人格配置路径() 搬过来，顺便把老写法换成端点表。
 NETWORK_PATH = _人格配置路径("网络配置.yaml")
 LOG_PATH = os.path.join(LOG_DIR, "bot.log")
 
