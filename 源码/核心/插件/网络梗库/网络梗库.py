@@ -438,22 +438,20 @@ def db_meta():
 
 
 def _own():
-    """她自己的梗：{词: {意思, at, 来源, 库版本, 待复核}}。兼容老的纯字符串写法。"""
+    """她自己的梗：{词: {意思, at, 来源, 库版本, 待复核}}。"""
     doc = yaml_load(OWN_PATH, {}) or {}
     rows = doc.get("梗") if isinstance(doc, dict) else None
     if not isinstance(rows, dict):
         return {}
     out = {}
     for w, v in rows.items():
-        if isinstance(v, dict):
-            out[str(w)] = {"意思": str(v.get("意思") or ""),
-                           "at": str(v.get("at") or ""),
-                           "来源": str(v.get("来源") or ""),
-                           "库版本": str(v.get("库版本") or ""),
-                           "待复核": bool(v.get("待复核"))}
-        else:
-            out[str(w)] = {"意思": str(v or ""), "at": "", "来源": "",
-                           "库版本": "", "待复核": False}
+        if not isinstance(v, dict):
+            continue
+        out[str(w)] = {"意思": str(v.get("意思") or ""),
+                       "at": str(v.get("at") or ""),
+                       "来源": str(v.get("来源") or ""),
+                       "库版本": str(v.get("库版本") or ""),
+                       "待复核": bool(v.get("待复核"))}
     return out
 
 

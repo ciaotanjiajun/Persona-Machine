@@ -246,7 +246,6 @@ def 表():
 def 键们():
     return [条["键"] for 条 in 清单 if not 条.get("只设置")]
 
-# 兼容老接口（服务.py 里 直接 用 台序/台说明）
 if __name__ == "__main__":       # 手工看一眼：python3 机器/控制台/扩展清单.py
     import json
 

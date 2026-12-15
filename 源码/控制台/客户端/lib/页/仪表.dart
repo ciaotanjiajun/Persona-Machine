@@ -227,10 +227,6 @@ class _OverviewPageState extends State<OverviewPage> {
                     style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
               ),
               const SizedBox(width: 8),
-              if (e['主'] == true) ...[
-                const StatusPill('主号', level: ''),
-                const SizedBox(width: 6),
-              ],
               StatusPill(online ? '在线' : '离线', level: online ? 'on' : 'err'),
               const SizedBox(width: 6),
               if (healthy)

@@ -7,7 +7,7 @@
   看    screenshot / window_titles / active_title / active_geometry / screen_intel
         ocr_text / text_is_trustworthy / capabilities
   动    鼠标键盘 / click / scroll_page / type_text / run_shell / shell_needs_confirm
-        open_local_app / find_app / close_local_app / app_pids / focus_window_of
+        open_local_app_ex / find_app / close_local_app / app_pids / focus_window_of
   设置  appearance / set_appearance / audio / set_volume / set_mute / brightness /
         set_brightness / notify
   日程  schedules / reminders（走系统日历的 D-Bus）
@@ -879,12 +879,6 @@ def find_app(query):
 
 
 _LAUNCH_OK = "成功"      # uos-mcp 的 launch_app 成功时返回「成功启动应用 X」
-
-
-def open_local_app(query, local_only=False):
-    """打开软件（兼容旧调用）：用 open_local_app_ex 的真身，只回传前两项。"""
-    app, err, _launched = open_local_app_ex(query, local_only=local_only)
-    return app, err
 
 
 def window_keys(app):

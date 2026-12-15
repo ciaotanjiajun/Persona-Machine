@@ -303,7 +303,7 @@ GENERAL_RULE_KEYS = ("never_ai", "say_human", "say_time", "modern_words",
                      "desktop_exclude")
 GROUP_RULE_KEYS = ("unknown_slang", "group_tone")
 
-from 系统.桌面能力 import open_local_app
+from 系统.桌面能力 import open_local_app_ex
 # 表情库（collect/maybe_send_sticker）已并入网络梗库本体。网络梗库顶部又 `from 对话大脑
 # import llm_quick/llm_chat`，这里若顶部 import 梗库即成环。故做惰性代理：真正调用时才取，
 # 破循环依赖，对外接口（collect_stickers/maybe_send_sticker）保持不变。
@@ -443,9 +443,9 @@ def _thinking_param(mode):
     判定只要两个字的场景正文就是空的。支持 {"thinking":{"type":"disabled"}}。
     """
     mode = str(mode or "auto").strip().lower()
-    if mode in ("disabled", "off", "false", "none"):
+    if mode == "disabled":
         return {"type": "disabled"}
-    if mode in ("enabled", "on", "true"):
+    if mode == "enabled":
         return {"type": "enabled"}
     return None
 
@@ -1877,7 +1877,7 @@ def agent_turn(messages, key, mtype, target_id, uid="", goal=""):
                 continue
 
             if name == "open_app":
-                app, oerr = open_local_app(args.get("query") or "")
+                app, oerr, _launched = open_local_app_ex(args.get("query") or "")
                 if not app:
                     content = oerr + "，换一个或者问对方"
                 else:
