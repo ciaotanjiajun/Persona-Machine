@@ -369,7 +369,9 @@ def 统一身份(uid, 平台=None):
             continue
         if 号 == uid:
             return "owner"
-    return "%s:%s" % (台 or "QQ", uid)
+    if 台 not in ("QQ", "哔哩哔哩", "抖音"):
+        return ""
+    return "%s:%s" % (台, uid)
 
 
 def is_admin(uid, 平台=None):

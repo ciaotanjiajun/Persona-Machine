@@ -156,7 +156,7 @@ class _ModelPageState extends State<ModelPage> {
     final tempS = _fieldVal(fields, _tempPath) ?? '${sum['温度'] ?? ''}';
     final maxS = _fieldVal(fields, _maxPath) ?? '${sum['回复上限'] ?? ''}';
     final ctxS = _fieldVal(fields, _ctxPath) ?? '${sum['上下文'] ?? ''}';
-    final thinkS = _fieldVal(fields, _thinkPath) ?? '${sum['思考'] ?? 'auto'}';
+    final thinkS = _fieldVal(fields, _thinkPath) ?? '${sum['思考'] ?? ''}';
 
     _setText(_addrCtrl, addr);
     _setText(_maxCtrl, maxS);
@@ -203,16 +203,10 @@ class _ModelPageState extends State<ModelPage> {
     return null;
   }
 
-  /// 思考开关三档：auto / enabled / disabled（老配置的别名一并归一）
+  /// 思考开关三档：auto / enabled / disabled（不是这三档就不选中）
   String _normThink(String v) {
     final x = v.trim().toLowerCase();
-    if (x == 'enabled' || x == 'on' || x == 'true' || x == '1' || x == 'yes' || x == '开') {
-      return 'enabled';
-    }
-    if (x == 'disabled' || x == 'off' || x == 'false' || x == '0' || x == 'no' || x == '关') {
-      return 'disabled';
-    }
-    return 'auto';
+    return const {'auto', 'enabled', 'disabled'}.contains(x) ? x : '';
   }
 
   /// 滑杆值写成短数字：0.8 → 0.8、1 → 1.0（跟文件里的写法对得上）
