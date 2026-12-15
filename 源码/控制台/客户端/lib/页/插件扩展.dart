@@ -445,7 +445,6 @@ class _InfoDialogState extends State<InfoDialog> {
   @override
   Widget build(BuildContext context) {
     final s = Theme.of(context).colorScheme;
-    final items = ((widget.blk['项'] as List?) ?? const []).whereType<Map>().toList();
     final personaName = '${_persona?['名字'] ?? ''}';
     final personaLook = '${_persona?['外貌'] ?? ''}';
     return AlertDialog(
@@ -463,20 +462,9 @@ class _InfoDialogState extends State<InfoDialog> {
               ]),
               const SizedBox(height: 12),
             ],
-            if (items.isNotEmpty) ...[
-              const Text('这几件小功能', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 4),
-              Wrap(spacing: 6, runSpacing: 4, children: [
-                for (final x in items)
-                  StateChip(
-                      '${x['名'] ?? x['键'] ?? ''}',
-                      x['只设置'] == true ? '只设置' : (x['开'] == true ? '启用' : '停用'),
-                      x['只设置'] == true
-                          ? null
-                          : (x['开'] == true ? Icons.check : Icons.close)),
-              ]),
-              const SizedBox(height: 12),
-            ],
+            // 「这几件小功能」不再在框架里写死一份：每个插件自己的 ui_schema 有
+            // 「数据源: 项」的 chips 段（记忆学习 / 情绪引擎 标题就叫「这几件小功能」，
+            // 生活现场叫「日程与提醒」）。写死一份再叠上 ui_schema 那一份 = 画两遍。
             // 根据 UI Schema 渲染插件自己的 UI
             if (_uiSchema != null) ..._renderUISchema(_uiSchema!, s),
           ]),
