@@ -1814,12 +1814,14 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             return self._reply(400, {"error": "bad json: %s" % e})
         # 协议端可能按 OneBot 12 推事件（段数组、字符串 ID、self 对象）。
-        # 在**入口**一次翻回 11 形状，下面几百行就不用各判一代。
+        # 在**入口**一次翻回 11 形状；转不动就丢弃，不拿原样硬跑。
         try:
             from 通道.协议适配 import 归一事件 as _归一事件
             event = _归一事件(event)
         except Exception as e:                    # noqa: BLE001
-            log("[入站] 事件归一失败，按原样处理：%s" % e)
+            self._reply(200, {"ok": True})
+            log("[入站] 事件归一失败，丢弃：%s" % e)
+            return
         # 立刻返回，避免协议端等待
         self._reply(200, {"ok": True})
         RECV_STAT["total"] += 1
@@ -1838,12 +1840,11 @@ class Handler(BaseHTTPRequestHandler):
         # 根本不是人，2026-11-26 抖音发「菜单」没反应就是这么来的）。
         # **同一个「她」、同一份记忆**，只是说话的地方不同：
         # 平台只用来决定「怎么说、能干什么」，不改记忆归属。
-        try:
-            from 通道.协议适配 import 事件平台 as _事件平台
-            平, 凭 = _事件平台(event)
-        except Exception as e:                    # noqa: BLE001
-            log("[入站] 认不出平台，按 QQ 处理：%s" % e)
-            平, 凭 = "QQ", "退回"
+        from 通道.协议适配 import 事件平台 as _事件平台
+        平, 凭 = _事件平台(event)
+        if not 平:
+            log("[入站] 认不出平台（%s），丢弃这条事件" % 凭)
+            return
         event["平台"] = 平
         # 这条线程接下来打的每一行都带平台（ThreadingHTTPServer 一个请求一条线程，
         # 不会串到别人身上）：日志页靠行尾的〔人格｜平台〕分维

@@ -378,20 +378,19 @@ def is_admin(uid, 平台=None):
 
 
 def _事件台(事件):
-    """从 OneBot 事件认出这条消息来自哪个平台（QQ/哔哩哔哩/抖音）。
+    """从事件里的平台字段认出平台（QQ/哔哩哔哩/抖音）；认不出返回空串。
 
-    认 self.platform（协议端报的），认不出退回 QQ —— 跟 通道/协议适配.事件平台
-    同一套口径，但这层不能 import 通道（配置加载是最底层），所以自带一份精简版。
+    只认事件自己带的规范平台（self.platform 或顶层 平台）；不猜默认平台。
     """
     if not isinstance(事件, dict):
-        return "QQ"
+        return ""
     自己 = 事件.get("self")
     if isinstance(自己, dict):
         名 = 认台(自己.get("platform"))
         if 名 in ("QQ", "哔哩哔哩", "抖音"):
             return 名
     名 = 认台(事件.get("平台"))
-    return 名 if 名 in ("QQ", "哔哩哔哩", "抖音") else "QQ"
+    return 名 if 名 in ("QQ", "哔哩哔哩", "抖音") else ""
 
 
 def 事件认主(事件):
