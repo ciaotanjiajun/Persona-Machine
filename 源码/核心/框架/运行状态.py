@@ -1197,14 +1197,17 @@ def load_group_recent():
         if d is None or d.maxlen != size:
             d = GROUP_RECENT[gid] = deque(list(d or []), maxlen=size)
         d.append("%s：%s" % (who, str(it.get("text") or "")))
-    # 名单以协议端为准（get_group_member_list，含群名片）；全档里的昵称只是垫底
-    for _gid in list(GROUP_RECENT.keys()):
-        try:
-            refresh_group_members(_gid)
-        except Exception as e:                    # noqa: BLE001
-            log("[群聊] 刷新 %s 的成员名单失败: %s" % (_gid, e))
     log("[群聊] 从群聊全档重建 %d 个群的近况（共 %d 行）"
         % (len(GROUP_RECENT), sum(len(v) for v in GROUP_RECENT.values())))
+    # 名单以协议端为准（get_group_member_list，含群名片）；全档里的昵称只是垫底。
+    # 不能同步拉：协议端超时时每群 30s，12 个群能把启动拖 6 分钟（8080 期间不监听）。
+    def _补群成员():
+        for _gid in list(GROUP_RECENT.keys()):
+            try:
+                refresh_group_members(_gid)
+            except Exception as e:                # noqa: BLE001
+                log("[群聊] 刷新 %s 的成员名单失败: %s" % (_gid, e))
+    threading.Thread(target=_补群成员, daemon=True, name="群成员名单预热").start()
 
 
 def refresh_group_members(gid, force=False):

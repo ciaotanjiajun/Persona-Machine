@@ -1005,14 +1005,15 @@ def _group_member_feeds(limit=4, probe=8):
     if not groups:
         gl = onebot_api("get_group_list")
         groups = [str(g.get("group_id")) for g in (gl or {}).get("data") or [] if g.get("group_id")]
+    from 核心.框架.运行状态 import refresh_group_members
     people = []
     for gid in groups:
-        r = onebot_api("get_group_member_list", group_id=int(gid))
-        for m in (r or {}).get("data") or []:
-            uid = str(m.get("user_id") or "")
+        members_map = refresh_group_members(gid) or {}
+        for uid, nick in members_map.items():
+            uid = str(uid)
             if not uid or uid == me or uid in skip:
                 continue
-            people.append((uid, str(m.get("card") or m.get("nickname") or "")))
+            people.append((uid, str(nick or "")))
     random.shuffle(people)
     out = []
     for uid, nick in people[:max(1, probe)]:
@@ -2058,10 +2059,10 @@ def _like_pool(cfg):
             groups = [str(g.get("group_id")) for g in (gl or {}).get("data") or []
                       if g.get("group_id")]
         groups = groups
+        from 核心.框架.运行状态 import refresh_group_members
         for gid in groups:
-            r = onebot_api("get_group_member_list", group_id=int(gid))
-            for m in (r or {}).get("data") or []:
-                uid = str(m.get("user_id") or "")
+            for uid in (refresh_group_members(gid) or {}):
+                uid = str(uid)
                 if uid and uid != me and uid not in skip:
                     pool.append(uid)
     return list(dict.fromkeys(pool))
