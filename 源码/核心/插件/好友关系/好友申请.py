@@ -41,20 +41,18 @@ def _auto_ok():
     「模型判断」档：问模型「这个人要不要加」（更像人，但要花调用）。
     """
     预设 = bool((cfg_get("情绪引擎.interaction") or {}).get("auto_accept_friend"))
-    try:
-        from 核心.框架.运行状态 import 插件模式
-        if 插件模式("好友关系") != "模型判断":
-            return 预设
-        from 核心.框架.模型判断 import _query
-        data = _query(
-            "有人加你好友（验证消息在下面）。要不要同意？"
-            "默认同意，除非明显是广告/机器人。",
-            '{"accept": true}', max_tokens=20)
-        if isinstance(data, dict) and "accept" in data:
-            return bool(data["accept"])
-    except Exception:                             # noqa: BLE001
-        pass
-    return 预设
+    from 核心.框架.运行状态 import 插件模式
+    if 插件模式("好友关系") != "模型判断":
+        return 预设
+    from 核心.框架.模型判断 import _query
+    data = _query(
+        "有人加你好友（验证消息在下面）。要不要同意？"
+        "默认同意，除非明显是广告/机器人。",
+        '{"accept": true}', max_tokens=20)
+    if isinstance(data, dict) and "accept" in data:
+        return bool(data["accept"])
+    log("[好友] 模型没给出要不要同意，这次不加")
+    return False
 
 
 def _notify_owner(line, 平台=None):
