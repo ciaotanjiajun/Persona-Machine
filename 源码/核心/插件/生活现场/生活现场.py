@@ -564,7 +564,6 @@ def goal_loop():
             if not 等待(float(cfg_get("生活现场.目的提炼分钟")) * 60):
                 break
             goal_refresh()
-            life_tick()
             life_seed()
         except Exception as e:                         # noqa: BLE001
             log("[目的] 循环出错: %s" % e)
@@ -1167,17 +1166,6 @@ def life_seed(force=False):
     return evs
 
 
-def life_tick():
-    """兜底：万一哪条钩子没挂上（比如中途改了日程），这里补标一遍。
-
-    主路径是 schedule_event_hooks() 的到点钩子，不走这个循环。
-    """
-    try:
-            mark_events_done()
-    except Exception as e:                             # noqa: BLE001
-        log("[生活] 标记事件失败: %s" % e)
-
-
 def life_event_line(idx):
     """报备只说一件：按 life_events_passed() 的序号取一件事，配成一句话。
 
@@ -1609,34 +1597,6 @@ def all_events():
             out.append(item)
     out.sort(key=lambda e: e.get("at") or "99:99")
     return out
-
-
-def mark_events_done(now_hm=None):
-    """到点就把事标成过去了，并且当场结算一次情绪。
-
-    结算就挂在「这件事做完了」这一刻：一件算一次，不是定时去翻账。
-    事件不是一直有的，到点才有；没到点就什么都不做（不发请求）。
-    服务停过一阵才回来时，这里也会把攒下的「做完但没算」一次补齐——
-    也就那么几件，不至于冲爆情绪。
-    """
-    now_hm = now_hm or time.strftime("%H:%M")
-    state = load_schedule_state()
-    fresh = []
-    for b in state.get("blocks") or []:
-        for e in (b.get("events") or []):
-            if not isinstance(e, dict):
-                continue
-            if _时刻(e.get("at")) > now_hm:
-                continue
-            if not e.get("done"):
-                e["done"] = True
-            if not e.get("settled"):
-                fresh.append(e)
-    if not fresh:
-        return 0
-    n = _settle_rows(fresh)
-    save_schedule_state(state)          # done 和 settled 一起落盘
-    return n
 
 
 def get_carry():
