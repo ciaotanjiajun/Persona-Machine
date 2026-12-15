@@ -551,7 +551,7 @@ def maybe_send_voice(kind, target_id, text, 平台="QQ"):
 
     平台：语音是 record 段，只有真能发语音的端点才发。抖音/B站发不了语音——record
     段会被协议端丢掉（抖音 段们转纯文本 只认 text/image/face），发出去等于没发还报成功。
-    按 can_send_record 真实能力判（B 站/抖音都是 False），拿不到能力再按平台兜底。
+    按 can_send_record 真实能力判（B 站/抖音都是 False），拿不到能力就不发。
     """
     from 通道.消息通道 import 可发媒体
     if not 可发媒体("record"):

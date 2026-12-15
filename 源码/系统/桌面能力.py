@@ -800,60 +800,10 @@ def take_screenshot():
     return "", err or "截图失败"
 
 
-_APPS_MCP = []          # MCP 给的软件清单（本机扫不到 .desktop 时才用）
-
-
-def _apps_from_mcp():
-    """本机没有软件清单时，问 MCP 要「已安装应用」——这就是「就地找办法」。
-
-    有 .desktop 体系的机器用本地清单（name/exec 都全）；
-    没有这套体系的机器，本机实现无从下手，就让 MCP 平台把清单交出来。
-    """
-    global _APPS_MCP
-    if _APPS_MCP:
-        return _APPS_MCP
-    try:
-        from 系统.能力桥接 import capability
-        text = capability("list_apps")
-    except Exception:                          # noqa: BLE001
-        return []
-    apps = []
-    # uos-mcp 的 get_installed_apps 返回 JSON：[{"name": "英文;中文", "app": "xxx.desktop"}]
-    try:
-        data = json.loads(str(text or ""))
-    except Exception:                          # noqa: BLE001
-        data = None
-    if isinstance(data, list):
-        for item in data:
-            if not isinstance(item, dict):
-                continue
-            desk = str(item.get("app") or item.get("desktop") or "").strip()
-            raw = str(item.get("name") or "").strip()
-            # 名字是「英文;中文」，取中文那一半当 name（她嘴上说的是中文）
-            parts = [p.strip() for p in raw.split(";") if p.strip()]
-            name = parts[-1] if parts else os.path.basename(desk).replace(".desktop", "")
-            if name or desk:
-                apps.append({"name": name, "exec": "", "desktop": desk})
-    else:
-        for token in re.split(r"[\s,;\n]+", str(text or "")):
-            token = token.strip().strip("\"'")
-            if not token:
-                continue
-            if token.endswith(".desktop"):
-                apps.append({"name": token[:-len(".desktop")], "exec": "", "desktop": token})
-            elif "/" in token and os.path.exists(token):
-                apps.append({"name": os.path.basename(token), "exec": token, "desktop": ""})
-    _APPS_MCP = apps
-    if apps:
-        log("[MCP] 本机没有软件清单，改用 MCP 给的 %d 条" % len(apps))
-    return apps
-
-
 def find_app(query):
     """按名字找客户端（先精确后模糊）。
 
-    清单归 网络梗库 插件（自动扫 .desktop），这里走能力表取；插件没装/没扫到
-    才退 MCP（那是「本机没 .desktop 体系」的兜底）。
+    清单归 网络梗库 插件（自动扫 .desktop），这里走能力表取。
     """
     keyword = str(query or "").strip().lower()
     if not keyword:
@@ -866,8 +816,6 @@ def find_app(query):
             apps = f() or []
     except Exception:                             # noqa: BLE001
         apps = []
-    if not apps:
-        apps = _apps_from_mcp()       # MCP 是「本机没 .desktop 体系」的兜底
     for app in apps:
         if keyword == str(app.get("name") or "").lower():
             return app

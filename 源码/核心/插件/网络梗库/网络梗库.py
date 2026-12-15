@@ -2602,7 +2602,7 @@ def maybe_send_sticker(kind, target_id, reply="", 平台="QQ"):
 
     平台：表情包是 image 段，只有真能发图的端点才发。抖音发不了图，image 段会被
     协议端降级成 "[图片]" 两个字发出去（就是那句"抖音一直发图片"）。
-    按 can_send_image 真实能力判（B 站能发图就照发），拿不到能力再按平台兜底。
+    按 can_send_image 真实能力判（B 站能发图就照发），拿不到能力就不发。
     """
     from 通道.消息通道 import 可发媒体
     if not 可发媒体("image"):

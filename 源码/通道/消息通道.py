@@ -117,27 +117,19 @@ IMG_CQ_RE = re.compile(r"\[CQ:image,[^\]]*?url=([^,\]]+)[^\]]*\]")
 def 可发媒体(种类):
     """当前这条线要发的端点，能不能真发这种媒体？'image' / 'record'。
 
-    问对面的 can_send_image / can_send_record（OneBot 标准能力口），按真实能力判——
-    抖音图/语音都不行、B 站能发图不能发语音、QQ 两个都要（但 QQ 协议端没实现这口）。
-    拿不到能力（接口没实现/端点不回）就回退到平台判断：只有 QQ 默认全支持。
-    别硬编码平台名 —— 加新平台时能力口答对了就自动适配。
+    问对面的 can_send_image / can_send_record（OneBot 标准能力口），按真实能力判。
+    拿不到能力就返回 False，不猜平台。
     """
     动作 = "can_send_image" if 种类 == "image" else "can_send_record"
-    try:
-        回 = onebot_api(动作)
-        if isinstance(回, dict):
-            data = 回.get("data") or {}
-            if "yes" in data:
-                return bool(data.get("yes"))
-    except Exception:                                            # noqa: BLE001
-        pass
-    # 能力口没答 → 只有 QQ 默认能发，其它（抖音/B站…）保守不发
-    try:
-        from 核心.框架.运行状态 import 端点当前 as _当前
-        条 = _当前() or {}
-        return str(条.get("平台") or "QQ").strip() == "QQ"
-    except Exception:                                            # noqa: BLE001
-        return True      # 连平台都问不到就别拦（宁可发失败也别静音）
+    回 = onebot_api(动作)
+    if not isinstance(回, dict) or not isinstance(回.get("data"), dict):
+        log("[媒体] 端点没回 %s 能力" % 动作)
+        return False
+    data = 回["data"]
+    if "yes" not in data:
+        log("[媒体] %s 回包缺 yes" % 动作)
+        return False
+    return bool(data.get("yes"))
 
 
 def segments_text(raw):
