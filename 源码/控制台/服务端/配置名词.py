@@ -31,8 +31,7 @@
 - 符号用 `|` 和「」；不用英文括号、不用波浪线。
 - 什么时候加：新配置键进了 yaml，就在这三张表里挑一张添一行。
   没添也不报错，界面上显示原键 + 小号原名，一眼能看出漏了。
-- 改名搬家的键（reply_* → 出话.*、rules.* → 各插件文件）要按**新路径**补一行，
-  旧路径那行留着不动 —— 老配置还能查到。
+- 改名搬家的键（reply_* → 出话.*、rules.* → 各插件文件）按**新路径**写一行。
 """
 
 # ---------------------------------------------------------------- 完整路径（优先）
@@ -74,17 +73,6 @@
     "group_at_only": "群里只 @ 才回",
     "group_memory": "群聊记忆",
     "concurrency": "同时处理几个会话",
-    "reply_hard_chars": "回复总字数上限",
-    "reply_piece_chars": "分段字数",
-    "reply_hard_messages": "连发条数上限",
-    "reply_split_douyin": "抖音也分条",
-    "reply_gate": "怎么定回不回", "reply_chance": "回话概率",
-    "reply_gate.private": "私聊回复", "reply_gate.group_at": "群里点名",
-    "reply_gate.group_free": "群里插话", "reply_gate.proactive": "主动开口",
-    "reply_gate.poke": "戳一戳",
-    "reply_quote_group": "群里引用回复",
-    "reply_quote_private": "私聊引用回复",
-    "reply_quote_streak_seconds": "连续引用窗口 秒",
     "weather_city": "天气城市",
     "memory_max_chars": "记忆字数上限",
     "memory_max_per_user": "记忆条数",
@@ -195,8 +183,6 @@
     "poke.random_cooldown_minutes": "随机戳间隔 分钟",
     "poke.only_friends": "只戳好友",
     "poke.groups": "随机戳哪些群",
-    # 打字延迟
-    "reply_delay.max": "最长打多久 秒",
     # 互动节制
     "interaction.auto_accept_friend": "自动同意好友",
     "interaction.cooldown_minutes": "对方不回就停 分钟",
@@ -285,15 +271,7 @@ _四字名 = {
     "名单.private_whitelist": "私聊准入",
     "名单.private_blacklist": "私聊禁入",
     "concurrency": "并发会话",
-    "reply_hard_chars": "回复字数",
-    "reply_piece_chars": "分段字数",
-    "reply_hard_messages": "连发条数",
-    "reply_split_douyin": "抖音也分条",
-    "reply_free_chance": "闲时回话概率",
     "group_interject.chance": "插话概率",
-    "reply_quote_group": "群里引用",
-    "reply_quote_private": "私聊引用",
-    "reply_quote_streak_seconds": "引用窗口",
     "interaction.auto_accept_friend": "自动同意",
     "interaction.cooldown_minutes": "不回就停",
     "interaction.burst_window_minutes": "连发窗口",
@@ -320,7 +298,6 @@ _四字名 = {
     "sticker.send_min_gap": "发送间隔",
     "sticker.allow_group": "群里能发",
     "sticker.allow_private": "私聊能发",
-    "reply_delay.max": "最长打字",
     "image.max_per_msg": "单条张数",
     "image.ocr": "认字开关",
     "image.ocr_max_per_msg": "识图张数",
@@ -464,8 +441,7 @@ _四字名 = {
     "情绪.凉得快慢": "凉得快慢", "情绪.疲惫恢复": "疲惫恢复",
     "情绪.开口基线": "开口基线", "情绪.信任起手": "信任起手",
     # ---- 2026-11-30 照 AstrBot 重组：reply_* / group_* 搬进 平台配置.yaml 的
-    # 出话 / 群聊 两段。旧键那几行留着不动（老配置还查得到），这里按新路径补一遍；
-    # 不补的话界面上只剩英文键（2026-12-05 用户点出来的就是这一页）。
+    # 出话 / 群聊 两段，这里按新路径列标签。
     "出话.hard_chars": "回复字数",
     "出话.piece_chars": "分段字数",
     "出话.hard_messages": "连发条数",
@@ -552,9 +528,6 @@ _四字名 = {
     "temperature": "采样温度", "thinking": "思考开关", "quick_thinking": "判定思考",
     "context_window_tokens": "窗口上限", "context_warn_ratio": "压缩阈值",
     "context_messages": "携带条数", "trigger_prefix": "触发前缀",
-    "reply_hard_chars": "回复总字数上限", "reply_piece_chars": "分段字数",
-    "reply_hard_messages": "连发条数上限", "reply_quote_group": "群里引用回复",
-    "reply_quote_private": "私聊引用回复", "reply_quote_streak_seconds": "连续引用窗口 秒",
     # 平台专属（照 AstrBot 的 platform_specific）：某一家独有的事
     "平台专属.抖音.split": "抖音也分条",
     "auto_accept_friend": "自动同意好友", "cooldown_minutes": "冷却 分钟",
@@ -584,7 +557,6 @@ _四字名 = {
     # 平台专属：某一家平台独有的事（照 AstrBot 的 platform_specific.lark/telegram/…）
     "平台专属": "平台专属",
     "基础": "基础设置", "顶层": "其它参数", "情绪": "情绪设置", "名单": "主人准入",
-    "reply_gate": "回话规则",
     "超时": "超时设置", "间隔": "间隔设置", "上限": "上限设置", "生活": "生活节奏",
     "目的": "目的设置", "记忆": "记忆设置", "人设": "人设设置",
     "模型": "对话模型",
@@ -594,7 +566,7 @@ _四字名 = {
     "agent": "自主操作", "paths": "路径设置",
     "auto": "主动行为", "auto_memory": "自动记忆", "group_interject": "群聊插话",
     "sticker": "表情设置", "voice": "语音设置", "diary": "日记设置", "poke": "戳人设置",
-    "reply_delay": "打字延迟", "interaction": "互动节制", "arbiter": "仲裁规则",
+    "interaction": "互动节制", "arbiter": "仲裁规则",
     "mcp": "外部工具", "learning": "学习设置", "watchdog": "进程守护", "self": "自我设定",
     "后端": "后端设置", "前端": "前端设置", "面板": "面板设置",
     "rules": "通用规则", "apps": "应用列表", "desc": "说明文字", "cats": "分类设置",
@@ -613,12 +585,6 @@ _四字名 = {
     "出话.gate.group_at_soft": ("预设", "模型判断"),
     "出话.gate.group_free": ("预设", "模型判断"),
     "出话.gate.poke": ("预设", "模型判断"),
-    # 老路径（reply_gate.X）也认，免得老配置没下拉
-    "reply_gate.private": ("预设", "模型判断"),
-    "reply_gate.group_at": ("预设", "模型判断"),
-    "reply_gate.group_free": ("预设", "模型判断"),
-    "reply_gate.proactive": ("预设", "模型判断"),
-    "reply_gate.poke": ("预设", "模型判断"),
     # 主动开口归 网络梗库 插件（她自己发起的网络动作）
     "网络梗库.主动.proactive_gate": ("预设", "模型判断"),
 

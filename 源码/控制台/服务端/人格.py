@@ -188,7 +188,6 @@ def 建(名, 名称="", 抄自="", 端口=0):
                     + "listen_host: 127.0.0.1\n"
                     + "listen_port: %d\n" % 口
                     + "listen_path: /onebot\n"
-                    + "主号: ''\n"
                     + "端点:\n")
 
     return {"人格": 名, "名称": str(名称 or "").strip() or 名,

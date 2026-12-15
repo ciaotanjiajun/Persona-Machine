@@ -326,7 +326,7 @@ from 通道.消息通道 import (send_notice, LAST_IMAGES,
     forward_text, save_incoming_files, save_incoming_images, save_incoming_videos,
     input_status, segments_text, send_image,
     send_text,
-    set_signature, tidy_text, trim_human,
+    set_signature, trim_human,
     )
 
 def status_text():
@@ -715,17 +715,15 @@ def _write_diary(uid, hist, reason):
     )
     # 日记写多长是她自己的事，不设字数；这里只是接口的令牌上限
     raw = (llm_quick(prompt, max_tokens=3000, temperature=0.8) or "").strip()
-    raw = re.sub(r"^```[a-zA-Z]*\s*|```$", "", raw, flags=re.M).strip()
-    page, text = None, ""
-    try:                      # AI 直接给的带注释 YAML：能解析就用原文写盘
+    try:                      # AI 直接给的带注释 YAML：必须是带 text 的对象
         doc = _YAML.load(raw)
-        if isinstance(doc, dict) and str(doc.get("text") or "").strip():
-            text = str(doc["text"]).strip()
-            page = raw
     except Exception:
-        pass
-    if not text:
-        text = tidy_text(raw).strip().strip("\"「」")
+        doc = None
+    if not (isinstance(doc, dict) and str(doc.get("text") or "").strip()):
+        log("[日记] 模型给的不是带 text 的 YAML，跳过")
+        return
+    text = str(doc["text"]).strip()
+    page = raw
     if len(text) < 30:
         log("[日记] 生成太短，跳过")
         return
@@ -742,10 +740,6 @@ def _write_diary(uid, hist, reason):
         os.makedirs(page_dir, exist_ok=True)
         page_path = os.path.join(page_dir, time.strftime("%Y%m%d-%H%M%S",
                                                          time.localtime(ts)) + ".yaml")
-        if not page:
-            page = ("# %s · 心情：未记\ndate: \"%s\"\ntext: |-\n%s"
-                    % (entry["date"], entry["date"],
-                       "\n".join("  " + ln for ln in text.split("\n"))))
         yaml_write_raw(page_path, page)
     except Exception as e:
         log("[日记] 写原样页面失败: %s" % e)
