@@ -119,21 +119,6 @@ def save_memory():
 #   keep —— "重要性保护"：约定、雷区、称呼、忌讳这类，时间冲不掉
 PERMANENT_TAGS = ("permanent", "modern_knowledge", "keep")
 
-# 什么算"重要到不该被时间冲掉"：约定、雷区、称呼、忌讳、身体/家庭这类。
-# 只是关键词兜底，命中就给她打 keep 标签；判断不了也没关系，走正常老化。
-KEEP_HINTS = (
-    "答应", "约定", "说好", "约好", "以后", "下次", "别再", "不许", "不要提",
-    "不喜欢", "讨厌", "怕", "忌口", "过敏", "不能吃", "雷区", "别提",
-    "生日", "名字", "叫我", "他叫", "她叫", "外号", "昵称", "称呼",
-    "习惯", "脾气", "家人", "爸妈",
-    "工作", "上班", "考试", "面试", "生病", "吃药", "吃药",
-)
-
-
-def looks_important(text):
-    t = str(text or "")
-    return any(w in t for w in KEEP_HINTS)
-
 
 # 档位的人话名字：state 数字在文件里不好读，落盘时顺手写一个「档位」字段
 LEVEL_LABEL = {0: "S0 原文", 1: "S1 摘要（忘细节）",
@@ -212,8 +197,6 @@ def add_memory(qq, text, cap=None, tags=None, hits=None):
                  "hits": int(hits or 0), "state": 0,
                  "due_at": now + _days("一级天数") * 86400}
         tags = list(tags or [])
-        if not tags and looks_important(text):
-            tags = ["keep"]                       # 约定/雷区/称呼：时间冲不掉
         # 记来源：主人亲口说的更该被想起来，召回时加权；别人说的照原样。
         # 这里只是给记忆打个「这是主人」的标，手头没 event/平台，跨平台认一下没大碍
         # （真人判定在对话主线里是 is_admin 带平台锁定的）。
