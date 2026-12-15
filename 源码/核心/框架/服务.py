@@ -69,6 +69,15 @@ def 注册服务(名: str, 函: Callable, 线程名: str = "", 插件名: str = 
     return 函
 
 
+def 登记远程(名: str, 线程名: str, 插件名: str):
+    """宿主进程里的服务在主进程这边只登记（线程跑在宿主里）。"""
+    old = 服务表.get(名)
+    if old:
+        old["停止"].set()
+    服务表[名] = {"函": None, "线程名": 线程名 or 名, "插件": str(插件名),
+                  "停止": threading.Event(), "线程": None, "已起": True, "远程": True}
+
+
 def 停用插件(插件名: str) -> int:
     n = 0
     for item in 服务表.values():
@@ -80,7 +89,7 @@ def 停用插件(插件名: str) -> int:
 
 def 拉起(名: str) -> bool:
     item = 服务表.get(名)
-    if not item or item["已起"]:
+    if not item or item["已起"] or item.get("函") is None:
         return False
     if item["插件"] and _插件启用.get(item["插件"]) is False:
         return False
