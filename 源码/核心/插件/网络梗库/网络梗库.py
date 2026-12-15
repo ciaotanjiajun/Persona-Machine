@@ -16,14 +16,18 @@ import sqlite3
 import random
 import threading
 from 核心.框架.密钥 import 取密钥
-from 核心.框架.运行状态 import CFG, STICKER_LAST, log, 机器根, _data_path, yaml_dump, yaml_load, AUTO_LIKE_HIST, GLOBAL, GROUP_RECENT, HELP_STATE, SESSIONS, SESS_LOCK, cfg_get, check_can_trigger, rules_prompt, set_active_lock, touch_qzone
+from 核心.框架.运行状态 import CFG, STICKER_LAST, log, 机器根, _data_path, yaml_dump, yaml_load, AUTO_LIKE_HIST, GLOBAL, GROUP_RECENT, HELP_STATE, SESSIONS, SESS_LOCK, cfg_get, check_can_trigger, rules_prompt, set_active_lock, touch_qzone, TS_FMT
 from 系统 import 桌面能力 as gui
 from 核心.框架.指令解析 import find_app, gui_action, gui_help, is_browser_intent, local_client_for
 from 系统.桌面能力 import app_pids, close_local_app, focus_window_of, open_local_app_ex
 from 通道.消息通道 import friend_uins, get_self_qq, onebot_api, send_image, send_text, tidy_text, post_qzone
 from 核心.框架.对话大脑 import llm_quick, llm_chat
-from 核心.插件.记忆学习.记忆学习 import _tokenize, MEMORY, DIARY
-from 核心.插件.生活现场.生活现场 import current_activity
+from 核心.框架.扩展接口 import 模块 as _扩展模块_25
+_tokenize = getattr(_扩展模块_25('记忆学习'), '_tokenize')
+MEMORY = getattr(_扩展模块_25('记忆学习'), 'MEMORY')
+DIARY = getattr(_扩展模块_25('记忆学习'), 'DIARY')
+from 核心.框架.扩展接口 import 模块 as _扩展模块_26
+current_activity = getattr(_扩展模块_26('生活现场'), 'current_activity')
 from 核心.框架.模型判断 import want_picture as _want_picture
 
 
@@ -1118,7 +1122,8 @@ def do_auto_qzone_browse():
             log("[动态] 好友动态 %d 条，另外读到 %d 条群友说说" % (len(feeds), len(extra)))
     log("[动态] 刷到 %d 条好友动态（可点赞 %d 条）" % (len(feeds), len(cand)))
     try:
-        from 核心.插件.记忆学习.记忆学习 import record
+        from 核心.框架.扩展接口 import 模块 as _扩展模块_1121
+        record = getattr(_扩展模块_1121('记忆学习'), 'record')
         # 自己发的说说、空内容都由 learning_engine.record() 统一排掉，这里不再重复过滤
         for f in feeds:
             record("feed", "%s：%s" % (f.get("nickname") or f.get("uin"),
@@ -1437,7 +1442,8 @@ def _do_bili_play(owner, used=0):
     add_explore({"ts": time.time(),
                  "summary": "刷 B 站：%s（%s）" % (标题[:30], "、".join(做) or "只看了看")})
     try:
-        from 核心.插件.情绪引擎.情绪引擎 import cheer_up
+        from 核心.框架.扩展接口 import 模块 as _扩展模块_1440
+        cheer_up = getattr(_扩展模块_1440('情绪引擎'), 'cheer_up')
         cheer_up("在 B 站刷到有意思的东西")
     except Exception:                                  # noqa: BLE001
         pass
@@ -1572,7 +1578,9 @@ def do_auto_play():
         PLAY_SESSION["running"] = False
         GLOBAL["last_play"] = time.time()
         try:                    # 玩完记一笔：这一件事本身也会进情绪结算
-            from 核心.插件.情绪引擎.情绪引擎 import feel as _feel, feels as _feels_now
+            from 核心.框架.扩展接口 import 模块 as _扩展模块_1575
+            _feel = getattr(_扩展模块_1575('情绪引擎'), 'feel')
+            _feels_now = getattr(_扩展模块_1575('情绪引擎'), 'feels')
             _before = _feels_now()
             _feel("闷", -35, "窝着看了会儿东西")
             _feel("累", -20, "歇了一阵")
@@ -1646,7 +1654,9 @@ def _do_auto_play():
     apps = ["%s（%s）" % (n, d or "用途不明") for n, d in pairs]
 
     try:                                          # 给模型一点当下的处境做参照
-        from 核心.插件.情绪引擎.情绪引擎 import mood_now, situation
+        from 核心.框架.扩展接口 import 模块 as _扩展模块_1649
+        mood_now = getattr(_扩展模块_1649('情绪引擎'), 'mood_now')
+        situation = getattr(_扩展模块_1649('情绪引擎'), 'situation')
         _sit = situation()
         phase_txt = {"busy": "正忙", "sleep": "在睡觉"}.get(_sit.get("phase"), "闲着")
         mood_txt = {"normal": "心情不错", "angry": "在生闷气",
@@ -1906,7 +1916,8 @@ def _do_auto_play():
                  "summary": "%s（浏览 %d 屏）" % (summary, max(1, len(seen)))})
     n = _play_add()
     try:                                          # 自己逛到好玩的东西，情绪跟着好起来
-        from 核心.插件.情绪引擎.情绪引擎 import cheer_up
+        from 核心.框架.扩展接口 import 模块 as _扩展模块_1909
+        cheer_up = getattr(_扩展模块_1909('情绪引擎'), 'cheer_up')
         cheer_up("自己冲浪看到好玩的东西")
     except Exception as e:                        # noqa: BLE001
         log("[冲浪] 情绪恢复失败：%s" % e)
@@ -2015,7 +2026,8 @@ def do_auto_douyin():
     add_explore({"ts": time.time(),
                  "summary": "刷抖音：%s" % str(条.get("文案") or "")[:30]})
     try:
-        from 核心.插件.情绪引擎.情绪引擎 import cheer_up
+        from 核心.框架.扩展接口 import 模块 as _扩展模块_2018
+        cheer_up = getattr(_扩展模块_2018('情绪引擎'), 'cheer_up')
         cheer_up("在抖音刷到有意思的东西")
     except Exception:                                  # noqa: BLE001
         pass
@@ -2748,7 +2760,8 @@ def do_auto_qzone():
     material = today_material(owner)
     if not material:                     # 今天没日记没记忆没聊过：那就照她此刻的日子写
         try:
-            from 核心.插件.生活现场.生活现场 import life_block as _life
+            from 核心.框架.扩展接口 import 模块 as _扩展模块_2751
+            _life = getattr(_扩展模块_2751('生活现场'), 'life_block')
             material = (_life() or "").strip()
         except Exception:                # noqa: BLE001
             material = ""
@@ -2758,7 +2771,8 @@ def do_auto_qzone():
     if act_now:
         act_line = "你此刻正在：%s\n" % act_now.get("title")
     try:
-        from 核心.插件.情绪引擎.情绪引擎 import situation
+        from 核心.框架.扩展接口 import 模块 as _扩展模块_2761
+        situation = getattr(_扩展模块_2761('情绪引擎'), 'situation')
         act_line += "你现在的心情：%s\n" % (situation().get("mood") or "normal")
     except Exception:                    # noqa: BLE001
         pass
@@ -2798,7 +2812,8 @@ def do_auto_qzone():
             qz_history_add("qzone", "", text)                   # 记一笔：下次别再说同一件事
         except Exception as e:                        # noqa: BLE001
             log("[自动] 记下这次说说失败: %s" % e)
-        from 核心.插件.定时维护.定时维护 import mark_auto_last      # 这笔账归调度模块
+        from 核心.框架.扩展接口 import 模块 as _扩展模块_2801
+        mark_auto_last = getattr(_扩展模块_2801('定时维护'), 'mark_auto_last')
         mark_auto_last("qzone")
         set_active_lock()
     log("[自动] 发说说%s（%d 字%s）：%s" % (

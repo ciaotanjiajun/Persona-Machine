@@ -264,13 +264,16 @@ def poll_once():
 
 
 def request_loop():
-    while True:
+    from 核心.框架.服务 import 继续运行, 等待
+    while 继续运行():
         try:
-            time.sleep(float(cfg_get("好友关系.申请轮询秒")))
+            if not 等待(float(cfg_get("好友关系.申请轮询秒"))):
+                break
             poll_once()
         except Exception as e:                        # noqa: BLE001
             log("[好友] 轮询出错: %s" % e)
-            time.sleep(60)
+            if not 等待(60):
+                break
 
 
 # ================================================================

@@ -16,7 +16,7 @@ import time
 from contextlib import contextmanager
 
 from 核心.框架.运行状态 import (cfg_get, 设当前号, 设平台, 端点表, log,
-                           _data_path)
+                           _data_path, TS_FMT)
 from 通道.配额账本 import 每日配额
 
 状态路径 = _data_path("抖音状态.yaml")

@@ -16,7 +16,7 @@
 
 协议端只是把软件的接口翻成 OneBot 递给机器人，它不该知道记忆、人设、情绪这些东西；
 反过来，机器人也不该知道底下的协议端是自研的还是别家的 —— 对它来说只有一张**端点表**
-（`数据/<人格>/网络配置.yaml` 的 `端点:`，一个号一段：uin / 地址 / token）。
+（`数据/人格/<人格>/网络配置.yaml` 的 `端点:`，一个号一段：uin / 地址 / token）。
 两边各自一个网页，各自读自己那一半的文件，谁也不 import 谁。
 
 ## 为什么不 import 机器/核心/运行状态.py
@@ -67,6 +67,9 @@ Bot根 = os.path.dirname(机器根)                              # Bot（它旁�
 
 单元 = "persona-machine"          # 机器人自己的 systemd 单元：面板说的「在跑」就是它
 配置件 = os.path.join(本层, "控制台配置.yaml")
+
+# 跟 核心/框架/运行状态.TS_FMT 同款。本文件不 import 运行状态（一 import 就清临时文件），本地抄一份。
+TS_FMT = "%Y-%m-%d %H:%M:%S"
 
 # ---------------------------------------------------------------- 自己带的共用件
 # 机器人控制台**不 import 连接侧任何东西**：两个项目是独立的，只走 HTTP 说话。
@@ -356,7 +359,7 @@ def 服务概况(单元名=单元):
 def 默认人格():
     """主单元（ExecStart 里没带 --人格 的那种）实际跑的是谁。
 
-    现在网络配置.yaml 按人格分了（数据/<人格>/网络配置.yaml），进程也由 --人格 启动；
+    现在网络配置.yaml 按人格分了（数据/人格/<人格>/网络配置.yaml），进程也由 --人格 启动；
     这里只在「没带 --人格」时兜底，看第一个有数据的目录。
     """
     名们 = 人格们()
@@ -396,12 +399,32 @@ def 单元活(单元名):
         return False
 
 
+def _实例单元名(模板, 人):
+    """模板实例的 systemd 单元名（不带 .service）。**中文必须转义**：
+    `systemctl` 不认 `persona-machine@伊蕾娜` → 要 `persona-machine@\\xe4\\xbc...` 这种。
+
+    用 systemd-escape 拿正式名（跟 systemctl 自己说的是同一个）；拿不到就退回原名。
+    """
+    名 = str(人 or "").strip()
+    if not 名:
+        return 模板
+    try:
+        完 = subprocess.run(["systemd-escape", "--template=%s@.service" % 模板, 名],
+                            capture_output=True, text=True, timeout=5)
+        出 = (完.stdout or "").strip()
+        if 完.returncode == 0 and 出.endswith(".service"):
+            return 出[:-8]
+    except Exception:  # noqa: BLE001
+        pass
+    return "%s@%s" % (模板, 名)
+
+
 def 机器人单元(人格名=""):
     """这个人格该由哪个 unit 管 —— 一个人格一个进程，别再一律用主单元。
 
     判据跟连接侧 协议端单元() 一个思路：**主单元的 ExecStart 里带的 `--人格 X`
     是不是它**。是 → persona-machine；不是（或者主单元压根没带参数、跑的是别人）→
-    persona-machine@<人格> 实例，端口/数据/端点全在它自己的 数据/<人格>/ 里。
+    persona-machine@<人格> 实例，端口/数据/端点全在它自己的 数据/人格/<人格>/ 里。
     """
     人 = str(人格名 or "").strip() or 默认人格()      # 没说是谁就按默认那个人格算
     if not 人:
@@ -415,8 +438,8 @@ def 机器人单元(人格名=""):
         文 = ""
     m = re.search(r"--人格[\s=]+(\S+)", 文)
     if m:
-        return "persona-machine" if m.group(1).strip("'\"") == 人 else "persona-machine@%s" % 人
-    return "persona-machine" if 人 in ("", 默认人格()) else "persona-machine@%s" % 人
+        return "persona-machine" if m.group(1).strip("'\"") == 人 else _实例单元名("persona-machine", 人)
+    return "persona-machine" if 人 in ("", 默认人格()) else _实例单元名("persona-machine", 人)
 
 
 def 运行中的人格():
@@ -483,6 +506,25 @@ def 网络配置路(人格名=""):
         return 新
     旧 = os.path.join(人格根, "网络配置.yaml")
     return 旧 if os.path.isfile(旧) else 新
+
+
+def _机器人内部(人格名, 内容, 超时=20):
+    """控制台 → 机器人本体 的内部命令（POST http://127.0.0.1:<listen_port>/内部/插件）。
+
+    控制台和机器人是两个进程：插件加载器只在机器人进程里（实例/能力/服务都在那儿）。
+    热重载、删完卸下，都得让机器人自己去做 —— 以前在控制台进程里 取加载器(None).重载()
+    拿的是个空加载器，永远失败。返回它的回包 dict。
+    """
+    口 = int((读状态(网络配置路(人格名)) or {}).get("listen_port") or 0)
+    if not 口:
+        raise RuntimeError("没找到「%s」的 listen_port" % (人格名 or "?"))
+    import urllib.request as _rq
+    请求 = _rq.Request(
+        "http://127.0.0.1:%d/internal/plugins" % 口,
+        data=json.dumps(内容, ensure_ascii=False).encode("utf-8"),
+        headers={"Content-Type": "application/json"}, method="POST")
+    with _rq.build_opener(_rq.ProxyHandler({})).open(请求, timeout=超时) as 回:
+        return json.loads(回.read().decode("utf-8"))
 
 
 def 端点表(人格名=""):
@@ -811,7 +853,7 @@ def 她的记忆数(名):
     私 = _记文件(_人格目录(名, "对话", "私聊全档.jsonl"))
     学 = 读状态(_人格目录(名, "配置", "自动维护", "学习卡片.yaml"))
     样 = 学.get("samples") if isinstance(学.get("samples"), list) else []
-    经 = 读状态(os.path.join(数据根, "学习经验.yaml"))
+    经 = 读状态(_人格目录(名, "配置", "自动维护", "学习经验.yaml"))
     课们 = 经.get("lessons") if isinstance(经.get("lessons"), list) else []
     维 = 读状态(_人格目录(名, "配置", "自动维护", "维护状态.yaml"))
     原稿 = 0
@@ -857,7 +899,7 @@ def 概览(要求人格=""):
 def 平台页(要求人格=""):
     """平台：机器人自己怎么被连上（这是它唯一知道的「协议端」信息）。
 
-    一个号一段：uin / 地址 / token 全在 数据/<人格>/网络配置.yaml 里。
+    一个号一段：uin / 地址 / token 全在 数据/人格/<人格>/网络配置.yaml 里。
     底下是自研还是别家的协议端，这里一个字都不提，也不用提：OneBot 就是全部。
     「主号 + 端点」由端点编辑器管（那是结构化的一段），监听口那几个平铺键走字段表。
     """
@@ -920,7 +962,7 @@ def _模型接口(要求人格="", 址="", 模型="", 密钥=""):
     址 = str(址 or "").strip() or str(深.get("base_url") or "").strip()
     模 = str(模型 or "").strip() or str(深.get("model") or "").strip()
     if not 密钥:
-        密 = 读状态(os.path.join(数据根, "密钥配置.yaml"))
+        密 = 读状态(os.path.join(配置根, "密钥配置.yaml"))
         密钥 = str((密 or {}).get("brain_key") or "") if isinstance(密, dict) else ""
     return 看, 址.rstrip("/"), 模, str(密钥 or "").strip()
 
@@ -1010,16 +1052,17 @@ def 模型页(要求人格=""):
     名们 = 人格们()
     看 = 选人格(要求人格, 名们)
     模路 = _人格目录(看, "配置", "人工维护", "模型配置.yaml")
-    密路 = os.path.join(数据根, "密钥配置.yaml")
+    密路 = os.path.join(配置根, "密钥配置.yaml")
     深 = 读状态(模路)
     深 = _模型段(深)
 
-    # key 不回真值：给出前 6 后 4 的掩码，前端那个框留空＝不改
+    # key 不回真值：只给前 6 后 4 的掩码 + 已配置/未配置，`值` 一律清空
+    # （前端那个框留空＝不改；真值要是跟着 JSON 下发，掩码就白做了）
     密 = []
     for 字 in 扫参数(密路):
         值 = str(字.get("值") or "")
-        字 = dict(字, 密=True, 掩=(值[:6] + "…" + 值[-4:]) if len(值) > 12 else ("已配置" if 值 else "未配置"))
-        密.append(字)
+        掩 = (值[:6] + "…" + 值[-4:]) if len(值) > 12 else ("已配置" if 值 else "未配置")
+        密.append(dict(字, 值="", 密=True, 掩=掩))
     # 服务商那一块：接口地址与模型名这两行不走通用字段表（哪儿都是同一个键，
     # 摆两处就成「一个东西两个入口」，用户为这个说过好几次）。所以从字段里剔掉，
     # 交给页面上那张「服务商」卡：地址 / 模型名 / 拉模型 / 试连通 / 保存。
@@ -1051,7 +1094,7 @@ def 模型页(要求人格=""):
 
 
 def _搬走人格(名):
-    """把 数据/<名>/ 整个挪进 备份/<时间>/删除人格/<名>/，并停掉她那个单元。
+    """把 数据/人格/<名>/ 整个挪进 备份/<时间>/删除人格/<名>/，并停掉她那个单元。
 
     为什么是挪不是删：人设、记忆、日记、情绪全在这一个目录里，删了拿不回来。
     挪走之后 人格们() 立刻看不见她（页面刷新就没了），要找回就把目录搬回来。
@@ -1059,7 +1102,7 @@ def _搬走人格(名):
     import shutil
     from 人格 import _查名            # 人格名校验（挡 / \ .. 和 . 开头，防路径穿越）
     名 = _查名(名)                    # 不校验的话 `名=../..` 能把整个 数据根 搬进备份
-    目 = os.path.join(数据根, 名)
+    目 = os.path.join(人格根, 名)
     if not os.path.isdir(目):
         raise RuntimeError("没有这个人格目录：%s" % 目)
     行 = []
@@ -1078,6 +1121,25 @@ def _搬走人格(名):
     行.append("已把 %s 挪到 %s（人设、记忆、日记都在里面，要找回搬回来就行）" % (目, 到))
     行.append("连接那边的号没动：号是平铺的，跟人格没有对应关系")
     return "\n".join(行)
+
+
+def 人格运行(名, 开=True):
+    """起/停一个人格那个 systemd 单元（一人格一进程）。
+
+    主单元（persona-machine）跑的是主单元 ExecStart 里 --人格 写的那个；
+    其他人格走 persona-machine@<转义名> 模板单元（~/.config/systemd/user/persona-machine@.service）。
+    """
+    名 = str(名 or "").strip()
+    if 名 not in 人格们():
+        raise RuntimeError("没有这个人格：%s" % 名)
+    单元 = 机器人单元(名)
+    动作 = "start" if 开 else "stop"
+    完 = subprocess.run(["systemctl", "--user", 动作, "%s.service" % 单元],
+                        capture_output=True, text=True, timeout=90)
+    if 完.returncode != 0:
+        raise RuntimeError("systemctl %s %s 失败：%s"
+                           % (动作, 单元, ((完.stderr or "") + (完.stdout or "")).strip()[:300]))
+    return "%s %s（%s）" % ("已启动" if 开 else "已停止", 名, 单元)
 
 
 def 人格页(要求人格=""):
@@ -1101,7 +1163,7 @@ def 人格页(要求人格=""):
     # 每个人格一句话状态：建好了但还没跑过的（没 记忆/ 没 配置/），人设页是空的，
     # 页面得说清「这是新建的，去填人设 / 去连接控制台配号」，别让人以为页坏了。
     状态 = [{"名": n,
-             "有数据": os.path.isdir(os.path.join(数据根, n, "配置")),
+             "有数据": os.path.isdir(os.path.join(人格根, n, "配置")),
              "在跑": 单元活(机器人单元(n))} for n in 名们]
     return {"ok": True, "看的": 看, "人格们": 名们, "状态": 状态,
             # 「创建人格」要照着现成的抄一份配置，能抄谁由后端给（数据目录里真有三份配置的人）
@@ -1154,17 +1216,17 @@ def 记忆页(要求人格="", 条数=40):
                 日们.append({"qq": str(qq), "ts": _时刻(条.get("ts")),
                              "text": str(条.get("text") or "")[:400]})
     日们.sort(key=lambda x: x["ts"], reverse=True)
-    # 学习分两处：
-    #   samples（人格目录里）：攒着还没总结的聊天样本，总结完就清空 → 通常是个位数或 0；
-    #   lessons（数据/学习经验.yaml）：她真正攒下来的经验条，跟账号无关、全账号共用。
+    # 学习分两处（都在人格目录里）：
+    #   samples（学习卡片.yaml）：攒着还没总结的聊天样本，总结完就清空 → 通常是个位数或 0；
+    #   lessons（配置/自动维护/学习经验.yaml）：她真正攒下来的经验条，一人格一份。
     # 界面上「学到的」看的是后者 —— 前者清空后它才是留下来的东西。
-    经 = 读状态(os.path.join(数据根, "学习经验.yaml"))
+    经 = 读状态(_人格目录(看, "配置", "自动维护", "学习经验.yaml"))
     课们 = 经.get("lessons") if isinstance(经.get("lessons"), list) else []
     课们 = [x for x in 课们 if isinstance(x, dict)]
     课们.sort(key=lambda x: (float(x.get("conf") or 0), int(x.get("seen") or 0)),
               reverse=True)
     学们 = [{"text": str(x.get("text") or "")[:220],
-             "来源": str(x.get("kind") or ""),
+             "来源": str(x.get("source") or x.get("kind") or ""),
              "见": int(x.get("seen") or 0),
              "把握": x.get("conf"),
              "记于": _时刻(x.get("born"))}
@@ -1830,9 +1892,9 @@ def _备一份(路径, 原):
         pass
 
 
-# 能改的文件：机器级（数据/*.yaml）与人格级（数据/<人格>/配置/人工维护/*.yaml）。
+# 能改的文件：机器级（数据/配置/*.yaml）与人格级（数据/人格/<人格>/配置/人工维护/*.yaml）。
 # 只认白名单：路径全靠前端传，绝不用文件名拼路径（防穿目录）。
-# 网络配置**不在这里**：它按人格分了（数据/<人格>/网络配置.yaml），走 档="网络"。
+# 网络配置**不在这里**：它按人格分了（数据/人格/<人格>/网络配置.yaml），走 档="网络"。
 机器件 = ("参数配置.yaml", "通用规则.yaml", "软件清单.yaml", "密钥配置.yaml")
 
 
@@ -1852,7 +1914,7 @@ def 定位文件(档, 名, 人格=""):
     if 档 == "机器":
         if 名 not in 机器件:
             raise ValueError("机器级只有这几份能改：%s" % "、".join(机器件))
-        路 = os.path.join(数据根, 名)
+        路 = os.path.join(配置根, 名)
     else:
         名们 = 人格们()
         看 = 选人格(人格, 名们)
@@ -1883,7 +1945,7 @@ def 参数页(要求人格=""):
     for 件, 标 in (("参数配置.yaml", "机器参数"),
                    ("通用规则.yaml", "通用规则"),
                    ("软件清单.yaml", "软件清单")):
-        路 = os.path.join(数据根, 件)
+        路 = os.path.join(配置根, 件)
         if os.path.isfile(路):
             出.append({"文件": 件, "档": "机器", "人格": "", "标题": 标,
                        "改于": time.strftime("%m-%d %H:%M",
@@ -2284,15 +2346,45 @@ def 导入插件(内容=None, 链接=None, 文件名=""):
 
 
 def 删除插件(路径):
-    """删一个插件。只要在 核心/插件/ 里就能删（一视同仁，她出厂的也能删）。"""
+    """删一整个插件（= 核心/插件/ 下那一个目录）。
+
+    控制台交上来的是列表里某一行的 .py 路径 —— 按它找到所属插件目录，整个目录删
+    （plugin.json、所有 .py、__pycache__ 一起走）。以前只 os.remove 那一个 .py：
+    指令面板 20 个文件只删掉 1 个，插件还半死着。一视同仁，她出厂的也能删。
+
+    返回的 "名" 是 plugin.json 里的插件名 —— 删完要让机器人进程把它卸下（服务端来叫）。
+    """
+    import shutil
     路 = os.path.realpath(str(路径 or ""))
     根 = os.path.realpath(_插件根())
     if not 路.startswith(根 + os.sep):
         raise ValueError("只能删 核心/插件/ 里的插件")
-    if not os.path.isfile(路):
+    if not os.path.exists(路):
         raise ValueError("没这个文件")
-    os.remove(路)
-    return {"ok": True, "输出": "已删除：%s" % os.path.basename(路)}
+    相 = os.path.relpath(路, 根).split(os.sep)
+    目 = os.path.join(根, 相[0]) if 相 and 相[0] not in ("", ".") else ""
+    if not 目 or not os.path.isdir(目):
+        raise ValueError("找不到插件目录：%s" % (目 or 路))
+    名 = ""
+    try:
+        with open(os.path.join(目, "plugin.json"), encoding="utf-8") as f:
+            名 = str((json.load(f) or {}).get("名") or "").strip()
+    except Exception:  # noqa: BLE001
+        名 = ""
+    名 = 名 or os.path.basename(目)
+    shutil.rmtree(目)
+    # 插件状态表里的老键也清掉（不然换回来的时候状态还是旧那份）
+    try:
+        状态路 = os.path.join(配置根, "插件状态.json")
+        with open(状态路, encoding="utf-8") as f:
+            状态 = json.load(f) or {}
+        if isinstance(状态, dict) and 状态.pop(名, None) is not None:
+            with open(状态路, "w", encoding="utf-8") as f:
+                json.dump(状态, f, ensure_ascii=False, indent=2)
+    except Exception:  # noqa: BLE001
+        pass
+    return {"ok": True, "输出": "已删除整个插件目录：%s（%s）" % (os.path.basename(目), 名),
+            "名": 名, "目录": 目}
 
 
 # ---------------------------------------------------------------- 容量
@@ -2352,7 +2444,7 @@ def 容量页():
       "夜间维护按「记忆.一级天数」自己清")
     加("events.jsonl", os.path.join(日志根, "events.jsonl"), "收到的原始事件", False,
       "同上，归它自己清")
-    加("记忆向量", os.path.join(数据根, 当前人格() or "", "缓存"), "语义检索的向量",
+    加("记忆向量", _人格目录(当前人格(), "缓存"), "语义检索的向量",
       False, "重建很便宜，但没必要")
     加("媒体", 媒体根, "收到的图片文档", False, "她发过的东西，删了她就找不到了")
     备们 = _备份目录们()
@@ -2508,6 +2600,7 @@ def 日志页(源="运行日志", 行数=300, 筛="", 人格名="", 平台名="�
     return {"ok": True, "源": 源, "源们": list(日志源), "行": 行们,
             "行数": len(行们), "筛后": len(行们) != 总, "原行数": 总,
             "平台": 平台名, "平台们": list(平台们),
+            "人格": 人格名, "人格们": 人格们(),
             # 筛选芯片那份清单也从这儿念：前端别自己再抄一遍词表
             "筛们": [{"值": v, "字": n} for v, n in 筛词们],
             "平台可切": 源 in ("运行日志", "事件流"), "未标": 未标}
@@ -2977,7 +3070,7 @@ def 网页(端口=0, 地址="", 开浏览器=True):
 
             if 路 == "/api/persona":
                 # 建一个人格。**建人格只在机器人这边**：人格是「她是谁」，不是「她怎么被连上」。
-                # 只落 机器/数据/<名>/ 一份目录，规则在 机器/控制台/人格.py；
+                # 只落 机器/数据/人格/<名>/ 一份目录，规则在 机器/控制台/服务端/人格.py；
                 # 号是连接的事（平铺在 数据/账号/），建完去连接控制台「加一个号」。
                 try:
                     造 = 人格共享.建(体.get("名") or "", 名称=体.get("名称") or "",
@@ -2996,6 +3089,19 @@ def 网页(端口=0, 地址="", 开浏览器=True):
                 return self._回(json.dumps(
                     {"ok": True, "输出": "\n".join(段), "造的": 造,
                      "人格": 人格页(造["人格"])}, ensure_ascii=False, default=str))
+
+            if 路 == "/api/persona-run":
+                # 起/停一个人格（一人格一进程：主单元 or persona-machine@<名> 模板实例）
+                try:
+                    名 = str(体.get("名") or 体.get("人格") or "").strip()
+                    输出 = 人格运行(名, bool(体.get("开", True)))
+                except Exception as e:  # noqa: BLE001
+                    return self._回(json.dumps(
+                        {"ok": False, "message": "%s: %s" % (type(e).__name__, e)},
+                        ensure_ascii=False))
+                return self._回(json.dumps(
+                    {"ok": True, "输出": 输出, "人格": 人格页(名)},
+                    ensure_ascii=False, default=str))
 
             if 路 == "/api/persona-delete":
                 # 删一个人格 = 把它那整份数据目录挪进 备份/，**不是 rm**：
@@ -3082,30 +3188,40 @@ def 网页(端口=0, 地址="", 开浏览器=True):
             if 路 == "/api/plugins/delete":
                 try:
                     出 = 删除插件(体.get("路径") or "")
+                    # 文件删了只是磁盘上没了 —— 机器人进程里那个实例还在。
+                    # 让它把「卸下」这个插件（实例/能力/服务/导出/模块缓存全摘），别人不动。
+                    卸 = []
+                    for 人 in 运行中的人格():
+                        try:
+                            回 = _机器人内部(人, {"动作": "卸下", "名": 出.get("名") or ""})
+                            卸.append("%s：%s" % (人, 回.get("输出") or 回.get("message") or "?"))
+                        except Exception as e:  # noqa: BLE001
+                            卸.append("%s：卸下没成（%s）" % (人, e))
+                    if 卸:
+                        出["输出"] = "%s；%s" % (出.get("输出") or "", "；".join(卸))
                 except Exception as e:  # noqa: BLE001
                     return self._回(json.dumps(
                         {"ok": False, "message": "%s: %s" % (type(e).__name__, e)},
                         ensure_ascii=False))
                 return self._回(json.dumps(出, ensure_ascii=False, default=str))
             if 路 == "/api/plugins/reload":
-                # 热重载一个插件：走机器人进程里那个加载器（改完文件不用重启整机）
+                # 热重载一个插件：**机器人进程里**那个加载器才作数（控制台是另一个进程）。
+                # 走 127.0.0.1:<listen_port>/内部/插件 的内部命令，让机器人自己 reload。
                 try:
-                    名 = 体.get("名") or ""
-                    # 控制台是另一进程，重载要机器人那边做：发一个「内部信号」最稳的是
-                    # 写插件状态 + 让机器人自己 reload。这里退一步：把文件重写时间戳摸一下
-                    # 不够，就直接告诉用户「重启生效」，热重载由机器人「插件」指令做。
-                    # 为不骗人，能真重载就真重载：如果控制台和机器人同进程（少见）才直接 reload。
-                    from 核心.框架.插件加载器 import 取加载器
-                    加载 = 取加载器(None)
-                    完 = 加载.重载(名)
-                    出 = {"ok": bool(完), "输出": ("已重载：%s" % 名) if 完 else ("没找到或重载失败：%s" % 名)}
+                    名 = str(体.get("名") or "").split("/")[0].strip()
+                    个们 = 运行中的人格() or [选人格(体.get("人格") or "", 人格们())]
+                    回们 = []
+                    for 人 in 个们:
+                        回 = _机器人内部(人, {"动作": "重载", "名": 名})
+                        回们.append("%s：%s" % (人, 回.get("输出") or 回.get("message") or "?"))
+                    出 = {"ok": True, "输出": "；".join(回们)}
                 except Exception as e:  # noqa: BLE001
-                    出 = {"ok": False, "message": "热重载要在机器人进程里做，请用机器人「插件 重载 名字」或重启：%s" % e}
+                    出 = {"ok": False, "message": "热重载要在机器人进程里做：%s" % e}
                 return self._回(json.dumps(出, ensure_ascii=False, default=str))
             if 路 == "/api/plugins/toggle":
                 try:
                     import json as _j
-                    状态路 = os.path.join(数据根, "插件状态.json")
+                    状态路 = os.path.join(配置根, "插件状态.json")
                     try:
                         with open(状态路, encoding="utf-8") as f:
                             状态 = _j.load(f) or {}

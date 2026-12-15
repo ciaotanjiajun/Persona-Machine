@@ -35,6 +35,8 @@ class _PluginsPageState extends State<PluginsPage> {
   bool _loading = true;
   String _kw = '';
   int _sel = 0; // 宽屏 List-Detail 里选中的插件下标
+  List<String> _personas = [];
+  String _persona = '';
   Timer? _timer;
 
   @override
@@ -52,7 +54,7 @@ class _PluginsPageState extends State<PluginsPage> {
 
   Future<void> _pull() async {
     // 两个接口互不依赖，并行拉取减少等待
-    final (e, p) = await (ConsoleApi.ext(''), ConsoleApi.plugins()).wait;
+    final (e, p) = await (ConsoleApi.ext(_persona), ConsoleApi.plugins()).wait;
     if (!mounted) return;
     if (e['ok'] != true) {
       setState(() {
@@ -70,7 +72,20 @@ class _PluginsPageState extends State<PluginsPage> {
       _err = '';
       _ext = e;
       _files = fs;
+      final names =
+          ((e['人格们'] as List?) ?? const []).map((x) => x.toString()).toList();
+      if (names.isNotEmpty) _personas = names;
+      if (_persona.isEmpty) _persona = '${e['看的'] ?? ''}';
     });
+  }
+
+  void _switchPersona(String p) {
+    if (p == _persona) return;
+    setState(() {
+      _persona = p;
+      _loading = true;
+    });
+    _pull();
   }
 
   List<Map<String, dynamic>> get _blks =>
@@ -103,7 +118,7 @@ class _PluginsPageState extends State<PluginsPage> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('删掉这个插件？'),
-        content: Text('「${f['名'] ?? ''}」会从磁盘删掉，删了不能恢复。'),
+        content: Text('整个插件目录会从磁盘删掉（这个插件的所有文件，删了不能恢复）；其它插件不受影响。'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('算了')),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('删')),
@@ -174,7 +189,12 @@ class _PluginsPageState extends State<PluginsPage> {
             ),
           ]),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: PersonaBar(names: _personas, selected: _persona, onTap: _switchPersona),
+        ),
+        const SizedBox(height: 6),
         Expanded(
           child: blks.isEmpty
               ? Center(

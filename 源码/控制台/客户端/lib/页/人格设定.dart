@@ -139,6 +139,115 @@ class _PersonaPageState extends State<PersonaPage> {
     if (d['ok'] == true) await _pull(reloadForm: true);
   }
 
+  // ---------------- 创建 / 删除 / 起停人格 ----------------
+  Future<void> _openCreate() async {
+    final from = ((_persona?['抄自们'] as List?) ?? const [])
+        .map((e) => e.toString())
+        .toList();
+    final nameCtrl = TextEditingController();
+    final showCtrl = TextEditingController();
+    final portCtrl = TextEditingController();
+    var fromSel = from.contains(_sel) ? _sel : (from.isNotEmpty ? from.first : '');
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setS) => AlertDialog(
+          title: const Text('创建人格'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(labelText: '人格名（必填，也是目录名）'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: showCtrl,
+                decoration: const InputDecoration(labelText: '显示名（空 = 用上面的名）'),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: fromSel.isEmpty ? null : fromSel,
+                decoration: const InputDecoration(labelText: '照谁抄配置'),
+                items: [
+                  const DropdownMenuItem<String>(value: '', child: Text('不抄（自己填）')),
+                  for (final n in from)
+                    DropdownMenuItem<String>(value: n, child: Text('照「$n」抄')),
+                ],
+                onChanged: (v) => setS(() => fromSel = v ?? ''),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: portCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: '监听口（空 = 自动挑一个）'),
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('创建')),
+          ],
+        ),
+      ),
+    );
+    if (yes != true) return;
+    final name = nameCtrl.text.trim();
+    if (name.isEmpty) {
+      _toast('先填个人格名');
+      return;
+    }
+    final d = await ConsoleApi.savePersona({
+      '名': name,
+      '名称': showCtrl.text.trim(),
+      '抄自': fromSel,
+      '端口': int.tryParse(portCtrl.text.trim()) ?? 0,
+    });
+    if (!mounted) return;
+    _toast('${d['ok'] == true ? (d['输出'] ?? '已建') : '创建失败：${d['message'] ?? ''}'}');
+    if (d['ok'] == true) {
+      final made = d['造的'] is Map ? '${(d['造的'] as Map)['人格'] ?? name}' : name;
+      setState(() {
+        _sel = made;
+        _loading = true;
+      });
+      await _pull(reloadForm: true);
+    }
+  }
+
+  Future<void> _deletePersona() async {
+    if (_sel.isEmpty) return;
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('删掉「$_sel」？'),
+        content: const Text('整个 数据/人格/<名>/ 会挪进 备份/（不是删除）：人设、记忆、日记都在里面，要找回搬回来就行。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('算了')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('挪进备份')),
+        ],
+      ),
+    );
+    if (yes != true) return;
+    final d = await ConsoleApi.deletePersona(_sel);
+    if (!mounted) return;
+    _toast('${d['ok'] == true ? (d['输出'] ?? '已删') : '删除失败：${d['message'] ?? ''}'}');
+    if (d['ok'] == true) {
+      setState(() {
+        _sel = '';
+        _loading = true;
+      });
+      await _pull(reloadForm: true);
+    }
+  }
+
+  Future<void> _runPersona(bool on) async {
+    if (_sel.isEmpty) return;
+    final d = await ConsoleApi.personaRun(_sel, on);
+    if (!mounted) return;
+    _toast('${d['ok'] == true ? (d['输出'] ?? '') : '${d['message'] ?? '没成'}'}');
+    await _pull(reloadForm: true);
+  }
+
   void _toast(String text) {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(text.replaceAll('\n', ' | '))));
@@ -153,7 +262,18 @@ class _PersonaPageState extends State<PersonaPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const PageHeader(title: '人格设定'),
+        PageHeader(title: '人格设定', actions: [
+          FilledButton.tonalIcon(
+            onPressed: _openCreate,
+            icon: const Icon(Icons.person_add_alt, size: 18),
+            label: const Text('创建人格'),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: _sel.isEmpty ? null : _deletePersona,
+            child: const Text('删除人格'),
+          ),
+        ]),
         const SizedBox(height: 14),
         if (_names.isNotEmpty) ...[
           FilterRow(label: '人格', children: [
@@ -262,6 +382,18 @@ class _PersonaPageState extends State<PersonaPage> {
           Text('刚建的人格，人设还没填',
               style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
         ],
+        const SizedBox(height: 10),
+        Row(children: [
+          FilledButton.tonal(
+            onPressed: (running || _sel.isEmpty) ? null : () => _runPersona(true),
+            child: const Text('启动'),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton(
+            onPressed: (!running || _sel.isEmpty) ? null : () => _runPersona(false),
+            child: const Text('停止'),
+          ),
+        ]),
       ],
     );
   }

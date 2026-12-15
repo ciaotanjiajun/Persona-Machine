@@ -57,6 +57,8 @@ class _PlatformPageState extends State<PlatformPage> {
   bool _dirty = false;
   bool _loading = true;
   String _msg = '';
+  List<String> _personas = [];
+  String _persona = '';
   Timer? _timer;
 
   @override
@@ -82,15 +84,40 @@ class _PlatformPageState extends State<PlatformPage> {
   }
 
   Future<void> _pull() async {
-    final d = await ConsoleApi.platform();
+    final d = await ConsoleApi.platform(_persona);
     if (!mounted) return;
     setState(() {
       _loading = false;
       if (d['ok'] != false) {
         _d = d;
+        final names =
+            ((d['人格们'] as List?) ?? const []).map((e) => e.toString()).toList();
+        if (names.isNotEmpty) _personas = names;
+        if (_persona.isEmpty) _persona = '${d['看的'] ?? ''}';
         if (!_dirty) _rebuild(d);
       }
     });
+  }
+
+  void _switchPersona(String p) {
+    if (p == _persona) return;
+    setState(() {
+      _persona = p;
+      _dirty = false;
+      _msg = '';
+      _d = null;
+      _loading = true;
+      for (final c in _ctrls.values) {
+        c.dispose();
+      }
+      _ctrls.clear();
+      for (final r in _rows) {
+        r.dispose();
+      }
+      _rows.clear();
+      _fields = [];
+    });
+    _pull();
   }
 
   void _rebuild(Map<String, dynamic> d) {
@@ -183,6 +210,8 @@ class _PlatformPageState extends State<PlatformPage> {
             child: Text(_dirty ? '保存改动' : '没改动'),
           ),
         ]),
+        const SizedBox(height: 8),
+        PersonaBar(names: _personas, selected: _persona, onTap: _switchPersona),
         const SizedBox(height: 6),
         Text('${d['文件'] ?? '网络配置.yaml'}',
             style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),

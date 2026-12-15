@@ -26,6 +26,8 @@ class OverviewPage extends StatefulWidget {
 class _OverviewPageState extends State<OverviewPage> {
   Map<String, dynamic>? _d;
   String? _err;
+  List<String> _personas = [];
+  String _persona = '';
   Timer? _timer;
 
   @override
@@ -42,7 +44,7 @@ class _OverviewPageState extends State<OverviewPage> {
   }
 
   Future<void> _pull() async {
-    final a = await ConsoleApi.overview();
+    final a = await ConsoleApi.overview(_persona);
     if (!mounted) return;
     setState(() {
       if (a['ok'] == false) {
@@ -50,8 +52,18 @@ class _OverviewPageState extends State<OverviewPage> {
       } else {
         _d = a;
         _err = null;
+        final names =
+            ((a['人格们'] as List?) ?? const []).map((e) => e.toString()).toList();
+        if (names.isNotEmpty) _personas = names;
+        if (_persona.isEmpty) _persona = '${a['看的'] ?? ''}';
       }
     });
+  }
+
+  void _switchPersona(String p) {
+    if (p == _persona) return;
+    setState(() => _persona = p);
+    _pull();
   }
 
   @override
@@ -82,7 +94,9 @@ class _OverviewPageState extends State<OverviewPage> {
           const SizedBox(width: 8),
           FilledButton.tonal(onPressed: _pull, child: const Text('刷新')),
         ]),
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
+        PersonaBar(names: _personas, selected: _persona, onTap: _switchPersona),
+        const SizedBox(height: 6),
         // KPI 大数字排：宽了一行 4 个，窄了 2×2 —— 别硬挤成一行把数字截成省略号
         _kpiRow([
           ('已活', _dur(svc['已活'])),
