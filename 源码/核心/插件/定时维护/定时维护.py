@@ -690,11 +690,11 @@ def check_daily_greet():
         _feels_x = getattr(_扩展模块_660('情绪引擎'), 'feels')
         _f = _feels_x()
         _why = ""
-        if _f["闷"] >= 85:
-            _why = "闷到 %.0f 了" % _f["闷"]
-        elif _f["累"] >= 75:
-            _why = "累到 %.0f 了" % _f["累"]
-        elif _f["开心"] <= 20 and _f["闷"] >= 45:
+        if _f["无聊"] >= 85:
+            _why = "闷到 %.0f 了" % _f["无聊"]
+        elif _f["疲惫"] >= 75:
+            _why = "累到 %.0f 了" % _f["疲惫"]
+        elif _f["开心"] <= 20 and _f["无聊"] >= 45:
             _why = "提不起劲、心里堵"
         if _why:
             from 核心.框架.扩展接口 import 模块 as _扩展模块_670
@@ -887,7 +887,7 @@ def check_followup():
         _want3 = getattr(_扩展模块_847('情绪引擎'), '想说')
         _feels3 = getattr(_扩展模块_847('情绪引擎'), 'feels')
         _f3 = _feels3()
-        if _want3() < 0.3 and _f3.get("吃醋", 0) < 20 and _f3.get("闷", 0) < 20:
+        if _want3() < 0.3 and _f3.get("吃醋", 0) < 20 and _f3.get("无聊", 0) < 20:
             log("[追问] 这会儿没什么情绪推着，不追（想说 %.2f）" % _want3())
             return
     except Exception:                     # noqa: BLE001
@@ -1355,21 +1355,14 @@ def _night_key():
     一夜照样跑两遍。现在统一成「夜的归属日」：中午 12 点前算昨天那夜，
     之后算今天这夜——22:30 段和 00:00 段拿到同一个键，一夜只干一遍。
     """
-    try:
-        from 核心.框架.扩展接口 import 模块 as _扩展模块_1311
-        current_activity = getattr(_扩展模块_1311('生活现场'), 'current_activity')
-        act = current_activity() or {}
-        if act.get("sleep"):
-            start = str(act.get("start") or "")
-            try:
-                _hour = int(start.split(":")[0])
-            except Exception:                            # noqa: BLE001
-                _hour = 12
-            if _hour < 12:
-                return time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400))
-            return time.strftime("%Y-%m-%d")
-    except Exception as e:                             # noqa: BLE001
-        log("[维护] 取睡段失败，退回按日算: %s" % e)
+    from 核心.框架.扩展接口 import 模块 as _扩展模块_1311
+    current_activity = getattr(_扩展模块_1311('生活现场'), 'current_activity')
+    act = current_activity() or {}
+    if act.get("sleep"):
+        start = str(act.get("start") or "")
+        _hour = int(start.split(":")[0])
+        if _hour < 12:
+            return time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400))
     return time.strftime("%Y-%m-%d")
 
 

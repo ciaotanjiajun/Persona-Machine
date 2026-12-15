@@ -73,53 +73,17 @@ def current_version():
 
 
 def outfit_now():
-    """此刻穿哪一套服饰——日程排的时候就定好了，这里直接读那一段。
-
-    排程时模型已经按「这一段在做什么」挑了 outfit（睡裙/便服/魔女装/学园制服），
-    所以运行期不再额外问模型。只有老日程（那时候还没这个字段）读不到，
-    才补问一次并把结论写回那一段，下次直接用。
-    """
+    """此刻穿哪一套服饰——日程排的时候就定好了，这里直接读那一段。"""
     items = (CFG.get("换装皮肤") or {}).get("服饰") or []
     if not items:
         return {}
-    try:
-        from 核心.框架.能力 import 取能力
-        _cur = 取能力("生活.current_activity")
-        _load = 取能力("生活.load_schedule_state")
-        _save = 取能力("生活.save_schedule_state")
-        act = _cur() if _cur else {}
-    except Exception:                             # noqa: BLE001
-        return items[0]
-
+    from 核心.框架.能力 import 取能力
+    _cur = 取能力("生活.current_activity")
+    act = _cur() if _cur else {}
     name = str(act.get("outfit") or "")
     for it in items:
         if name and str(it.get("名称") or "") == name:
             return it
-
-    # 日程没带服饰：问一次模型，写回这一段
-    title = str(act.get("title") or "")
-    if act and title:
-        names = "、".join("%d=%s" % (i + 1, it.get("名称") or "一件") for i, it in enumerate(items))
-        from 核心.框架.模型判断 import pick_index
-        idx = pick_index(
-            "你现在在做：%s。从自己的衣柜里挑一套最合适当下穿的：%s。"
-            % (title, names), len(items), tag="今天穿什么")
-        if idx is None:
-            return items[0]
-        pick = str(items[idx].get("名称") or "")
-        try:
-            state = _load() or {}
-            for blk in (state.get("blocks") or []):
-                if isinstance(blk, dict) and str(blk.get("start")) == str(act.get("start")) \
-                        and str(blk.get("title")) == title:
-                    blk["outfit"] = pick
-                    break
-            _save(state)
-            log("[换装] 老日程补上服饰：%s（%s）" % (pick, title))
-        except Exception:                         # noqa: BLE001
-            pass
-        return items[idx]
-
     return items[0]
 
 

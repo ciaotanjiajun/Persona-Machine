@@ -945,7 +945,7 @@ def _want_quote(kind, reply_to):
     """要不要引用对方那条消息：群里引用能指明回谁；私聊默认不引用，免得每条都挂着。"""
     if not reply_to:
         return False
-    return bool(CFG.get("reply_quote_%s" % kind))
+    return bool(cfg_get("出话.quote_%s" % kind))
 
 
 # 群聊里「同一段对话只在第一句引用/@」：记每个群上次带引用发出消息的时间
@@ -1790,10 +1790,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._插件内部命令()
         if not self.path.startswith(CFG.get("listen_path")):
             return self._reply(404, {"error": "not found"})
-        # token 按端点表认：每个号自己的 token 都能进（以前只认一个，
-        # 第二个号的投递在非本机时会被 403 挡掉，看着像"端点没配好"）
-        令牌们 = {str(CFG.get("onebot_token") or "").strip()}
-        令牌们 |= {x["token"] for x in 端点表() if x["token"]}
+        # token 按端点表认：每个号自己的 token 都能进
+        令牌们 = {x["token"] for x in 端点表() if x["token"]}
         令牌们.discard("")
         if 令牌们:
             auth = self.headers.get("Authorization", "")

@@ -17,14 +17,6 @@ from 核心.框架.运行状态 import ( GLOBAL, _data_path, cfg_get, log,
 
 # ---------------------------------------------------------------- 心情卡
 
-def _档(键, 默认):
-    """情绪这几档可调的数 | 读不到就用默认值，不让面板少了某个键就崩。"""
-    try:
-        return float(cfg_get("情绪引擎.情绪." + 键))
-    except Exception:                     # noqa: BLE001
-        return float(默认)
-
-
 # 情绪单独存一张卡：情绪.yaml（不再塞进 全局.yaml）
 MOOD_PATH = _data_path("情绪状态.yaml")
 _MOOD = {"mood": "normal", "reason": "", "since": 0.0, "until": 0.0}
@@ -53,7 +45,6 @@ FEEL_DEFS = {
     "惊讶": (0, 15),    # 瞬时：一次跳 40~80，一会儿就没了
     "压力": (0, 0),     # 别的根往上走时汇进来；自己 -1/30 分钟
 }
-ALIAS = {"闷": "无聊", "累": "疲惫"}      # 老叫法：调用方不用改
 _FEELS = {k: v[0] for k, v in FEEL_DEFS.items()}
 _FEELS_TS = {"t": 0.0}
 
@@ -65,7 +56,6 @@ def _feels_load():
     raw = doc.get("feels") or {}
     if isinstance(raw, dict):
         for k, v in raw.items():
-            k = ALIAS.get(k, k)
             if k not in FEEL_DEFS:
                 continue
             try:
@@ -94,8 +84,8 @@ def feels():
     if minutes > 0:
         # 疲惫只拖慢别人的衰减（红线①），自己线性恢复
         slow = 1.0 + float(_FEELS.get("疲惫", 0.0)) / 150.0
-        快慢 = max(0.1, _档("凉得快慢", 1.0))      # 半衰期倍数：调大凉得快
-        恢复 = _档("疲惫恢复", 2.0)               # 疲惫每 30 分钟回多少
+        快慢 = max(0.1, float(cfg_get("情绪引擎.情绪.凉得快慢")))      # 半衰期倍数：调大凉得快
+        恢复 = float(cfg_get("情绪引擎.情绪.疲惫恢复"))               # 疲惫每 30 分钟回多少
         for k, (base, half) in FEEL_DEFS.items():
             v = float(_FEELS.get(k, base))
             if half > 0:
@@ -107,8 +97,6 @@ def feels():
             _FEELS[k] = max(0.0, min(100.0, v))
         _FEELS_TS["t"] = now
     out = {k: round(float(_FEELS.get(k, FEEL_DEFS[k][0])), 1) for k in FEEL_DEFS}
-    out["闷"] = out["无聊"]              # 老名字
-    out["累"] = out["疲惫"]
     return out
 
 
@@ -123,7 +111,6 @@ def feel(name, delta, why=""):
     - 越接近 100 涨得越慢（软饱和）：一句夸奖不会顶格，也不会三句话就把人夸满；
     - 同一根柱子半小时内被反复推，增量对半砍（同一件事连环来，感受会钝）。
     """
-    name = ALIAS.get(name, name)
     if name not in FEEL_DEFS:
         return 0.0
     feels()                             # 先把之前的衰减算掉
@@ -217,9 +204,9 @@ def _trust_load():
     if isinstance(doc, dict):
         try:
             _TRUST["v"] = float(doc.get("trust") if doc.get("trust") is not None
-                               else _档("信任起手", 60.0))
+                               else float(cfg_get("情绪引擎.情绪.信任起手")))
         except (TypeError, ValueError):
-            _TRUST["v"] = _档("信任起手", 60.0)
+            _TRUST["v"] = float(cfg_get("情绪引擎.情绪.信任起手"))
 
 
 def trust():
@@ -270,7 +257,7 @@ def 说话系数():
 def 想说():
     """0~1：这会儿有多想主动开口找他。看情绪和信任，不看钟。"""
     f = feels()
-    v = _档("开口基线", 0.22)
+    v = float(cfg_get("情绪引擎.情绪.开口基线"))
     v += 0.40 * (f["开心"] / 100.0)
     v += 0.35 * (f["好奇"] / 100.0)
     v += 0.30 * min(1.0, f["吃醋"] / 40.0)      # 吃醋满格按 40 算，比其他柱子容易满

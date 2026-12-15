@@ -26,12 +26,13 @@ def _定人格(参):
 
 
 _人格 = _定人格(sys.argv[1:])
-if not _人格 and ("-h" in sys.argv or "--help" in sys.argv):
-    print("用法：启动入口.py [--人格 <人格名>]\n"
-          "  不给 --人格 就按 数据/网络配置.yaml 里写的 人格（老用法），再不然取第一个数据目录。")
-    sys.exit(0)
-if _人格:
-    os.environ["QQBOT_人格"] = _人格
+if not _人格:
+    if "-h" in sys.argv or "--help" in sys.argv:
+        print("用法：启动入口.py --人格 <人格名>")
+        sys.exit(0)
+    print("缺少 --人格 <人格名>（一个人格一个进程，必须点名）", file=sys.stderr)
+    sys.exit(2)
+os.environ["QQBOT_人格"] = _人格
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "源码"))
 

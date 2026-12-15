@@ -1581,10 +1581,10 @@ def do_auto_play():
             _feel = getattr(_扩展模块_1575('情绪引擎'), 'feel')
             _feels_now = getattr(_扩展模块_1575('情绪引擎'), 'feels')
             _before = _feels_now()
-            _feel("闷", -35, "窝着看了会儿东西")
-            _feel("累", -20, "歇了一阵")
+            _feel("无聊", -35, "窝着看了会儿东西")
+            _feel("疲惫", -20, "歇了一阵")
             log("[冲浪] 收尾：闷 %.0f → %.0f，累 %.0f → %.0f"
-                % (_before["闷"], _feels_now()["闷"], _before["累"], _feels_now()["累"]))
+                % (_before["无聊"], _feels_now()["无聊"], _before["疲惫"], _feels_now()["疲惫"]))
         except Exception:                       # noqa: BLE001
             pass
         try:

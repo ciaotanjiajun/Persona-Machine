@@ -17,8 +17,8 @@ _YAML.preserve_quotes = True
 _YAML.allow_unicode = True
 
 # 网络配置.yaml 能往里写的键。前三个是**监听口**（一个进程一份，端口不能撞）；
-# 「主号 + 端点」是**端点表**：一个号一段，谁投递进来（self_id）就用谁的地址回话。
-NETWORK_KEYS = ("listen_host", "listen_port", "listen_path", "主号", "端点")
+# 「端点」是**端点表**：一个号一段，谁投递进来（self_id）就用谁的地址回话。
+NETWORK_KEYS = ("listen_host", "listen_port", "listen_path", "端点")
 
 # 必须有的只有监听口和端点表：端点没有，她不知道该往哪发话，
 # 所以那条由 网络缺什么() 单独查。
@@ -340,19 +340,17 @@ def 名单条目(名单):
 
 
 def 主人号(平台=None):
-    """主人在这个平台上的号（发消息给主人用）。平台不指定取第一个。
-
-    标了平台的条目优先按平台挑；没有标平台的就退回第一个号。
-    """
+    """主人在这个平台上的号（发消息给主人用）。平台不指定取第一个。"""
     表 = 名单条目(_now().get("owners"))
     if not 表:
         return ""
-    if 平台:
-        台 = 认台(平台)
-        for 号, 条台 in 表:
-            if 条台 == 台:
-                return 号
-    return 表[0][0]
+    if not 平台:
+        return 表[0][0]
+    台 = 认台(平台)
+    for 号, 条台 in 表:
+        if 条台 == 台:
+            return 号
+    return ""
 
 
 def 统一身份(uid, 平台=None):

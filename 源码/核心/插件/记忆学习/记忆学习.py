@@ -1500,28 +1500,6 @@ if __name__ == "__main__":
 #   （都在 数据/人格/<人格>/配置/自动维护/ 下；老的机器级共用一份会互相污染）。
 LEARN_PATH = _data_path("学习卡片.yaml")
 LESSON_PATH = _data_path("学习经验.yaml")
-_旧LESSON_PATH = _machine_path("学习经验.yaml")
-
-
-def _搬家旧经验():
-    """经验改成一人格一份：老的机器级那份首次用时复制过来。
-
-    只复制不搬走——机器级原样留着当备份（底线：学习数据不迁移、不删除）。
-    """
-    import shutil
-    try:
-        if (os.path.exists(_旧LESSON_PATH) and not os.path.exists(LESSON_PATH)
-                and os.path.abspath(_旧LESSON_PATH) != os.path.abspath(LESSON_PATH)):
-            os.makedirs(os.path.dirname(LESSON_PATH), exist_ok=True)
-            shutil.copy2(_旧LESSON_PATH, LESSON_PATH)
-            log("[学习] 经验改一人格一份：%s（原 %s 原样留作备份）"
-                % (LESSON_PATH, _旧LESSON_PATH))
-    except Exception as e:                        # noqa: BLE001
-        log("[学习] 复制旧经验失败: %s" % e)
-
-
-_搬家旧经验()
-
 
 def _read_lessons():
     d = yaml_load(LESSON_PATH, {})

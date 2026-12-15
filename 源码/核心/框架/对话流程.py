@@ -759,7 +759,7 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
             from 核心.框架.能力 import 取能力
             _feel = 取能力("情绪.feel", lambda *a, **k: None)
             _feel("开心", 6, "他来了")
-            _feel("闷", -40, "他来了")
+            _feel("无聊", -40, "他来了")
         except Exception:        # noqa: BLE001
             pass
         # is_admin 认「号@平台」；裸比对整串永远撞不上（2026-12-01 名单改格式后这里失效）。
@@ -1225,7 +1225,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             _feels_now = 取能力("情绪.feels", lambda: {})
             _f_now = _feels_now()
             _hot = [(k, int(v)) for k, v in _f_now.items()
-                    if k not in ("闷", "累") and v >= 25]
+                    if v >= 25]
             if _hot:
                 system_prompt += (
                     "\n\n【你此刻的情绪】%s。让它影响你说话的样子——劲大的那根决定语气和长短；"

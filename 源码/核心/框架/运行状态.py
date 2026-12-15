@@ -7,7 +7,6 @@ import json
 import os
 import random
 import re
-import shutil
 import sys
 import threading
 import time
@@ -186,30 +185,11 @@ def _读平铺yaml(路径):
 
 
 def _detect_人格():
-    """这个进程伺候哪个人格 —— **一个人格一个进程**，人格由启动参数定。
-
-    顺序：QQBOT_人格（启动入口 --人格 设的环境）→ 数据/人格/*/网络配置.yaml 里写的
-    人格 → 数据/人格/ 下第一个「长过数据」的目录（有 记忆/ 或 配置/）。
-    以前「现在是谁」是从数据目录里猜的，一台机器只能跑一个她；改成进程级之后，
-    几个人格可以各跑各的，各写各的 数据/人格/<人格>/。
-    """
+    """这个进程伺候哪个人格 —— 只认启动入口 --人格 设的 QQBOT_人格。"""
     名 = str(os.environ.get("QQBOT_人格") or "").strip()
-    if 名:
-        return 名
-    老 = _读平铺yaml(os.path.join(人格根, "网络配置.yaml"))
-    r = str(老.get("人格") or 老.get("role") or "").strip()
-    if r:
-        return r
-    try:
-        for name in sorted(os.listdir(人格根)):
-            p = os.path.join(人格根, name)
-            if not os.path.isdir(p) or name.startswith((".", "_")):
-                continue
-            if os.path.isdir(os.path.join(p, "记忆")) or os.path.isdir(os.path.join(p, "配置")):
-                return name
-    except Exception:
-        pass
-    return "默认"
+    if not 名:
+        raise RuntimeError("未指定人格：请用 启动入口.py --人格 <人格名> 启动")
+    return 名
 
 
 人格 = _detect_人格()                                 # 人格名 = 数据/人格/ 下的目录名
@@ -454,28 +434,9 @@ def _machine_path(name):
 
 
 def _人格配置路径(name, 人=""):
-    """人格级配置：数据/人格/<人>/name —— 一人格一份，几个人格跑在同一台机器上也不打架。
-
-    **老的摆法（data/name）见到就搬过来**，不留两份：同一件东西两种位置，
-    出问题时要先猜哪一份生效，不值当（2026-11-23 统一到这来的）。
-    搬之前不存在、又没有可搬的 → 返回新位置（不存在），由启动校验点名。
-    """
+    """人格级配置：数据/人格/<人>/name —— 一人格一份，几个人格跑在同一台机器上也不打架。"""
     人 = str(人 or 人格 or "").strip()
-    新 = os.path.join(人格根, 人, name) if 人 else ""
-    旧 = os.path.join(数据根, name)   # 老摆法：机器根/data/name（见到就搬进人格）
-    if 新 and os.path.exists(新):
-        return 新
-    if 旧 and os.path.exists(旧) and 人:
-        try:
-            os.makedirs(os.path.dirname(新), exist_ok=True)
-            shutil.move(旧, 新)
-            _early_log("[目录] %s 搬到 数据/人格/%s/（人格级：一人格一份，别的她不共用）"
-                       % (name, 人))
-            return 新
-        except Exception as _e:                   # noqa: BLE001
-            _early_log("[目录] %s 搬不动（%s），先按老位置读" % (name, _e))
-            return 旧
-    return 新 or 旧
+    return os.path.join(人格根, 人, name) if 人 else ""
 
 
 _YAML = YAML()
@@ -825,18 +786,8 @@ def 端点表():
 
 
 def 主号():
-    """默认替谁干活：后台主动行为（定时问候、空间、学习）都走这个号。
-
-    2026-11-23 起**这个值不再是"要人配的东西"**（用户：「不要分什么主号了」）。
-    它只是「没人点名时用谁」的默认答案，按顺序自动定：
-      1. 端点表里的第一个 —— 表的第一段就是后加的那个号会跑到最后，
-         所以顺序稳定，不会因为重启就换人出面；
-      2. 表里的 `主号:` 那行还认（老文件、手写的都还能用），只是页面上不再让人挑。
-    """
+    """默认替谁干活 = 端点表第一个号（表顺序稳定，不因为重启换人出面）。"""
     表 = 端点表()
-    号 = str(CFG.get("主号") or "").strip()
-    if 号 and 号 in [x["uin"] for x in 表]:
-        return 号
     return 表[0]["uin"] if 表 else ""
 
 
@@ -888,10 +839,7 @@ def 我的号():
 
 
 def _detect_self_qq():
-    """机器人自己的号 = 端点表的主号。"""
-    号 = str(CFG.get("主号") or "").strip()
-    if 号:
-        return 号
+    """机器人自己的号 = 端点表第一个号。"""
     表 = 端点表()
     return 表[0]["uin"] if 表 else ""
 
@@ -907,11 +855,11 @@ def 端口占用者(端口, 排除=""):
     except (TypeError, ValueError):
         return ""
     try:
-        名们 = sorted(os.listdir(CONFIG_DIR))
+        名们 = sorted(os.listdir(人格根))
     except OSError:
         return ""
     for 名 in 名们:
-        目 = os.path.join(CONFIG_DIR, 名)
+        目 = os.path.join(人格根, 名)
         if not os.path.isdir(目) or 名.startswith((".", "_")) or 名 == str(排除):
             continue
         值 = _读平铺yaml(os.path.join(目, "网络配置.yaml"))
@@ -1224,9 +1172,10 @@ def refresh_group_members(gid, force=False):
     try:
         from 通道.消息通道 import onebot_api
         resp = onebot_api("get_group_member_list", group_id=int(gid))
-        rows = (resp or {}).get("data") or []
+        rows = (resp or {}).get("data")
         if not isinstance(rows, list) or not rows:
-            return GROUP_MEMBERS.get(key) or {}
+            log("[群聊] 协议端没返回群 %s 的成员名单" % key)
+            return None
         m = {}
         for it in rows:
             if not isinstance(it, dict):
@@ -1235,14 +1184,13 @@ def refresh_group_members(gid, force=False):
             if not uid:
                 continue
             m[uid] = str(it.get("card") or it.get("nickname") or "")[:16]
-        if m:
-            GROUP_MEMBERS[key] = m
-            GROUP_MEMBERS_TS[key] = now
-            log("[群聊] 群 %s 的成员名单从协议端拉到 %d 人" % (key, len(m)))
-        return GROUP_MEMBERS.get(key) or {}
+        GROUP_MEMBERS[key] = m
+        GROUP_MEMBERS_TS[key] = now
+        log("[群聊] 群 %s 的成员名单从协议端拉到 %d 人" % (key, len(m)))
+        return m
     except Exception as e:                        # noqa: BLE001
-        log("[群聊] 拉群成员名单失败（%s），先用旧的" % e)
-        return GROUP_MEMBERS.get(key) or {}
+        log("[群聊] 拉群成员名单失败（%s）" % e)
+        return None
 
 
 def load_user_lines():

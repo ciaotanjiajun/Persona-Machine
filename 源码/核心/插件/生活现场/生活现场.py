@@ -116,7 +116,7 @@ def pledge_check():
                 try:
                     from 核心.框架.扩展接口 import 模块 as _扩展模块_117
                     _feel = getattr(_扩展模块_117('情绪引擎'), 'feel')
-                    _feel("闷" if whose == "mine" else "吃醋", 30, "欠账攒够了")
+                    _feel("无聊" if whose == "mine" else "吃醋", 30, "欠账攒够了")
                 except Exception:           # noqa: BLE001
                     pass
             if whose == "his":              # 他答应了没做：信任跟着掉
@@ -684,7 +684,7 @@ def _min_to_hm(minutes):
 SCHEDULE_STATE_PATH = _data_path("日程状态.yaml")
 
 # 作息卡的版本号：排程方式一变就加一，旧卡下次读取时自动重排
-SCHEDULE_VERSION = 13
+SCHEDULE_VERSION = 14
 
 # 只给格式示例，具体内容全由模型现写
 PLAN_HINT = ('{"blocks": [{"start": "00:00", "end": "07:35", "title": "……", '
@@ -694,8 +694,9 @@ PLAN_HINT = ('{"blocks": [{"start": "00:00", "end": "07:35", "title": "……", 
 
 
 def _outfit_names():
-    """衣柜里有哪几套（服饰段里的名字），排程时让模型从这里面挑。"""
-    return [str(x.get("名称") or "") for x in (CFG.get("服饰") or []) if x.get("名称")]
+    """衣柜里有哪几套（换装皮肤.服饰段里的名字），排程时让模型从这里面挑。"""
+    items = (CFG.get("换装皮肤") or {}).get("服饰") or []
+    return [str(x.get("名称") or "") for x in items if x.get("名称")]
 
 
 def _min_to_clock(minutes):
@@ -720,19 +721,12 @@ def _norm_hm(value):
 
 
 def _load_json(text):
-    raw = re.sub(r"^```(?:json)?|```$", "", str(text or "").strip(),
-                 flags=re.M).strip()
+    """只认整段 JSON；解析不出来或不是对象就返回 None，让调用方重排。"""
     try:
-        return json.loads(raw)
+        data = json.loads(str(text or "").strip())
     except Exception:
-        pass
-    m = re.search(r"\{.*\}", raw, re.S)
-    if m:
-        try:
-            return json.loads(m.group(0))
-        except Exception:
-            return None
-    return None
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def _plan_prompt():
