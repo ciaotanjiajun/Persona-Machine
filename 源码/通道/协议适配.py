@@ -4,33 +4,15 @@
 换端真正的麻烦不是标准接口，而是我们顺手用惯的那些**扩展**：
 空间（说说/点赞/评论）、正在输入、戳一戳、好友申请扩展……各家叫法都不一样。
 
-所以这里做三件事：
+所以这里做两件事：
   1. 启动时探一下端点（get_version 只用来打日志；扩展能力**问接口**，不问名字）；
-  2. 扩展 action 统一走别名表（能映射的映射，映射不了的返回 None 让调用方降级）；
-  3. 端点上没有的扩展动作，用一次就记住、之后不再试 —— 宁可少一个功能，
+  2. 端点上没有的扩展动作，用一次就记住、之后不再试 —— 宁可少一个功能，
      也不要每次调用都报一堆错（只关缺的那一个，不连坐同号别的扩展）。
 """
 
 import time
 
 from 核心.框架.运行状态 import log
-
-# OneBot11 标准动作：换谁都得有
-STANDARD = {
-    "get_login_info", "get_group_list", "get_friend_list", "get_group_member_list",
-    "get_forward_msg", "get_image", "get_file", "send_msg", "send_private_msg",
-    "send_group_msg", "set_group_add_request", "set_friend_add_request",
-    "delete_msg", "get_msg", "set_group_ban",
-}
-
-# 各家自己加的：名字一样不多，功能一样更少
-ALIAS = {
-    # 戳一戳：有的端分 group_poke / friend_poke，有的统一 send_poke
-    "group_poke": "send_poke",
-    "friend_poke": "send_poke",
-    # 正在输入：有的端叫 set_input_status，有的没有
-    "set_input_status": "set_input_status",
-}
 
 # 我们额外用到的扩展动作（OneBot 11 标准里没有这些，实测有的端实现了）
 扩展动作 = {
@@ -127,7 +109,7 @@ def 判失败(act, 答=None):
       · 只关这一个动作，不连坐同号别的扩展。一个动作缺，不该拖垮整套空间能力。
     """
     名 = str(act or "")
-    if 名 not in 扩展动作 and 名 not in ALIAS:
+    if 名 not in 扩展动作:
         return
     if not _是没实现(答):
         return
@@ -146,25 +128,11 @@ def _条名():
 
 
 def adapt(action, params=None):
-    """(真正要调的 action, 参数)；这一端不支持就抛 RuntimeError。"""
+    """(真正要调的 action, 参数)；这一端已确认不支持就抛 RuntimeError。"""
     act = str(action or "")
     params = params if isinstance(params, dict) else {}
-    if act in STANDARD:
-        return act, params
     if act in 扩展动作 and act in _条().get("关", ()):
         raise RuntimeError("协议端不支持动作 %s" % act)
-    # 别名：参数名可能也得跟着换（poke 一类）
-    if act in ALIAS:
-        real = ALIAS[act]
-        if real == "send_poke":
-            p = dict(params)
-            gid = p.pop("group_id", None)
-            uid = p.pop("user_id", None) or p.pop("qq", None)
-            p["user_id"] = uid
-            if gid:
-                p["group_id"] = gid
-            return real, p
-        return real, params
     return act, params
 
 
@@ -175,19 +143,18 @@ def adapt(action, params=None):
 # QQ 那边根本没有这个人）。2026-11-26 用户在抖音发「菜单」没反应就是这么来的。
 _台别名 = {
     "qq": "QQ",
-    "bilibili": "哔哩哔哩", "bili": "哔哩哔哩", "哔哩哔哩": "哔哩哔哩",
-    "douyin": "抖音", "douyin_web": "抖音", "抖音": "抖音",
+    "bilibili": "哔哩哔哩", "哔哩哔哩": "哔哩哔哩",
+    "douyin": "抖音", "抖音": "抖音",
 }
 
 
-def 事件平台(事件, 退回="QQ"):
-    """(平台名, 这个平台从哪认出来的)。
+def 事件平台(事件):
+    """(平台名, 认出来的依据)；认不出返回空串和 "认不出"，不猜平台。
 
-    三条线索按可靠程度排：
-      1. `self.platform`：OneBot 12 的规范字段，协议端自己报的（douyin / bilibili / qq）；
-      2. 协议端顺手捎的自家标记（抖音那一段 `抖音`、B 站那一段 `哔哩`）；
-      3. 都没带就问端点表：`网络配置.yaml` 里这个号写的是什么平台。
-    三条都认不出来才算退回（默认 QQ）—— 认不出就猜，只会把一个人格的记忆和语气串到别人身上。
+    线索按可靠程度排：
+      1. `self.platform`：协议端自己报的（douyin / bilibili / qq）；
+      2. 协议端事件里捎的 `平台` 或段落标记（抖音 / 哔哩）；
+      3. 都没有就问端点表：`网络配置.yaml` 里这个号写的是什么平台。
     """
     if isinstance(事件, dict):
         自己 = 事件.get("self")
@@ -196,21 +163,22 @@ def 事件平台(事件, 退回="QQ"):
             if 名 in _台别名:
                 return _台别名[名], "self.platform"
         if 事件.get("平台"):
-            return str(事件["平台"]), "事件自带"
+            原文 = str(事件["平台"]).strip()
+            平 = _台别名.get(原文) or _台别名.get(原文.lower())
+            if 平:
+                return 平, "事件自带"
         for 键 in ("抖音", "哔哩"):
             if isinstance(事件.get(键), dict):
                 return "抖音" if 键 == "抖音" else "哔哩哔哩", "事件段落"
         号 = str(事件.get("self_id") or "").strip()
         if 号:
-            try:
-                from 核心.框架.运行状态 import 端点
-                段 = 端点(号) or {}
-                名 = str(段.get("平台") or "").strip()
-                if 名 in _台别名.values():
-                    return 名, "端点表"
-            except Exception:                     # noqa: BLE001
-                pass
-    return 退回, "退回"
+            from 核心.框架.运行状态 import 端点
+            段 = 端点(号)
+            原文 = str((段 or {}).get("平台") or "").strip()
+            名 = _台别名.get(原文) or _台别名.get(原文.lower())
+            if 名:
+                return 名, "端点表"
+    return "", "认不出"
 
 
 def info():
@@ -219,7 +187,7 @@ def info():
     if not 段们:
         return "未探测"
     return " · ".join("%s %s（扩展%s）" % (号, 记.get("name") or "未探测",
-                                          "开" if 记.get("ext") else "关")
+                                          "关" if 记.get("关") else "开")
                       for 号, 记 in 段们.items())
 
 
