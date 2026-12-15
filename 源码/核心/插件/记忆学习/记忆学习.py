@@ -1781,16 +1781,14 @@ FIELDS = ("text", "kind", "seen", "conf", "born", "last", "was", "note", "source
 
 
 def _entries(doc=None):
-    """把 lessons 里的条目统一成 dict，兼容老的纯字符串。"""
+    """把 lessons 里的条目统一成 dict。"""
     doc = doc if isinstance(doc, dict) else _load_all()
     raw = doc.get("lessons") if isinstance(doc, dict) else None
     out = []
     for x in (raw or []):
-        if isinstance(x, dict):
-            text = str(x.get("text") or "").strip()
-        else:
-            text = str(x or "").strip()
-            x = {}
+        if not isinstance(x, dict):
+            continue
+        text = str(x.get("text") or "").strip()
         if not text:
             continue
         e = {"text": text, "kind": str(x.get("kind") or "lesson"),
@@ -1958,47 +1956,22 @@ def _coalesce_lessons(allrows, th=0.5):
     return dropped
 
 
-def _这条算纠正(item, 批有纠正=False):
-    """这条 revise/add 是不是来自「他纠正她的」。
-
-    新契约里模型会给每条标 "纠正": true/false；老格式/没标就沿用批级布尔兜底。
-    """
-    if isinstance(item, dict):
-        for k in ("纠正", "来自纠正", "from"):
-            if k not in item:
-                continue
-            v = item.get(k)
-            if isinstance(v, bool):
-                return v
-            s = str(v or "").strip().lower()
-            if s in ("纠正", "他纠正她的", "fix", "true", "1", "yes", "是"):
-                return True
-            if s in ("", "反思", "false", "0", "no", "否", "不是"):
-                return False
-    return bool(批有纠正)
-
-
-def _apply_reflection(doc, rows, data, 有纠正=False):
+def _apply_reflection(doc, rows, data):
     """把这一轮反思落到经验上：印证 → 变强；修正 → 换说法并留下旧账；
     归纳 → 几条并一条；推翻 → 不再当经验用，但记进"推翻过"里；新增 → 低置信起步。
 
     rows 是提示词里那份带编号的清单（顺序必须一致）。
-    有纠正：这批样本里**有**他明确纠正过她的话——只在某条没标「纠正」时兜底；
-    每条 revise/add 可以自己带 "纠正": true/false，按条决定 source=纠正 / note 前缀，
-    这样同批里普通观察来的新经验不会被误标成「纠正」。
+    revise/add 每条必须带布尔 `纠正`：true=依据「他纠正她的」→ note 贴「按他的纠正改」/
+    source=纠正；false=依据其他样本 → source=反思。缺标记的条目直接跳过（不兜底）。
     返回一句句"做了什么"，用来写日志——她学到什么应该看得见。
     """
     doc = doc if isinstance(doc, dict) else {}
     now = time.strftime(TS_FMT)
     cap = int(_cfg("max_lessons", 0) or 0)      # 0 = 不限条数
-    # 老卡里是纯字符串，统一成 dict，后面才好往上写字段
     allrows = []
     for x in (doc.get("lessons") or []):
         if isinstance(x, dict):
             allrows.append(dict(x))
-        elif str(x).strip():
-            allrows.append({"text": str(x).strip(), "kind": "lesson",
-                            "seen": 0, "conf": 0.5})
     # 编号 → 那条经验本身（不是下标）。这一轮会边判边删，
     # 下标会跟着错位——上一版就是这样把「编号 6」删到了「编号 8」头上。
     # 编号必须跟 summarize 打给模型看的那份清单同序（按印证次数+置信度降序），
@@ -2047,11 +2020,15 @@ def _apply_reflection(doc, rows, data, 有纠正=False):
         text = str(item.get("text") or "").strip()
         if not r or not text:
             continue
+        纠正 = item.get("纠正")
+        if not isinstance(纠正, bool):
+            log("[学习] revise 缺布尔「纠正」标记，跳过：%s" % text[:40])
+            continue
         old_text = str(r.get("text") or "")
         if _dup(old_text, text, th=0.9):
             continue                             # 没真改
         r["was"] = old_text                 # 留旧账：她得知道自己原来怎么想的
-        r["note"] = (("（按他的纠正改）" if _这条算纠正(item, 有纠正) else "")
+        r["note"] = (("（按他的纠正改）" if 纠正 else "")
                      + str(item.get("why") or ""))
         r["text"] = text
         r["last"] = now
@@ -2105,20 +2082,22 @@ def _apply_reflection(doc, rows, data, 有纠正=False):
         done.append("删掉「%s」" % text_old)
 
     for x in (data.get("add") or []):
-        if isinstance(x, dict):
-            text = str(x.get("text") or "").strip()
-            这纠正 = _这条算纠正(x, 有纠正)
-        else:
-            text = str(x).strip()
-            这纠正 = bool(有纠正)
+        if not isinstance(x, dict):
+            log("[学习] add 不是对象（缺 纠正 标记），跳过：%s" % str(x)[:40])
+            continue
+        text = str(x.get("text") or "").strip()
         if not text:
+            continue
+        纠正 = x.get("纠正")
+        if not isinstance(纠正, bool):
+            log("[学习] add 缺布尔「纠正」标记，跳过：%s" % text[:40])
             continue
         if any(_dup(text, str(r.get("text") or ""), th=0.6)
                for r in allrows if float(r.get("conf") or 0) > 0):
             continue                             # 已经有相近的，走 confirm/revise
         allrows.append({"text": text, "kind": "lesson", "seen": 0, "conf": 0.5,
                         "born": now,
-                        "source": "纠正" if 这纠正 else "反思"})
+                        "source": "纠正" if 纠正 else "反思"})
         done.append("新学「%s」" % text)
 
     # 条数不设上限：经验该不该留，由"有没有被印证、有没有被推翻"决定，
@@ -2141,7 +2120,6 @@ def _apply_reflection(doc, rows, data, 有纠正=False):
         done.append("顺带并掉 %d 条说法重复的" % dupes)
 
     doc["lessons"] = allrows
-    doc.pop("retired", None)          # 老版本留的"推翻过"清单，已经不用了
     if done:
         _save(doc)
     return done
@@ -2167,14 +2145,11 @@ def summarize(force=False):
     # 样本一律进同一个池子：他给的例子、群里别人的话、网页、她自己的动作，
     # 都只是"发生过的事"。谁也不比谁高一级，最后看的是"哪条经验被印证了"。
     other_lines, seed_lines = [], []
-    有纠正 = False
     for item in samples:
         text = str(item.get("text"))
         if item.get("kind") == "seed":
             seed_lines.append("- 例子：%s" % text)       # 只当例子看，不当标准答案
             continue
-        if item.get("kind") == "fix":
-            有纠正 = True
         tag = {"chat": "聊天", "group": "群聊", "feed": "动态", "web": "网页",
                "action": "动作", "own": "她刚说过的",
                "fix": "他纠正她的"}.get(item.get("kind"), item.get("kind"))
@@ -2228,8 +2203,9 @@ def summarize(force=False):
         "5. **「他纠正她的」分量最重**：他说你哪句说得不对、该怎么说，那就是标准答案。"
         "现有经验跟纠正顶着的，以纠正为准（revise 那条或 drop 它），新学到的写进 add；"
         "「她刚说过的」是你自己的回复，括号里是它接的哪条话——你的回法合适就印证，不合适就改。"
-        "这批样本里如果有「他纠正她的」：revise 和 add 的每一条都带 `纠正` 字段——"
-        "true=这条依据的是他的纠正，false=依据的是其他样本（没标就按整批有纠正算）。\n\n"
+        "revise 和 add 的每一条都必须带布尔 `纠正` 字段——"
+        "true=这条依据的是他的纠正，false=依据的是其他样本；"
+        "没带或不是布尔的条目直接不采纳。\n\n"
         + old_text +                     # 编号清单必须给：不然它没法 confirm/revise/drop
         "\n【别人发来的】\n" + ("\n".join(other_lines[:]) or "（这批没有）") +
         ("\n\n【例子】\n" + "\n".join(seed_lines) if seed_lines else "") +
@@ -2237,7 +2213,8 @@ def summarize(force=False):
         '{"confirm": [1, 3], "revise": [{"idx": 2, "text": "更准的说法", "why": "哪里不准", "纠正": false}], '
         '"merge": [{"idx": [4, 5], "text": "并成的新说法", "why": "为什么是一回事"}], '
         '"drop": [{"idx": 6, "why": "被什么推翻"}], '
-        '"add": [{"text": "新学到的一条", "纠正": true}, "普通观察来的新经验"], '
+        '"add": [{"text": "新学到的一条", "纠正": true}, '
+        '{"text": "普通观察来的新经验", "纠正": false}], '
         '"knowledge": ["词=意思"]}')
 
     try:
@@ -2287,7 +2264,7 @@ def summarize(force=False):
         except Exception as e:                    # noqa: BLE001
             log("[学习] 常识记忆失败: %s" % e)
 
-    changed = _apply_reflection(doc, rows, data, 有纠正=有纠正)
+    changed = _apply_reflection(doc, rows, data)
     state["last_summary"] = time.time()
     _save_state(state)
 
