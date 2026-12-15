@@ -2453,7 +2453,7 @@ def collect(paths, context="", kind="", sender=""):
             q = ("别人（%s）发来一张小图当表情用，附图前的文字是「%s」。"
                  "你想把这张图存进自己的表情库吗？觉得有意思、以后用得上才存。"
                  % (sender or "群友", str(context).replace("\n", " ")))
-            if not yes_no(q, default=False, tag="存表情"):
+            if not yes_no(q, tag="存表情"):
                 continue
         if _looks_same(path):                 # 库里已经有长得一样的，别收第二张
             log("[表情] 这张库里有一样的了，不收")
@@ -2625,7 +2625,7 @@ def maybe_send_sticker(kind, target_id, reply="", 平台="QQ"):
     q = ("你刚在%s里回了对方一句：「%s」。现在考虑再补一张表情包。"
          "合适（情绪到位、想损人、或者话已经说满了）才发，一句话配一张就够，别每次都发。"
          % ("群" if kind == "group" else "私聊", str(reply).replace("\n", " ")))
-    if not yes_no(q, default=False, tag="发表情"):
+    if not yes_no(q, tag="发表情"):
         return False
 
     path = pick_for(reply, files)          # 按话题挑，挑不出再随机

@@ -1,9 +1,8 @@
-"""让模型来做「要不要做、做什么」的判断，规则只当兜底。
+"""让模型来做「要不要做、做什么」的判断。
 
 设计原则：
   - 每个动作先问模型，模型给出结构化结论（JSON）；
-  - 模型不可用 / 输出不合规 → 回退到调用方给的默认值（老的规则），
-    保证机器人不会因为 API 抖动而停摆；
+  - 模型不可用 / 输出不合规 → 返回 None，这一次不做，不拿规则替它答；
   - 所有判断都写日志，方便回溯她「为什么这么做」。
 """
 
@@ -102,12 +101,11 @@ def _query(instruction, format_hint, max_tokens=120):
     return data
 
 
-def ask(instruction, default=None, max_tokens=120):
-    """问模型一个"做不做"的问题；失败返回 default。"""
-    data = _query(instruction,
+def ask(instruction, max_tokens=120):
+    """问模型一个"做不做"的问题；失败返回 None。"""
+    return _query(instruction,
                   '{"do": true 或 false, "reason": "一句话", "extra": "可选"}',
                   max_tokens)
-    return default if data is None else data
 
 
 def should_reply(kind, sit, text, extra=""):
@@ -129,7 +127,7 @@ def should_reply(kind, sit, text, extra=""):
         % (persona_name(), scene, sit.get("mood"), sit.get("activity") or "发呆",
            where, str(text or "").replace("\n", " "), extra))
 
-    data = ask(instruction, default=None, max_tokens=120)
+    data = ask(instruction, max_tokens=120)
     if not data or "do" not in data:
         return None, "模型不可用"
     decision = bool(data.get("do"))
@@ -139,32 +137,36 @@ def should_reply(kind, sit, text, extra=""):
     return decision, reason
 
 
-def pick_index(question, count, default=0, tag=""):
-    """让模型在 1..count 里挑一个编号，返回下标（0 起）。失败用 default。"""
+def pick_index(question, count, tag=""):
+    """让模型在 1..count 里挑一个编号，返回下标（0 起）。模型没给出返回 None。"""
     if count <= 0:
         return 0
     data = _query(question + "\n从 1 到 %d 里挑一个，不要挑别的。" % count,
                   '{"pick": 1 到 %d 之间的数字, "reason": "一句话"}' % count,
                   max_tokens=90)
     if not data:
-        return default
+        log("[判断] %s → 模型没给出编号" % (tag or "挑选"))
+        return None
     raw = data.get("pick")
     try:
         idx = int(str(raw).strip()) - 1
     except Exception:                             # noqa: BLE001
-        return default
+        log("[判断] %s → 模型给的编号不是数字: %r" % (tag or "挑选", raw))
+        return None
     if not (0 <= idx < count):
-        return default
+        log("[判断] %s → 模型给的编号超出范围: %r" % (tag or "挑选", raw))
+        return None
     log("[判断] %s → 第 %d 个（%s）" % (tag or "挑选", idx + 1,
                                     str(data.get("reason") or "") or "无理由"))
     return idx
 
 
-def yes_no(instruction, default=False, tag=""):
-    """是非判断：模型说做就做，说不做就不做；模型挂了按 default（确定性，不掷骰子）。"""
-    data = ask(instruction, default=None, max_tokens=90)
+def yes_no(instruction, tag=""):
+    """是非判断：模型说做就做，说不做就不做；模型没答返回 None（这次不做）。"""
+    data = ask(instruction, max_tokens=90)
     if not data or "do" not in data:
-        return default
+        log("[判断] %s → 模型没答" % (tag or "是非"))
+        return None
     decision = bool(data.get("do"))
     log("[判断] %s → %s（%s）" % (tag or "是非", "要" if decision else "不要",
                                  str(data.get("reason") or "") or "无理由"))
@@ -177,11 +179,11 @@ def want_picture(text, tag="配图"):
     说说、主动开口都用这一处：值不值得配，她最清楚；掷概率就会"想配的没配上、
     随口一句却配了图"。
     """
-    return yes_no(ASK_WANT_PIC % (str(text or ""),), default=False, tag=tag)
+    return yes_no(ASK_WANT_PIC % (str(text or ""),), tag=tag)
 
 
 def delay_seconds(reply, incoming="", sit=None, cap=90.0, floor=0.4):
-    """这条回复该"打"多久。交给模型估，模型挂了用确定性公式（不掷骰子）。"""
+    """这条回复该"打"多久。交给模型估；模型没给出秒数就只等 floor。"""
     from 核心.框架.能力 import 取能力
     situation = 取能力("情绪.situation", lambda: {})
 
@@ -199,50 +201,14 @@ def delay_seconds(reply, incoming="", sit=None, cap=90.0, floor=0.4):
         '{"delay": 秒数（数字）, "reason": "一句话"}', max_tokens=80)
 
     wait = None
-    if isinstance(data, dict):
-        for key in ("delay", "seconds", "extra"):
-            value = data.get(key)
-            if isinstance(value, (int, float)):
-                wait = float(value)
-                break
-            if isinstance(value, str):
-                try:
-                    wait = float("".join(ch for ch in value if ch.isdigit() or ch == ".")[:6])
-                    break
-                except ValueError:
-                    continue
+    if isinstance(data, dict) and isinstance(data.get("delay"), (int, float)):
+        wait = float(data["delay"])
 
-    if wait is None:                          # 确定性回退：按字数估，不加随机
-        wait = (len(incoming or "") * 0.05) + (len(reply or "") / 3.0)
-        log("[节奏] 模型没给出秒数，按字数估 %.1f 秒" % wait)
+    if wait is None:
+        log("[节奏] 模型没给出秒数，不等")
+        return floor
 
-    return max(floor, min(float(wait), cap if cap > 0 else wait))
-
-
-def gap_seconds(prev_text, next_text, cap=6.0, floor=0.3):
-    """两条分开发的消息之间该隔多久。模型估，挂了按字数确定性估。"""
-    data = _query(
-        "你刚发出一条消息：「%s」\n紧接着要发第二条：「%s」\n"
-        "真人连发两条时手上会停一下。估算这个间隔多少秒合适，别超过 %.0f 秒。"
-        % (str(prev_text or ""), str(next_text or ""), cap),
-        '{"gap": 秒数（数字）, "reason": "一句话"}', max_tokens=70)
-
-    gap = None
-    if isinstance(data, dict):
-        for key in ("gap", "delay", "seconds"):
-            value = data.get(key)
-            if isinstance(value, (int, float)):
-                gap = float(value)
-                break
-            if isinstance(value, str):
-                try:
-                    gap = float("".join(c for c in value if c.isdigit() or c == ".")[:5])
-                    break
-                except ValueError:
-                    continue
-    if gap is None:
-        gap = 0.4 + len(str(next_text or "")) * 0.03
-    return max(floor, min(gap, cap))
+    return max(floor, min(wait, cap if cap > 0 else wait))
 
 
 def 拆条(text, cap=6.0):
@@ -268,7 +234,7 @@ def 拆条(text, cap=6.0):
 
     msgs = data.get("msgs") if isinstance(data, dict) else None
     if not isinstance(msgs, list) or not msgs:
-        # 模型挂了 / 不合规：整条发，间隔按字数兜底
+        # 模型挂了 / 不合规：整条发
         return [{"text": raw, "gap": 0.0}]
     out = []
     for m in msgs:

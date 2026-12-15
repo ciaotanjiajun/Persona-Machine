@@ -434,22 +434,12 @@ def situation():
 # ---------------------------------------------------------------- 打字延迟
 
 def reply_delay_seconds(reply, incoming=""):
-    """这条回复该等多久——由模型估，不再是公式 + 随机抖动。
-
-    模型不可用时按字数做确定性估算（读 0.05 秒/字、敲 3 字/秒），
-    不加任何随机，保证同一条输入得到同一个结果。
-    """
+    """这条回复该等多久——由模型估。"""
     cfg = cfg_get("出话.delay")
     cap = float(cfg["max"] or 0)
 
-    try:
-        from 核心.框架.模型判断 import delay_seconds
-        return delay_seconds(reply, incoming, cap=cap or 90.0)
-    except Exception as e:                       # noqa: BLE001
-        log("[节奏] 判断层不可用，按字数估: %s" % e)
-
-    wait = len(incoming or "") * 0.05 + len(reply or "") / 3.0
-    return min(wait, cap) if cap > 0 else wait
+    from 核心.框架.模型判断 import delay_seconds
+    return delay_seconds(reply, incoming, cap=cap or 90.0)
 
 
 def human_pause(reply, incoming=""):

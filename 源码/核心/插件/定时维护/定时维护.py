@@ -920,7 +920,7 @@ def check_followup():
 
     if not yes_no(ASK_NAG % (last_said or "（一句问话）", _ago(last_bot), done,
                              ("\n" + ctx) if ctx else ""),
-                  default=False, tag="要不要追问"):
+                  tag="要不要追问"):
         marks[stamp] = done + 1                  # 问过这一回，下次把次数摆给她看
         return
 
