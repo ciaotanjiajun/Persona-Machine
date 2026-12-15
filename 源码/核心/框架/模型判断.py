@@ -7,7 +7,6 @@
 """
 
 import json
-import re
 
 from 核心.框架.运行状态 import log, persona_name
 
@@ -20,56 +19,14 @@ ASK_WANT_PIC = (
 )
 
 def _extract_json(text):
-    """从模型输出里抠出 JSON 对象。容忍：前后废话、``` 包裹、模型自我修正
-    （多段 JSON 混推理文本→取最后一个完整的）、零宽字符、结尾截断。"""
+    """模型按约定只回一个 JSON 对象；不是 JSON 就当它没答——不替它补、不替它找。"""
     if not text:
         return None
-    raw = str(text)
-    # 零宽字符（U+200B/C/D、U+FEFF）会混在字符串里让 json.loads 炸掉
-    raw = re.sub(r"[\u200b\u200c\u200d\ufeff]", "", raw)
-    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.M).strip()
-    # 1) 直接整段就是 JSON
     try:
-        return json.loads(raw)
+        data = json.loads(str(text).strip())
     except Exception:
-        pass
-    # 2) 从后往前找 {…} 候选（模型自我修正时最后一段才是最终答案）
-    candidates = []
-    depth, start = 0, None
-    for i, ch in enumerate(raw):
-        if ch == "{":
-            if depth == 0:
-                start = i
-            depth += 1
-        elif ch == "}":
-            if depth > 0:
-                depth -= 1
-                if depth == 0 and start is not None:
-                    candidates.append(raw[start:i + 1])
-                    start = None
-    for seg in reversed(candidates):
-        try:
-            return json.loads(seg)
-        except Exception:
-            continue
-    # 3) 截断的 JSON：从最后一个 { 开始补括号救回来
-    if not candidates:
-        last = raw.rfind("{")
-        if last >= 0:
-            seg = raw[last:]
-            for 补 in ('"}', '"}}', '}', '}}'):
-                try:
-                    return json.loads(seg + 补)
-                except Exception:
-                    continue
-    elif candidates:
-        seg = candidates[-1]
-        for 补 in ('}', '"}', '}}', '"}}'):
-            try:
-                return json.loads(seg + 补)
-            except Exception:
-                continue
-    return None
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def _query(instruction, format_hint, max_tokens=120):
