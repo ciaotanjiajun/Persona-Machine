@@ -1331,14 +1331,14 @@ def handle_poke(event):
         # 模型判断档：回不回戳问她。忙不忙只写进判断依据，不一票否决
         busy = "（手头正在「%s」，有点忙）" % act.get("title") if act.get("busy") else ""
         if not yes_no("有人戳了你一下%s。你要回戳吗？看心情和对方是谁。" % busy,
-                      default=True, tag="回戳"):
+                      tag="回戳"):
             return
     # 预设档 / 判完要回：都走到这儿（回答不答「说句话」那一问，跟老逻辑一样）
     send_poke(gid, uid)
     set_active_lock()
     log("[戳一戳] 已回戳 %s" % uid)
     if yes_no("刚回戳了对方一下。要说句话吗？一句就够，也可以不说。",
-              default=False, tag="戳后回话"):
+              tag="戳后回话"):
         from 核心.框架.扩展接口 import 模块 as _扩展模块_1353
         compose = getattr(_扩展模块_1353('情绪引擎'), 'compose')
         line = compose("有人戳了你一下，回一句话的反应，可以傲娇或者嫌烦",
@@ -1416,7 +1416,7 @@ def maybe_random_poke(gid, uid):
         return
     from 核心.框架.模型判断 import yes_no
     if not yes_no("你刚在群里说完话。想不想顺手戳一下刚才跟你说话的人？"
-                  "无聊的客套就别戳了。", default=False, tag="主动戳"):
+                  "无聊的客套就别戳了。", tag="主动戳"):
         return
     key = "g:%s" % gid
     now = time.time()

@@ -579,7 +579,7 @@ def maybe_send_voice(kind, target_id, text, 平台="QQ"):
             "你平时几乎不发语音，打字才是常态；只有情绪特别浓、句子短、"
             "而且说出口明显比打字更有味道时才发。\n"
             "这次要发语音吗？多数时候答案应该是不要。" % text,
-            default=False, tag="发语音"):
+            tag="发语音"):
         return False
 
     audio = tts_say(text)

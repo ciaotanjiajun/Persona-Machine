@@ -19,16 +19,6 @@ from 核心.框架.能力 import 注册能力
 _OUTFIT_PICK = {"day": "", "idx": 0}     # 配色：一天只问一次模型
 
 
-def _pick_by_model(question, count, default, tag):
-    """让模型挑一个下标；判断层不可用就用 default（不抛）。"""
-    try:
-        from 核心.框架.模型判断 import pick_index
-        return pick_index(question, count, default=default, tag=tag)
-    except Exception as e:                        # noqa: BLE001
-        log("[换装] 判断层不可用（%s），沿用第 %d 套" % (e, default + 1))
-        return default
-
-
 def current_version():
     """魔女装的配色（棕黑粉 / 黑紫）穿哪一套——交给模型判断。
 
@@ -53,20 +43,7 @@ def current_version():
 
     st = GLOBAL.setdefault("换装", {})
     last = st.get("版本")
-    # since 可能是时间戳（time.time()）也可能是格式化串（'2026-12-03 10:41:09'）——
-    # 以前直接 float(st.get('since')) 遇到字符串就 ValueError，整个 current_version 崩，
-    # 生图提示词就拿不到配色（2026-12-03 用户：「每次生图都不是根据换装变化」）。两种都认。
-    def _秒(v):
-        if v is None or v == "":
-            return 0.0
-        try:
-            return float(v)
-        except (TypeError, ValueError):
-            try:
-                return time.mktime(time.strptime(str(v)[:19], "%Y-%m-%d %H:%M:%S"))
-            except Exception:
-                return 0.0
-    since = _秒(st.get("since"))
+    since = float(st.get("since") or 0)
     worn = (time.time() - since) / 86400 if since else 0.0
     names = "、".join("%d=%s" % (i + 1, v.get("名称") or "另一套")
                      for i, v in enumerate(vers))
@@ -74,13 +51,17 @@ def current_version():
                 "衣服该换了就换另一套，没必要每天都换——你觉得今天该穿哪套？"
                 % (names, time.strftime("%m-%d", time.localtime(since)) if since else "从没记过",
                    worn))
-    default = int(last) if last is not None else 0
-    idx = _pick_by_model(question, len(vers), default, tag="换装配色")
-    if last is not None and idx == int(last) and vers:
-        idx = default                              # 模型没打算换，就继续穿这套
+    from 核心.框架.模型判断 import pick_index
+    idx = pick_index(question, len(vers), tag="换装配色")
+    if idx is None:
+        # 模型没答：这次不换，继续穿现在这套
+        if last is None:
+            return vers[0]
+        idx = int(last) % len(vers)
+        log("[换装] 模型没给出配色，继续穿「%s」" % (vers[idx].get("名称") or "另一套"))
     st["版本"] = idx
     if int(last if last is not None else -1) != idx:
-        st["since"] = time.strftime("%Y-%m-%d %H:%M:%S")   # 直接写 TS_FMT，不给 yaml_dump 留竞态窗口
+        st["since"] = time.time()                  # 时间戳，直接 float 读
         try:
             _global_save()
         except Exception:                         # noqa: BLE001
@@ -115,13 +96,16 @@ def outfit_now():
         if name and str(it.get("名称") or "") == name:
             return it
 
-    # 老日程没带服饰：问一次模型，写回这一段
+    # 日程没带服饰：问一次模型，写回这一段
     title = str(act.get("title") or "")
     if act and title:
         names = "、".join("%d=%s" % (i + 1, it.get("名称") or "一件") for i, it in enumerate(items))
-        idx = _pick_by_model(
+        from 核心.框架.模型判断 import pick_index
+        idx = pick_index(
             "你现在在做：%s。从自己的衣柜里挑一套最合适当下穿的：%s。"
-            % (title, names), len(items), 0, tag="今天穿什么")
+            % (title, names), len(items), tag="今天穿什么")
+        if idx is None:
+            return items[0]
         pick = str(items[idx].get("名称") or "")
         try:
             state = _load() or {}
