@@ -434,7 +434,7 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
     ctx.saved_images = saved_images
     ctx.saved_stickers = saved_stickers    # 本机路径，别让下游拿 sticker_urls 顶替
     ctx.saved_videos = saved_videos
-    ctx.files = _files                     # 原始 URL：保存失败时「没下下来」兜底要用
+    ctx.files = _files                     # 原始 URL：和 saved_files 一起判「没下下来」
     ctx.my_epoch = my_epoch
     ctx._ep_key = _ep_key
     return True
@@ -1086,7 +1086,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
      record_sample, send_epoch, apps_prompt, dm_state, downloads_dir,
      GROUP_CLIP_CACHE, GROUP_RECENT, USER_LINES, 跨渠道_LINES, radar_text, self_action_text,
      self_panel_for, auto_lookup, light_turn, recall_files, tidy_text,
-     trim_human, web_fetch, 人味一句, 说话系数, 长度预算, _ctx_text,
+     trim_human, web_fetch, 说话系数, 长度预算, _ctx_text,
      mentioned_me) = (
         脑.clock_note, 脑.rules_prompt, 脑.agent_turn, 脑.send_text,
         脑.get_history, 脑.push_turn, 脑.private_guard, 脑.drain_pending,
@@ -1100,7 +1100,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         脑.GROUP_RECENT, 脑.USER_LINES, 脑.跨渠道_LINES, 脑.radar_text, 脑.self_action_text,
         脑.self_panel_for, 脑.auto_lookup, 脑.light_turn, 脑.recall_files,
         脑.tidy_text, 脑.trim_human, 脑.web_fetch,
-        脑.人味一句, 脑.说话系数, 脑.长度预算, 脑._ctx_text, 脑.mentioned_me)
+        脑.说话系数, 脑.长度预算, 脑._ctx_text, 脑.mentioned_me)
     try:
         from 核心.框架.能力 import 取能力
         situation = 取能力("情绪.situation", lambda: {})
@@ -1798,8 +1798,6 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             except Exception as e:            # noqa: BLE001
                 log("[自检] 跳过: %s" % e)
             reply = trim_human(reply, budget=长度预算(text, k=说话系数()))
-            # 人味一句 现为恒等（旧版随机补语气词已撤，任务77）；调用点保留不动
-            reply = 人味一句(reply)
             try:
                 from 核心.框架.运行状态 import scrub_qq as _scrub
                 reply = _scrub(reply)          # 发出去的话里不留 QQ 号
