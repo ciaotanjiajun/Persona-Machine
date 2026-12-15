@@ -1,6 +1,6 @@
 from 核心.框架.运行状态 import (CFG, TS_FMT, _data_path, cfg_get, log, yaml_dump, yaml_load,
                            SUBDIR_STREAM, account_dir, _machine_path,
-                           jsonl_read, ts_out)
+                           ts_in, ts_out)
 # 记忆学习 | 自动维护：否
 # 合并自：记忆卡片.py（记忆库/日志/上下文压缩/向量）+ 记忆账本.py（记忆账本 CLI）
 #        + 学习引擎.py（学习卡片/经验/反思/学习循环）
@@ -1247,32 +1247,51 @@ def _load_memories(path):
     return out
 
 
-LEDGER_VERSION = 2      # 1: qq:sha  2: qq:sha:nth（支持同正文重复出现）
+LEDGER_VERSION = 2      # 键格式：qq:sha256:nth（支持同正文重复出现）
 
 
 def _load_ledger(path):
-    doc = {"version": LEDGER_VERSION, "created": 0.0, "entries": {}}
-    try:
-        for rec in jsonl_read(path):
-            if not isinstance(rec, dict):
-                continue
-            if rec.get("_meta"):
-                doc["version"] = int(rec.get("version") or 1)
-                doc["created"] = rec.get("created") or 0
-                doc["updated"] = rec.get("updated") or 0
-            elif rec.get("k"):
-                meta = {"qq": rec.get("qq"), "sha256": rec.get("sha256"),
-                        "len": rec.get("len")}
-                if rec.get("status"):
-                    meta["status"] = rec["status"]
-                    meta["dropped_at"] = rec.get("dropped_at")
-                    meta["reason"] = rec.get("reason")
-                doc["entries"][rec["k"]] = meta
-    except FileNotFoundError:
-        return {"version": LEDGER_VERSION, "created": 0.0, "entries": {}}
-    except Exception as e:                                      # noqa: BLE001
-        log("[账本] 读取失败，按空账处理：%s" % e)
-        return {"version": LEDGER_VERSION, "created": 0.0, "entries": {}}
+    """读账本。缺文件、坏行、版本不对都直接抛，不按空账处理。"""
+    with open(path, "r", encoding="utf-8") as f:
+        raw = f.read().splitlines()
+    doc = None
+    for n, line in enumerate(raw, 1):
+        if not line.strip():
+            raise ValueError("账本第 %d 行是空行" % n)
+        try:
+            rec = json.loads(line)
+        except Exception as e:                                  # noqa: BLE001
+            raise ValueError("账本第 %d 行不是 JSON：%s" % (n, e)) from e
+        if not isinstance(rec, dict):
+            raise ValueError("账本第 %d 行不是对象" % n)
+        if rec.get("_meta"):
+            if doc is not None:
+                raise ValueError("账本第 %d 行重复的元信息" % n)
+            版本 = int(rec.get("version") or 0)
+            if 版本 != LEDGER_VERSION:
+                raise ValueError("账本版本 v%s 不兼容当前 v%d" % (版本, LEDGER_VERSION))
+            doc = {"version": 版本, "created": ts_in(rec.get("created")),
+                   "updated": ts_in(rec.get("updated")), "entries": {}}
+            continue
+        if doc is None:
+            raise ValueError("账本第 %d 行缺少首行元信息" % n)
+        key = rec.get("k")
+        if not isinstance(key, str) or not key:
+            raise ValueError("账本第 %d 行缺少条目键" % n)
+        if key in doc["entries"]:
+            raise ValueError("账本第 %d 行条目键重复：%s" % (n, key))
+        meta = {}
+        for field in ("qq", "sha256", "len"):
+            if field not in rec:
+                raise ValueError("账本第 %d 行缺少字段 %s" % (n, field))
+            meta[field] = rec[field]
+        if rec.get("status"):
+            meta["status"] = rec["status"]
+            meta["dropped_at"] = ts_in(rec.get("dropped_at"))
+            meta["reason"] = rec.get("reason")
+        doc["entries"][key] = meta
+    if doc is None:
+        raise ValueError("账本缺少首行元信息")
     return doc
 
 
@@ -1310,15 +1329,7 @@ def cmd_init(mem_path, ledger_path):
 def cmd_sync(mem_path, ledger_path):
     rows = _load_memories(mem_path)
     doc = _load_ledger(ledger_path)
-    entries = doc.get("entries") if isinstance(doc.get("entries"), dict) else {}
-    if int(doc.get("version") or 1) != LEDGER_VERSION:
-        # 键格式升级过：按当前记忆库重建基线（只影响账本，不动记忆库）
-        print("账本格式 v%s → v%d，按当前记忆库重建基线" % (
-            doc.get("version") or 1, LEDGER_VERSION))
-        entries = {}
-        doc = {"version": LEDGER_VERSION, "created": doc.get("created") or time.time(),
-               "entries": entries}
-    doc["entries"] = entries
+    entries = doc["entries"]
     added = 0
     for key, meta in rows:
         if key in entries:            # 老记录绝不覆盖（文档硬要求）
@@ -1336,10 +1347,7 @@ def cmd_sync(mem_path, ledger_path):
 def cmd_verify(mem_path, ledger_path, quiet=False):
     rows = dict(_load_memories(mem_path))
     doc = _load_ledger(ledger_path)
-    entries = doc.get("entries") if isinstance(doc.get("entries"), dict) else {}
-    if int(doc.get("version") or 1) != LEDGER_VERSION:
-        print("账本是旧格式（v%s），先跑 --sync 升级基线" % (doc.get("version") or 1))
-        return 1
+    entries = doc["entries"]
     if not entries:
         print("❌ 账本还不存在或为空，先跑 --init")
         return 1
@@ -1394,7 +1402,7 @@ def drop(qq, text, ledger_path=None, reason="forget"):
     _, default_path = _paths()
     path = ledger_path or default_path
     doc = _load_ledger(path)
-    entries = doc.get("entries") if isinstance(doc.get("entries"), dict) else {}
+    entries = doc["entries"]
     hit = 0
     now = time.time()
     for key in _keys_for(str(qq), text):
@@ -1418,7 +1426,7 @@ def cmd_reconcile(mem_path, ledger_path, reason="reconcile"):
     """
     rows = dict(_load_memories(mem_path))
     doc = _load_ledger(ledger_path)
-    entries = doc.get("entries") if isinstance(doc.get("entries"), dict) else {}
+    entries = doc["entries"]
     miss = [k for k, meta in entries.items()
             if (meta or {}).get("status") != "dropped" and k not in rows]
     now = time.time()
@@ -1455,14 +1463,18 @@ def main(argv=None):
     if not os.path.exists(mem_path):
         print("记忆库不存在：%s" % mem_path)
         return 1
-    if args.init:
-        return cmd_init(mem_path, ledger_path)
-    if args.sync:
-        return cmd_sync(mem_path, ledger_path)
-    if args.reconcile:
-        return cmd_reconcile(mem_path, ledger_path)
-    if args.verify:
-        return cmd_verify(mem_path, ledger_path, quiet=args.quiet)
+    try:
+        if args.init:
+            return cmd_init(mem_path, ledger_path)
+        if args.sync:
+            return cmd_sync(mem_path, ledger_path)
+        if args.reconcile:
+            return cmd_reconcile(mem_path, ledger_path)
+        if args.verify:
+            return cmd_verify(mem_path, ledger_path, quiet=args.quiet)
+    except (OSError, ValueError) as e:
+        print("账本读取失败：%s" % e)
+        return 1
     ap.print_help()
     return 0
 

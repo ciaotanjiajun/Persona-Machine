@@ -546,7 +546,7 @@ def 端点主号(人格名="", 表=None):
 
 
 def 认平台(端名=""):
-    """这个号是哪个平台的：只看端点自己报的 app_name / self.platform。
+    """这个号是哪个平台的：只看端点自己报的 app_name。
 
     认不出来就返回空串 —— 控制台只写「不知道」，不猜。
     刻意不去翻 连接/人格/账号索引.yaml：那份清单归连接那边，机器人这边连它叫什么
@@ -563,26 +563,9 @@ def 认平台(端名=""):
 
 
 def _解状态(答):
-    """get_status 的两种形状都认。
-
-    11 是扁的：{online, good, app_name, ...}
-    12 是：{good, bots: [{self: {platform, user_id}, online}]}
-    控制台不该因为对面换了协议版本就瞎 —— 认两代是这一层的事，
-    上面那些页面用的还是同一套字段。
-    """
+    """get_status 的 data（OneBot 11 扁平形状：{online, good, app_name, ...}）。"""
     数据 = (答 or {}).get("data") if isinstance(答, dict) else None
-    if not isinstance(数据, dict):
-        return {}
-    if isinstance(数据.get("bots"), list) and 数据["bots"]:
-        第 = 数据["bots"][0] if isinstance(数据["bots"][0], dict) else {}
-        自己 = 第.get("self") or {}
-        出 = dict(数据)
-        出.update({"online": 第.get("online"), "good": 数据.get("good", True),
-                   # 12 里没有 app_name，平台写在 self.platform 里
-                   "app_name": 自己.get("platform") or "",
-                   "账号": 自己.get("user_id") or "", "协议": "12"})
-        return 出
-    return 数据
+    return 数据 if isinstance(数据, dict) else {}
 
 
 # ---------------------------------------------------------------- 连接控制台那边（只读）
@@ -2573,12 +2556,6 @@ def 取色(强制=False):
         出.update({"ok": True, "源": "桌面外观服务 GetActiveColors",
                    "种子浅": 色们[0], "种子深": (色们[1] if len(色们) > 1 else 色们[0]),
                    "种子": 色们[1] if len(色们) > 1 else 色们[0]})
-    if not 出["ok"]:
-        一 = _bus串(_跑(["busctl", "--user", "get-property", _外观服务, _外观对象,
-                        _外观服务, "QtActiveColor"]))
-        if 一.startswith("#"):
-            出.update({"ok": True, "源": "桌面外观服务 QtActiveColor",
-                       "种子": 一, "种子浅": 一, "种子深": 一})
     _取色["时候"] = 现在
     _取色["值"] = 出
     return 出
@@ -2586,16 +2563,8 @@ def 取色(强制=False):
 
 def 构建号():
     """页面每隔几秒问一次：这个数变了就整页刷（改了文件不用手动 F5）。"""
-    # 优先 Flutter 构建产物的 index.html
     flutter入口 = os.path.join(本层, "客户端", "build", "web", "index.html")
-    try:
-        return int(os.stat(flutter入口).st_mtime)
-    except OSError:
-        pass
-    try:
-        return int(os.stat(os.path.join(本层, "index.html")).st_mtime)
-    except OSError:
-        return 0
+    return int(os.stat(flutter入口).st_mtime)
 
 
 # ---------------------------------------------------------------- CSRF 令牌

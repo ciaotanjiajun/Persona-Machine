@@ -218,25 +218,37 @@ def _client_for(server_name, spec, timeout):
 
 
 def call_tool(server_name, tool, arguments=None, timeout=30):
-    """调一次 MCP 工具；成功返回文本，失败返回 None（调用方据此回退）。"""
+    """调一次 MCP 工具；成功返回文本，任何失败都抛 RuntimeError（不改走本地）。"""
     servers = discover()
     spec = servers.get(server_name)
     if not spec:
-        return None
+        raise RuntimeError("MCP 服务不存在：%s" % server_name)
     try:
         with _CLIENT_LOCK:
             client = _client_for(server_name, spec, timeout)
             if client is None:
-                return None
+                raise RuntimeError("MCP 服务初始化失败：%s" % server_name)
             resp = client.request("tools/call",
                                   {"name": tool, "arguments": arguments or {}})
-        if not resp or resp.get("error"):
-            return None
-        return _text_of(resp.get("result"))
     except Exception as e:                       # noqa: BLE001
         log("[MCP] 调用 %s/%s 失败: %s" % (server_name, tool, e))
-        _CLIENTS.pop(server_name, None)          # 下次重建
-        return None
+        with _CLIENT_LOCK:
+            old = _CLIENTS.pop(server_name, None)
+        if old is not None:
+            try:
+                old.close()
+            except Exception:                    # noqa: BLE001
+                pass
+        if isinstance(e, RuntimeError):
+            raise
+        raise RuntimeError("MCP 调用 %s/%s 失败：%s" % (server_name, tool, e)) from e
+    if not resp or resp.get("error"):
+        raise RuntimeError("MCP 调用 %s/%s 被拒：%s"
+                           % (server_name, tool, (resp or {}).get("error") or "没回话"))
+    text = _text_of(resp.get("result"))
+    if text is None:
+        raise RuntimeError("MCP 调用 %s/%s 返回里没有文本内容" % (server_name, tool))
+    return text
 
 
 # ── 能力级调度：不问「配了哪个动作」，只问「这件事本机有没有现成的工具」──────
@@ -262,13 +274,13 @@ _TOOL_CACHE = {}          # server -> {"tools": [...]}
 
 
 def list_tools(server_name, timeout=30):
-    """列一个 MCP 服务提供的工具（tools/list），带缓存。拿不到返回 []。"""
+    """列一个 MCP 服务提供的工具（tools/list），带缓存。失败直接抛 RuntimeError。"""
     if server_name in _TOOL_CACHE:
         return _TOOL_CACHE[server_name]["tools"]
     servers = discover()
     spec = servers.get(server_name)
     if not spec:
-        return []
+        raise RuntimeError("MCP 服务不存在：%s" % server_name)
     client = None
     tools = []
     try:
@@ -277,14 +289,19 @@ def list_tools(server_name, timeout=30):
             "protocolVersion": "2024-11-05", "capabilities": {},
             "clientInfo": {"name": "qqbot", "version": "1.0"},
         })
-        if init and not init.get("error"):
-            client.notify("notifications/initialized")
-            resp = client.request("tools/list", {})
-            if resp and not resp.get("error"):
-                tools = ((resp.get("result") or {}).get("tools") or [])
+        if not init or init.get("error"):
+            raise RuntimeError("初始化失败：%s" % ((init or {}).get("error") or "没回话"))
+        client.notify("notifications/initialized")
+        resp = client.request("tools/list", {})
+        if not resp or resp.get("error"):
+            raise RuntimeError("tools/list 失败：%s"
+                               % ((resp or {}).get("error") or "没回话"))
+        tools = ((resp.get("result") or {}).get("tools") or [])
     except Exception as e:                      # noqa: BLE001
         log("[MCP] 列 %s 的工具失败: %s" % (server_name, e))
-        tools = []
+        if isinstance(e, RuntimeError):
+            raise
+        raise RuntimeError("列 %s 的工具失败：%s" % (server_name, e)) from e
     finally:
         if client:
             client.close()
