@@ -1041,7 +1041,10 @@ def send_notice(kind, target_id, text):
         pass
     resp = onebot_api(action, **{key: target_id,
                                  "message": [{"type": "text", "data": {"text": body}}]})
-    return bool(resp) and (resp or {}).get("status") == "ok"
+    if not (resp and resp.get("status") == "ok"):
+        log("[发送] %s %s 非 ok: %s" % (action, target_id, resp))
+        return False
+    return True
 
 
 def input_status(user_id, on):
@@ -1141,8 +1144,11 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
             _mark_quote(kind, target_id)
         resp = onebot_api(action, **{key: target_id, "message": message})
         if not (resp and resp.get("status") == "ok"):
+            log("[发送] %s %s 非 ok: %s" % (action, target_id, resp))
             all_ok = False
         mid = ((resp or {}).get("data") or {}).get("message_id")
+        if _平台现在() == "QQ" and (not mid or str(mid) == "0"):
+            log("[发送] QQ 回执 message_id 异常: %s" % resp)
         if mid:
             remember_sent(mid)
         if index < len(chunks) - 1:
@@ -1394,16 +1400,19 @@ def do_random_poke():
         log("[戳一戳] 随机戳：还没有活跃的群")
         return
     gid = random.choice(groups)
-    resp = onebot_api("get_group_member_list", group_id=int(gid))
-    members = (resp or {}).get("data")
-    if not isinstance(members, list) or not members:
+    # 走 6 小时缓存的名单，别每次戳都打一发 get_group_member_list（协议端慢时会顶住发包）
+    try:
+        from 核心.框架.运行状态 import refresh_group_members
+        members_map = refresh_group_members(gid)
+    except Exception:                             # noqa: BLE001
+        members_map = {}
+    if not members_map:
         log("[戳一戳] 随机戳：拿不到群 %s 的成员列表" % gid)
         return
     me = get_self_qq()
     skip = {str(x) for x in cfg_get("群聊.blacklist")}
-    pool = [str(m.get("user_id")) for m in members
-            if m.get("user_id") and str(m.get("user_id")) != me
-            and str(m.get("user_id")) not in skip]
+    pool = [str(uid) for uid in members_map
+            if str(uid) != me and str(uid) not in skip]
     if not pool:
         return
     uid = random.choice(pool)
