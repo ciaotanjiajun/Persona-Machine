@@ -13,7 +13,7 @@ import os
 import threading
 import time
 
-from 核心.框架.运行状态 import _data_path, jsonl_append, jsonl_read, log
+from 核心.框架.运行状态 import _data_path, jsonl_append, jsonl_read, log, TS_FMT
 
 HISTORY_PATHS = {"group": _data_path("群聊全档.jsonl"),
                  "private": _data_path("私聊全档.jsonl")}

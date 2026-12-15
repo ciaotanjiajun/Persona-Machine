@@ -686,6 +686,33 @@ class _CapItem extends StatelessWidget {
     );
   }
 }
+/// 人格筛选条：多个人格时全站各页共用（<=1 个人格不显示，一屏不浪费）。
+/// 调用方从各页回包的「人格们」拿名单，选中的传回来。
+class PersonaBar extends StatelessWidget {
+  const PersonaBar({
+    super.key,
+    required this.names,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final List<String> names;
+  final String selected;
+  final ValueChanged<String> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (names.length <= 1) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: FilterRow(label: '人格', children: [
+        for (final p in names)
+          Choice(p, selected: p == selected, onTap: () => onTap(p)),
+      ]),
+    );
+  }
+}
+
 /// 字节数 → 人话（B / KB / MB / GB，统一 1 位小数、GB 2 位）。
 ///
 /// 两个控制台全站唯一的一套换算 —— 以前四处各写各的（仪表 有 GB、插件扩展 的

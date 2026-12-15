@@ -23,8 +23,8 @@ class ModelPage extends StatefulWidget {
 }
 
 class _ModelPageState extends State<ModelPage> {
-  /// 现在就管这一个人（存盘的「人格」也用她）
-  static const _persona = '伊蕾娜';
+  String _persona = '';
+  List<String> _personas = [];
 
   Map<String, dynamic>? _data;
   String _err = '';
@@ -59,6 +59,10 @@ class _ModelPageState extends State<ModelPage> {
   // 模型下拉候选（GET /api/model/models）
   List<String> _models = [];
 
+  // ---- 密钥设置（/api/model 的 表[1]：密钥配置.yaml，机器级，各人格共用）----
+  List<Map<String, dynamic>> _keyFields = [];
+  final Map<String, TextEditingController> _keyCtrls = {};
+
   // 试连通的结果（StatusPill + 一句话）
   bool _testing = false;
   String _testLevel = '';
@@ -77,6 +81,9 @@ class _ModelPageState extends State<ModelPage> {
     _addrCtrl.dispose();
     _maxCtrl.dispose();
     _ctxCtrl.dispose();
+    for (final c in _keyCtrls.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -94,10 +101,32 @@ class _ModelPageState extends State<ModelPage> {
       if (m['ok'] == true) {
         _models = [for (final x in (m['模型'] as List? ?? [])) '$x'];
       }
+      final names =
+          ((d['人格们'] as List?) ?? const []).map((e) => e.toString()).toList();
+      if (names.isNotEmpty) _personas = names;
+      if (_persona.isEmpty) _persona = '${d['看的'] ?? ''}';
       // 正在编辑就不覆盖表单，免得把没存的改动冲掉
       if (!_dirty) _apply(d);
       _data = d;
     });
+  }
+
+  void _switchPersona(String p) {
+    if (p == _persona) return;
+    setState(() {
+      _persona = p;
+      _dirty = false;
+      _data = null;
+      _err = '';
+      _models = [];
+      _testText = '';
+      _testLevel = '';
+      for (final c in _keyCtrls.values) {
+        c.dispose();
+      }
+      _keyCtrls.clear();
+    });
+    _pull();
   }
 
   /// 把回包摊进表单（控制器文本不动就不重设，保住光标）
@@ -108,6 +137,10 @@ class _ModelPageState extends State<ModelPage> {
     final fields = [
       for (final f in (tables.isEmpty ? const [] : (tables[0]['字段'] as List? ?? [])))
         (f as Map)
+    ];
+    final keyFields = [
+      for (final f in (tables.length > 1 ? (tables[1]['字段'] as List? ?? []) : const []))
+        (f as Map).cast<String, dynamic>()
     ];
 
     _addrKey = '${prov['地址键'] ?? _addrKey}';
@@ -137,6 +170,14 @@ class _ModelPageState extends State<ModelPage> {
     _initMax = maxS.trim();
     _initCtx = ctxS.trim();
     _initThink = _normThink(thinkS);
+    // 密钥字段：后端不回真值（只给掩码），框里从来是空 → 留空＝不改
+    _keyFields = keyFields;
+    for (final f in keyFields) {
+      final p = '${f['路径'] ?? ''}';
+      if (p.isEmpty) continue;
+      final c = _keyCtrls.putIfAbsent(p, () => TextEditingController());
+      _setText(c, '');
+    }
     _dirty = false;
   }
 
@@ -205,7 +246,9 @@ class _ModelPageState extends State<ModelPage> {
             child: Text(_dirty ? '保存' : '没改动'),
           ),
         ]),
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
+        PersonaBar(names: _personas, selected: _persona, onTap: _switchPersona),
+        const SizedBox(height: 6),
         CardBox(
           title: '服务商',
           children: [
@@ -236,6 +279,8 @@ class _ModelPageState extends State<ModelPage> {
             ),
           ],
         ),
+        const SizedBox(height: 12),
+        _keyCard(s),
         const SizedBox(height: 12),
         CardBox(
           title: '参数',
@@ -328,6 +373,39 @@ class _ModelPageState extends State<ModelPage> {
     );
   }
 
+  /// 密钥设置卡：/api/model 的 表[1]（密钥配置.yaml，机器级，各人格共用一份）。
+  /// 后端只回掩码（值字段已清空）——输入框留空＝不改，填了才往 /api/params 写。
+  Widget _keyCard(ColorScheme s) {
+    return CardBox(
+      title: '密钥设置',
+      children: [
+        Text('密钥是机器级的，各人格共用一份。留空＝不改；只写填过的字段。',
+            style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+        const SizedBox(height: 10),
+        if (_keyFields.isEmpty)
+          const EmptyState('没有密钥字段')
+        else
+          for (final f in _keyFields) ...[
+            TextField(
+              controller: _keyCtrls['${f['路径'] ?? ''}'],
+              onChanged: (_) => _edit(() {}),
+              decoration: InputDecoration(
+                labelText: '${f['名'] ?? f['键'] ?? f['路径'] ?? ''}',
+                hintText: _keyHint(f),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+      ],
+    );
+  }
+
+  String _keyHint(Map<String, dynamic> f) {
+    final mask = '${f['掩'] ?? ''}'.trim();
+    if (mask.isEmpty || mask == '未配置') return '未配置，留空＝不改';
+    return '留空＝不改（$mask）';
+  }
+
   /// 模型名：有候选给下拉，一个都拉不到就退回文本框（别拿编的名单糊弄）
   Widget _modelField() {
     final items = <String>{if (_model.isNotEmpty) _model, ..._models}.toList();
@@ -384,21 +462,51 @@ class _ModelPageState extends State<ModelPage> {
     // 上下文清空 = 不改（空串进不了整数格），要清就去改文件
     if (ctxS.isNotEmpty && ctxS != _initCtx) changed[_ctxPath] = ctxS;
     if (_thinking != _initThink) changed[_thinkPath] = _thinking;
-    if (changed.isEmpty) {
+
+    // 密钥：框里留空＝不改（后端不回真值，只有掩码）；填了才算改动
+    final keyChanged = <String, dynamic>{};
+    for (final f in _keyFields) {
+      final p = '${f['路径'] ?? ''}';
+      if (p.isEmpty) continue;
+      final v = (_keyCtrls[p]?.text ?? '').trim();
+      if (v.isNotEmpty) keyChanged[p] = v;
+    }
+
+    if (changed.isEmpty && keyChanged.isEmpty) {
       setState(() => _dirty = false);
       return;
     }
     setState(() => _busy = true);
-    final r = await ConsoleApi.saveParams({
-      '档': '人格',
-      '文件': '模型配置.yaml',
-      '人格': _persona,
-      '改动': changed,
-    });
-    if (!mounted) return;
+    final parts = <String>[];
+    var ok = true;
+    if (changed.isNotEmpty) {
+      final r = await ConsoleApi.saveParams({
+        '档': '人格',
+        '文件': '模型配置.yaml',
+        '人格': _persona,
+        '改动': changed,
+      });
+      if (!mounted) return;
+      ok = ok && r['ok'] == true;
+      parts.add(r['ok'] == true
+          ? '${r['输出'] ?? '存好了'}'
+          : '保存失败：${r['message'] ?? ''}');
+    }
+    if (keyChanged.isNotEmpty) {
+      final r = await ConsoleApi.saveParams({
+        '档': '机器',
+        '文件': '密钥配置.yaml',
+        '人格': '',
+        '改动': keyChanged,
+      });
+      if (!mounted) return;
+      ok = ok && r['ok'] == true;
+      parts.add(r['ok'] == true
+          ? '${r['输出'] ?? '存好了'}'
+          : '保存失败：${r['message'] ?? ''}');
+    }
     setState(() => _busy = false);
-    final ok = r['ok'] == true;
-    _snack(ok ? '${r['输出'] ?? '存好了'}' : '保存失败：${r['message'] ?? ''}', ok);
+    _snack(parts.join('；'), ok);
     if (ok) {
       setState(() => _dirty = false);
       _pull();

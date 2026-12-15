@@ -139,9 +139,9 @@ def _lc(名, 默认=None):
     return _取能力(名, 默认)
 
 
-def add_lesson(text, limit=0, kind="lesson"):
+def add_lesson(text, limit=0, kind="lesson", source=""):
     f = _lc("学习.add_lesson")
-    return f(text, limit=limit, kind=kind) if f else None
+    return f(text, limit=limit, kind=kind, source=source) if f else None
 
 
 def drop_lesson(idx, kind="lesson"):
@@ -156,6 +156,11 @@ def learning_prompt(scope=""):
 
 def load_lessons(kind="lesson"):
     f = _lc("学习.load_lessons")
+    return f(kind=kind) if f else []
+
+
+def load_lesson_rows(kind="lesson"):
+    f = _lc("学习.load_lesson_rows")
     return f(kind=kind) if f else []
 
 
@@ -305,11 +310,13 @@ from 系统.桌面能力 import open_local_app
 # 注意：这俩是梗库的「收藏表情」，与下面从 消息通道 import 的 collect_sticker_urls（收集
 # 表情 URL）是两回事，别混。
 def collect_stickers(*a, **k):
-    from 核心.插件.网络梗库 import 网络梗库 as _m
+    from 核心.框架.扩展接口 import 模块 as _扩展模块_308
+    _m = _扩展模块_308('网络梗库')
     return _m.collect(*a, **k)
 
 def maybe_send_sticker(*a, **k):
-    from 核心.插件.网络梗库 import 网络梗库 as _m
+    from 核心.框架.扩展接口 import 模块 as _扩展模块_312
+    _m = _扩展模块_312('网络梗库')
     return _m.maybe_send_sticker(*a, **k)
 from 通道.消息通道 import (send_notice, LAST_IMAGES, 
                         collect_records, save_incoming_records,

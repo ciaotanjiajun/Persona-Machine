@@ -1583,9 +1583,31 @@ if __name__ == "__main__":
 
 # 样本和经验是两码事，落在两个地方：
 #   样本（学习卡片.yaml）—— 是这台账号的聊天，换号就换一批；
-#   经验（学习经验.yaml）—— 是「她这个人」的习惯，跟账号无关，放 数据/ 外层全账号共用。
+#   经验（学习经验.yaml）—— 是「她这个人」的习惯，跟人格走，一人格一套
+#   （都在 数据/人格/<人格>/配置/自动维护/ 下；老的机器级共用一份会互相污染）。
 LEARN_PATH = _data_path("学习卡片.yaml")
-LESSON_PATH = _machine_path("学习经验.yaml")
+LESSON_PATH = _data_path("学习经验.yaml")
+_旧LESSON_PATH = _machine_path("学习经验.yaml")
+
+
+def _搬家旧经验():
+    """经验改成一人格一份：老的机器级那份首次用时复制过来。
+
+    只复制不搬走——机器级原样留着当备份（底线：学习数据不迁移、不删除）。
+    """
+    import shutil
+    try:
+        if (os.path.exists(_旧LESSON_PATH) and not os.path.exists(LESSON_PATH)
+                and os.path.abspath(_旧LESSON_PATH) != os.path.abspath(LESSON_PATH)):
+            os.makedirs(os.path.dirname(LESSON_PATH), exist_ok=True)
+            shutil.copy2(_旧LESSON_PATH, LESSON_PATH)
+            log("[学习] 经验改一人格一份：%s（原 %s 原样留作备份）"
+                % (LESSON_PATH, _旧LESSON_PATH))
+    except Exception as e:                        # noqa: BLE001
+        log("[学习] 复制旧经验失败: %s" % e)
+
+
+_搬家旧经验()
 
 
 def _read_lessons():
@@ -1639,7 +1661,8 @@ def _interval_seconds():
 def _from_self(text):
     """这条样本是不是她自己发的东西：开头是「自己昵称：」或「自己QQ：」就算。
 
-    样本卡只收别人的内容——她自己说的话、发的说说一律不进，免得自己学自己。
+    样本卡默认只收别人的内容——她自己说的话混进来会变成自己学自己。
+    own/seed/fix 三类是明着要收的，不走这个过滤（见 record）。
     """
     head = str(text or "").split("：", 1)[0].strip()
     if not head:
@@ -1653,30 +1676,65 @@ def _from_self(text):
     return bool((me and head == me) or (nick and head == nick))
 
 
+def _looks_like_correction(text):
+    """这句话是不是在纠正她刚说的话——这是分量最重的反馈，必须落成经验。"""
+    t = str(text or "").strip()
+    if not t or len(t) > 60:
+        return False
+    强 = ("别这样说", "别这么说", "别这么回", "别这么说话", "不对，", "不对。", "不对!",
+          "不对！", "错，", "错。", "错！", "你不该说", "不该这么说", "不该那么说",
+          "应该说", "说错", "重说", "改一下", "不是跟你说了", "我说过", "我说的是",
+          "下次别", "以后别", "别老", "谁让你说", "我不是这个意思", "不是这个意思",
+          "你这样回", "说话不对", "回得不对", "话不是这么说")
+    return any(w in t for w in 强)
+
+
 # ------------------------------------------------------------------ 样本
 def record(kind, text, extra=None):
-    """记一条样本。kind: chat / feed / web / action / seed。
+    """记一条样本。kind: chat / feed / web / action / seed / own / fix。
 
-    统一的排除规则就放在这里：她自己的东西、空内容，一律不进样本卡。
-    所以别再在各个采集点各写一遍过滤。
+    统一的排除规则就放在这里：她自己的东西（own/seed/fix 除外）、空内容，
+    一律不进样本卡。所以别再在各个采集点各写一遍过滤。
+
+    · own → 她自己刚说的话，配对记住「回的是哪条」，让总结看得出她怎么接话；
+    · 紧跟在她的话后面进来的「不对/别这样说」→ 记成 fix 纠正样本（他纠正她的
+      这句话分量最重，总结时优先照改）。样本池全账号共用，所以认纠正只看
+      「紧跟着她的话、带强纠正词、不长」这三条，压掉把普通聊天误判成纠正的量。
     """
     if not enabled():
         return
     text = str(text or "").strip()
     if not text:
         return
-    if str(kind) == "own":            # 「她自己说的话」这一类，永远不收
-        return
+    kind = str(kind)
     if "：" in text and not text.split("：", 1)[1].strip():   # 只有名字没有内容
         return
-    if _from_self(text):
+    if kind not in ("own", "seed", "fix") and _from_self(text):
         log("[学习] 样本是她自己的，跳过：%s" % text)
         return
-    item = {"ts": round(time.time(), 3), "kind": str(kind), "text": text}
+    items = load_samples()
+    上条 = items[-1] if items else None
+    if kind == "own":
+        # 配对学习：她说这句是接哪条话的（采集点给的 extra 优先，没给就配样本池上条）
+        if not extra and 上条 and str(上条.get("kind")) != "own":
+            extra = "回的是：%s" % str(上条.get("text") or "")
+    elif (kind in ("group", "chat") and 上条 and str(上条.get("kind")) == "own"
+            and time.time() - float(上条.get("ts") or 0) < 600
+            and _looks_like_correction(text)):
+        own = str(上条.get("text") or "")
+        item = {"ts": round(time.time(), 3), "kind": "fix",
+                "text": "我刚说「%s」，他纠正我：%s" % (own, text)}
+        try:
+            items.append(item)
+            _save_samples(items)
+            log("[学习] 记下他对我的纠正：%s" % text)
+        except Exception as e:                    # noqa: BLE001
+            log("[学习] 写纠正样本失败: %s" % e)
+        return
+    item = {"ts": round(time.time(), 3), "kind": kind, "text": text}
     if extra:
         item["extra"] = str(extra)
     try:
-        items = load_samples()
         items.append(item)
         _save_samples(items)
     except Exception as e:                        # noqa: BLE001
@@ -1716,9 +1774,10 @@ def record_expectation(text, extra=None):
 #   conf  置信度 0~1            born 什么时候学到的 / last 上次被印证或修正
 #   was   上一版是怎么说的      note 这次为什么改（错在哪）
 #   kind  lesson/question/project
+#   source 这条是从哪来的（教/示例/反思/纠正）——她得知道自己为什么会这么信
 # 经验不是"每轮重贴一遍的清单"，是**会变强、会被修正、会留下旧账**的信念。
 
-FIELDS = ("text", "kind", "seen", "conf", "born", "last", "was", "note")
+FIELDS = ("text", "kind", "seen", "conf", "born", "last", "was", "note", "source")
 
 
 def _entries(doc=None):
@@ -1738,7 +1797,8 @@ def _entries(doc=None):
              "seen": int(x.get("seen") or 0),
              "conf": float(x.get("conf", 0.5) if x.get("conf") is not None else 0.5),
              "born": str(x.get("born") or ""), "last": str(x.get("last") or ""),
-             "was": str(x.get("was") or ""), "note": str(x.get("note") or "")}
+             "was": str(x.get("was") or ""), "note": str(x.get("note") or ""),
+             "source": str(x.get("source") or "")}
         out.append(e)
     return out
 
@@ -1751,6 +1811,18 @@ def load_lessons(kind="lesson"):
     rows = [r for r in rows if r["kind"] == kind]
     rows.sort(key=lambda r: (r["seen"], r["conf"]), reverse=True)
     return [r["text"] for r in rows]
+
+
+def load_lesson_rows(kind="lesson"):
+    """带出处/印证次数的经验条目（/看经验 显示用）。
+
+    过滤和排序必须跟 load_lessons 完全一致——两处看到的序号是同一份。
+    """
+    rows = [r for r in _entries() if r["conf"] > 0]
+    if kind is not None:
+        rows = [r for r in rows if r["kind"] == kind]
+    rows.sort(key=lambda r: (r["seen"], r["conf"]), reverse=True)
+    return rows
 
 
 def load_by_kind(kind):
@@ -1783,10 +1855,11 @@ def _dup(a, b, th=0.6):
     return 2.0 * len(ga & gb) / (len(ga) + len(gb)) >= th
 
 
-def add_lesson(text, limit=0, kind="lesson"):
+def add_lesson(text, limit=0, kind="lesson", source=""):
     """加一条：lesson=经验（进提示词）/ question=想问的事 / project=小项目。
 
     三类存在同一张卡里，各自去重；返回 (该类条数, 是否重复)。
+    source 记这条是哪来的（教=主人亲口教的），她得知道自己为什么会这么信。
     """
     text = str(text or "").strip(" :：，,")
     if not text:
@@ -1797,8 +1870,11 @@ def add_lesson(text, limit=0, kind="lesson"):
     same = [e for e in _entries(doc) if e["kind"] == kind]
     if any(_dup(text, e["text"], th=0.7) for e in same):
         return len(same), True
-    lessons.append({"text": text, "kind": kind, "seen": 0, "conf": 0.5,
-                    "born": time.strftime(TS_FMT)})
+    新 = {"text": text, "kind": kind, "seen": 0, "conf": 0.5,
+          "born": time.strftime(TS_FMT)}
+    if source:
+        新["source"] = str(source)
+    lessons.append(新)
     # limit 默认 0 = 不裁剪：经验条数没有上限（跟记忆一样，只靠印证与推翻自然筛选）
     doc["lessons"] = lessons[-limit:] if limit and limit > 0 else lessons
     _save(doc)
@@ -1806,18 +1882,30 @@ def add_lesson(text, limit=0, kind="lesson"):
 
 
 def drop_lesson(idx, kind="lesson"):
-    """删第 idx 条（1 起、按 kind 过滤后的序号）返回被删内容或 None。
+    """删第 idx 条（1 起、按 `load_lessons` 的同一份排序）返回被删内容或 None。
 
-    注意：卡里三类混存，而给用户看的是过滤后的清单，
-    所以序号必须按同一套过滤来数，否则 /忘教 2 会删掉别的 kind 的条目。
+    看经验 显示的是 load_lessons() 的排序（conf>0，按 seen/conf 降序），
+    序号必须照同一份顺序来数——以前按原文件顺序数，/忘教 1 删的是另一条。
     """
     doc = _load_all()
     raw = list(doc.get("lessons") or [])
-    pos = [i for i, x in enumerate(raw)
-           if (str(x.get("kind") or "lesson") if isinstance(x, dict) else "lesson") == kind]
-    if not 1 <= idx <= len(pos):
+    候选 = []
+    for i, x in enumerate(raw):
+        if isinstance(x, dict):
+            文字 = str(x.get("text") or "").strip()
+            类 = str(x.get("kind") or "lesson")
+            conf = float(x.get("conf", 0.5) if x.get("conf") is not None else 0.5)
+            seen = int(x.get("seen") or 0)
+        else:
+            文字 = str(x or "").strip()
+            类 = "lesson"
+            conf, seen = 0.5, 0
+        if 文字 and 类 == kind and conf > 0:
+            候选.append((i, seen, conf))
+    候选.sort(key=lambda t: (t[1], t[2]), reverse=True)
+    if not 1 <= idx <= len(候选):
         return None
-    item = raw.pop(pos[idx - 1])
+    item = raw.pop(候选[idx - 1][0])
     doc["lessons"] = raw
     _save(doc)
     return str(item.get("text")) if isinstance(item, dict) else str(item)
@@ -1870,11 +1958,13 @@ def _coalesce_lessons(allrows, th=0.5):
     return dropped
 
 
-def _apply_reflection(doc, rows, data):
+def _apply_reflection(doc, rows, data, 有纠正=False):
     """把这一轮反思落到经验上：印证 → 变强；修正 → 换说法并留下旧账；
     归纳 → 几条并一条；推翻 → 不再当经验用，但记进"推翻过"里；新增 → 低置信起步。
 
     rows 是提示词里那份带编号的清单（顺序必须一致）。
+    有纠正：这批样本里有他明确纠正过她的话——分量最重，改出来的经验记 source=纠正，
+    这样事后查「她为什么会这么信」查得到出处，也能整条撤销。
     返回一句句"做了什么"，用来写日志——她学到什么应该看得见。
     """
     doc = doc if isinstance(doc, dict) else {}
@@ -1890,13 +1980,18 @@ def _apply_reflection(doc, rows, data):
                             "seen": 0, "conf": 0.5})
     # 编号 → 那条经验本身（不是下标）。这一轮会边判边删，
     # 下标会跟着错位——上一版就是这样把「编号 6」删到了「编号 8」头上。
+    # 编号必须跟 summarize 打给模型看的那份清单同序（按印证次数+置信度降序），
+    # 否则模型说「改 3 号」会落到别的条目头上。
     obj_map, pos = {}, 0
-    for x in allrows:
-        kind = str(x.get("kind") or "lesson")
-        conf = float(x.get("conf") if x.get("conf") is not None else 0.5)
-        if kind == "lesson" and conf > 0:
-            pos += 1
-            obj_map[pos] = x
+    可用 = [x for x in allrows
+            if str(x.get("kind") or "lesson") == "lesson"
+            and float(x.get("conf") if x.get("conf") is not None else 0.5) > 0]
+    可用.sort(key=lambda x: (int(x.get("seen") or 0),
+                             float(x.get("conf") if x.get("conf") is not None else 0.5)),
+              reverse=True)
+    for x in 可用:
+        pos += 1
+        obj_map[pos] = x
     done = []
 
     def _row(i):
@@ -1935,7 +2030,8 @@ def _apply_reflection(doc, rows, data):
         if _dup(old_text, text, th=0.9):
             continue                             # 没真改
         r["was"] = old_text                 # 留旧账：她得知道自己原来怎么想的
-        r["note"] = str(item.get("why") or "")
+        r["note"] = (("（按他的纠正改）" if 有纠正 else "")
+                     + str(item.get("why") or ""))
         r["text"] = text
         r["last"] = now
         r["seen"] = int(r.get("seen") or 0)
@@ -1965,6 +2061,7 @@ def _apply_reflection(doc, rows, data):
             _drop_obj(r)
         allrows.append({"text": text, "kind": "lesson", "seen": seen,
                         "conf": round(min(1.0, conf + 0.05), 2), "born": now,
+                        "source": "归纳",
                         "was": "；".join(str(r.get("text") or "") for r in srcs),
                         "note": str(item.get("why") or "")})
         done.append("归纳 %d 条成「%s」" % (len(srcs), text))
@@ -1994,7 +2091,8 @@ def _apply_reflection(doc, rows, data):
                for r in allrows if float(r.get("conf") or 0) > 0):
             continue                             # 已经有相近的，走 confirm/revise
         allrows.append({"text": text, "kind": "lesson", "seen": 0, "conf": 0.5,
-                        "born": now})
+                        "born": now,
+                        "source": "纠正" if 有纠正 else "反思"})
         done.append("新学「%s」" % text)
 
     # 条数不设上限：经验该不该留，由"有没有被印证、有没有被推翻"决定，
@@ -2043,15 +2141,21 @@ def summarize(force=False):
     # 样本一律进同一个池子：他给的例子、群里别人的话、网页、她自己的动作，
     # 都只是"发生过的事"。谁也不比谁高一级，最后看的是"哪条经验被印证了"。
     other_lines, seed_lines = [], []
+    有纠正 = False
     for item in samples:
         text = str(item.get("text"))
         if item.get("kind") == "seed":
             seed_lines.append("- 例子：%s" % text)       # 只当例子看，不当标准答案
             continue
+        if item.get("kind") == "fix":
+            有纠正 = True
         tag = {"chat": "聊天", "group": "群聊", "feed": "动态", "web": "网页",
-               "action": "动作", "own": "她刚说过的"}.get(item.get("kind"),
-                                                         item.get("kind"))
-        other_lines.append("[%s] %s" % (tag, text))
+               "action": "动作", "own": "她刚说过的",
+               "fix": "他纠正她的"}.get(item.get("kind"), item.get("kind"))
+        行 = "[%s] %s" % (tag, text)
+        if item.get("extra"):
+            行 += "（%s）" % str(item.get("extra"))
+        other_lines.append(行)
 
     try:
         from 核心.框架.对话大脑 import llm_quick
@@ -2068,8 +2172,8 @@ def summarize(force=False):
     old_text = ("你现在相信的（编号｜内容｜被印证次数）：\n%s\n"
                 % ("\n".join(numbered) or "（还没有）"))
     prompt = (
-        ("你是 %s。下面是最近**别人发来的**消息、好友动态和网页内容。\n"
-         % (CFG.get("名字") or "你",)) +
+        ("你是 %s。下面是最近发生的：别人发来的消息、好友动态、网页内容、"
+         "你刚说过的话，还有他纠正你的话。\n" % (CFG.get("名字") or "你",)) +
         "这不是写报告，是**学东西**：经验不是每轮重贴一遍的清单，而是——\n"
         "· 被一次次印证的，才越来越可信；\n"
         "· 说错了的要改，而且要记住自己原来错在哪；\n"
@@ -2094,7 +2198,10 @@ def summarize(force=False):
         "它不是标准答案，也不比别的样本更有分量——别的样本要是跟它顶着来，以被印证的那个为准；\n"
         "4. **网络梗、黑话、谐音、新词**：看到反复出现又不认识的词、或者有人解释了它什么意思，"
         "就把它写成一条常识，格式「词=意思」，比如「凑企鹅=腾讯的谐音黑称」。"
-        "这类不要写进经验，单独放 knowledge 里。\n\n"
+        "这类不要写进经验，单独放 knowledge 里。\n"
+        "5. **「他纠正她的」分量最重**：他说你哪句说得不对、该怎么说，那就是标准答案。"
+        "现有经验跟纠正顶着的，以纠正为准（revise 那条或 drop 它），新学到的写进 add；"
+        "「她刚说过的」是你自己的回复，括号里是它接的哪条话——你的回法合适就印证，不合适就改。\n\n"
         + old_text +                     # 编号清单必须给：不然它没法 confirm/revise/drop
         "\n【别人发来的】\n" + ("\n".join(other_lines[:]) or "（这批没有）") +
         ("\n\n【例子】\n" + "\n".join(seed_lines) if seed_lines else "") +
@@ -2140,7 +2247,8 @@ def summarize(force=False):
                 add_permanent_memory("self", "【现代常识】" + x)
                 # 顺手补进她自己的梗词典：下次再遇到这个词，meme_wiki 直接查得到
                 try:
-                    from 核心.插件.网络梗库.网络梗库 import learn as _meme_learn
+                    from 核心.框架.扩展接口 import 模块 as _扩展模块_2143
+                    _meme_learn = getattr(_扩展模块_2143('网络梗库'), 'learn')
                     word, _, meaning = x.partition("=")
                     if meaning.strip():
                         _meme_learn(word, meaning)
@@ -2150,7 +2258,7 @@ def summarize(force=False):
         except Exception as e:                    # noqa: BLE001
             log("[学习] 常识记忆失败: %s" % e)
 
-    changed = _apply_reflection(doc, rows, data)
+    changed = _apply_reflection(doc, rows, data, 有纠正=有纠正)
     state["last_summary"] = time.time()
     _save_state(state)
 
@@ -2172,9 +2280,11 @@ def learning_loop():
     以前是"睡到间隔再醒"——可进程重启一次就重新睡一轮，重启频繁时一次都跑不到
     （2026-11-16 就这样堆了 209 条样本没总结）。
     """
+    from 核心.框架.服务 import 继续运行, 等待
     log("[学习] 边聊边学已启动：每 %.0f 分钟检查一次新样本" % (_interval_seconds() / 60))
-    while True:
-        time.sleep(60)
+    while 继续运行():
+        if not 等待(60):
+            break
         try:
             summarize()
         except Exception as e:                    # noqa: BLE001
@@ -2223,37 +2333,6 @@ def learning_prompt(scope=""):
 def _注册能力():
     try:
         from 核心.框架.能力 import 注册能力
-        注册能力("学习.record", record)
-        注册能力("学习.record_expectation", record_expectation)
-        注册能力("学习.load_lessons", load_lessons)
-        注册能力("学习.open_questions", open_questions)
-        注册能力("学习.open_project", open_project)
-        注册能力("学习.add_lesson", add_lesson)
-        注册能力("学习.drop_lesson", drop_lesson)
-        注册能力("学习.with_lessons", with_lessons)
-        注册能力("学习.learning_prompt", learning_prompt)
-        注册能力("学习.learning_loop", learning_loop)
-    except Exception:            # noqa: BLE001
-        pass
-
-
-_注册能力()
-
-
-def _注册服务():
-    try:
-        from 核心.框架.服务 import 注册服务
-        注册服务("学习.learning_loop", learning_loop, 线程名="learning")
-    except Exception:            # noqa: BLE001
-        pass
-
-
-_注册服务()
-
-
-def _注册能力():
-    try:
-        from 核心.框架.能力 import 注册能力
         注册能力("记忆.MEMORY", MEMORY)
         注册能力("记忆.DIARY", DIARY)
         注册能力("记忆.DIARY_LAST", DIARY_LAST)
@@ -2274,6 +2353,7 @@ def _注册能力():
         注册能力("学习.record", record)
         注册能力("学习.record_expectation", record_expectation)
         注册能力("学习.load_lessons", load_lessons)
+        注册能力("学习.load_lesson_rows", load_lesson_rows)
         注册能力("学习.open_questions", open_questions)
         注册能力("学习.open_project", open_project)
         注册能力("学习.add_lesson", add_lesson)

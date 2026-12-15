@@ -33,7 +33,7 @@ class 教(插件):
                 return (e + " " + n + ((" · " + x) if x else "")) + "\n" + "─" * 20
         _ = (time, log, cfg_get, key, is_owner, _voice, _title)   # 模板共享解包，各指令按需用
         body = ctx.cmd[len(指令名):].strip(" :：，,")
-        n, dup = 脑.add_lesson(body)
+        n, dup = 脑.add_lesson(body, source="教")   # source=教：主人亲口教的，出处可查可撤
         if dup:
             send_notice(mtype, target_id, _title("🎓", "教") + "\n" + "这条早就会了。")
         elif n:

@@ -86,13 +86,17 @@ class ConsoleApi {
 
   // ---- GET ----
 
-  static Future<Map<String, dynamic>> overview() => get('/api/overview');
-  static Future<Map<String, dynamic>> platform() => get('/api/platform');
+  static Future<Map<String, dynamic>> overview([String persona = '']) =>
+      get('/api/overview', {'人格': persona});
+  static Future<Map<String, dynamic>> platform([String persona = '']) =>
+      get('/api/platform', {'人格': persona});
   static Future<Map<String, dynamic>> chat(String persona, {int limit = 100}) =>
       get('/api/chat', {'人格': persona, '行数': '$limit'});
   static Future<Map<String, dynamic>> logs(String src, int lines, String uin,
-          {String plat = '全部'}) =>
-      get('/api/logs', {'源': src, '行数': '$lines', 'uin': uin, '平台': plat});
+          {String plat = '全部', String persona = ''}) =>
+      get('/api/logs', {
+        '源': src, '行数': '$lines', 'uin': uin, '平台': plat, '人格': persona
+      });
   static Future<Map<String, dynamic>> persona(String name) =>
       get('/api/persona', {'人格': name});
   static Future<Map<String, dynamic>> memory(String name) =>
@@ -123,6 +127,8 @@ class ConsoleApi {
       post('/api/persona', form);
   static Future<Map<String, dynamic>> deletePersona(String name) =>
       post('/api/persona-delete', {'名': name});
+  static Future<Map<String, dynamic>> personaRun(String name, bool on) =>
+      post('/api/persona-run', {'名': name, '开': on});
   static Future<Map<String, dynamic>> testModel(Map<String, dynamic> form) =>
       post('/api/model/test', form);
   static Future<Map<String, dynamic>> sync(Map<String, dynamic> form) =>

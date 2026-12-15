@@ -21,6 +21,8 @@ class _LogsPageState extends State<LogsPage> {
   String _src = '运行日志';
   int _lines = 300;
   String _plat = '全部';
+  String _persona = '';
+  List<String> _personas = [];
   List<String> _rows = [];
   // 来源清单优先念服务端回包的「源们」；念不到就用这几样兜底
   List<String> _sources = const ['运行日志', '事件流', '服务输出', '记忆体检'];
@@ -47,7 +49,8 @@ class _LogsPageState extends State<LogsPage> {
   }
 
   Future<void> _pull() async {
-    final d = await ConsoleApi.logs(_src, _lines, '', plat: _plat);
+    final d = await ConsoleApi.logs(_src, _lines, '',
+        plat: _plat, persona: _persona == '全部' ? '' : _persona);
     if (!mounted) return;
     if (d['ok'] != true) {
       setState(() {
@@ -69,12 +72,16 @@ class _LogsPageState extends State<LogsPage> {
         ((d['源们'] as List?) ?? const []).map((e) => e.toString()).toList();
     final ps =
         ((d['平台们'] as List?) ?? const []).map((e) => e.toString()).toList();
+    final pk =
+        ((d['人格们'] as List?) ?? const []).map((e) => e.toString()).toList();
     setState(() {
       _loading = false;
       _err = '';
       _rows = rows;
       if (srcs.isNotEmpty) _sources = srcs;
       if (ps.isNotEmpty) _plats = ps;
+      if (pk.isNotEmpty) _personas = ['全部', ...pk];
+      if (_persona.isEmpty) _persona = '全部';
       _platOn = d['平台可切'] != false;
       final p = d['平台']?.toString();
       if (p != null && p.isNotEmpty) _plat = p;
@@ -101,6 +108,12 @@ class _LogsPageState extends State<LogsPage> {
       children: [
         const PageHeader(title: '运行日志'),
         const SizedBox(height: 14),
+        if (_personas.length > 2)
+          PersonaBar(names: _personas, selected: _persona, onTap: (p) {
+            if (p == _persona) return;
+            setState(() => _persona = p);
+            _pull();
+          }),
         // 筛选行序照老前端 page-log：平台 → 来源 → 条数，一组一行定高 44、
         // 挤了横向滚不换行 —— 点任何一颗钮，别人的位置一个像素都不动。
         // 平台筛选组始终显示；非可切来源（全局日志筛不了平台）时整组置灰禁用，

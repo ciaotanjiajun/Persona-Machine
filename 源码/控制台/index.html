@@ -4478,7 +4478,7 @@ async function 拉记忆() {
           ? '<span>把握 ' + 转义(String(x.把握)) + '</span>' : '')
         + (x.记于 ? '<span>' + 转义(x.记于) + '</span>' : '')
         + '</div><div class="body">' + 转义(x.text) + '</div></div>';
-    }).join('') || '<div class="empty">还没有攒下经验「每夜总结完，经验会写进 数据/学习经验.yaml」</div>');
+    }).join('') || '<div class="empty">还没有攒下经验「每夜总结完，经验会写进 人格目录的 配置/自动维护/学习经验.yaml」</div>');
   } catch (e) {
     提示('记忆页拉不到：' + e, true);
   }

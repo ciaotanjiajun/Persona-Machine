@@ -25,7 +25,8 @@ from 核心.框架.运行状态 import (cfg_get, check_can_trigger, media_dir, s
                            记心跳, 心跳们, 主号, 端点, 端点表, 端点当前, 设当前号, 当前号, 我的号,
                            设平台, 平台,
 )
-from 核心.插件.生活现场.生活现场 import current_activity
+from 核心.框架.扩展接口 import 模块 as _扩展模块_28
+current_activity = getattr(_扩展模块_28('生活现场'), 'current_activity')
 
 _T_API = float(cfg_get("框架.超时.接口请求"))
 
@@ -790,9 +791,9 @@ def 长度预算(incoming="", k=1.0):
         chars, sents = base * 0.75, 3
     else:
         chars, sents = base * 1.3, 4
-    chars *= random.uniform(0.7, 1.25) * float(k or 1.0)   # k = 情绪系数（累就短、开心就长）
-    sents = max(1, min(5, sents + random.choice((-1, 0, 0, 1))))
-    return sents, max(12, int(chars))
+    chars *= random.uniform(0.85, 1.35) * float(k or 1.0)
+    sents = max(1, min(6, sents + random.choice((-1, 0, 0, 1))))
+    return sents, max(24, int(chars))
 
 
 def trim_human(text, budget=None):
@@ -806,13 +807,13 @@ def trim_human(text, budget=None):
     raw = str(text or "").strip()
     if not raw:
         return raw
-    body = humanize(clean_markup(raw))
+    body = clean_markup(raw)
     if not body:
         return raw
     if budget:
         max_sent, hard = int(budget[0]), int(budget[1])
     else:
-        max_sent, hard = TRIM_MAX_SENTENCES, int(cfg_get("出话.hard_chars") or 120)
+        max_sent, hard = TRIM_MAX_SENTENCES, int(cfg_get("出话.hard_chars") or 200)
     keep, total, cut_here = [], 0, False
     for block in re.split(r"\n+", body):
         block = block.strip()
@@ -854,63 +855,11 @@ def trim_human(text, budget=None):
     return out or body
 
 
-# 句尾语气词：真人排位是「啊」最多、「吧」次之，「啦」「嘛」最少
-# （B 站那条视频量了 102 万条弹幕才得出这个次序；旧版权重把「啦/嘛」调得比「啊」还重，
-#  所以读起来还是 AI 味）。
-TAIL_WORDS = ("啊", "吧", "呢")
-TAIL_LAST = ("了", "吗", "呢", "吧", "啊", "啦", "嘛", "哦", "呀", "么", "呗", "喔")
-# 特指疑问词：句子里带这些的，后面不许挂「吧」——「你干什么了吧」就是这么翻车的
-SPECIAL_Q = ("什么", "怎么", "为什么", "哪", "谁", "多少", "多久", "多大", "咋", "几时")
-# 短句里加毛刺的概率：300 字以内本来就该一个都没有（视频里那条规矩），
-# 这里只是给「整条一个语气词都没有」的太规整的话留一点人的余地。
-TAIL_P = 0.22
-
-
+# 旧版随机给句尾塞「啊/吧/呢」的假人味已撤（任务77）——口吻从模型自己的话里来，
+# 不靠出口硬塞。人味一句 保留恒等签名，调用点不用改。
 def 人味一句(text, p=None):
-    """给一句话补一点点人的毛刺，顺手纠正病句式的尾巴。
-
-    规矩照 B 站那条「让 AI 说人话」的插件来：
-      - 只加字不删字、不改数字、句子数不变；
-      - 特指问一票否决（带「什么/怎么/为什么」的句子后面不挂「吧」）；
-      - 一条回复最多补一处，前后两句不连着挂，免得句句带毛刺；
-      - 带数字/英文/代码的句子一个字都不碰。
-    宁可少加：短句里加多了比不加还假。
-    """
-    raw = str(text or "")
-    if not raw.strip():
-        return raw
-    p = TAIL_P if p is None else float(p)
-    parts = re.split(r"(?<=[。！？!?…~～\n])", raw)
-    out, added, prev_tailed = [], 0, False
-    for part in parts:
-        if not part:
-            continue
-        body = part.rstrip("。！？!?…~～\n ")
-        tail = part[len(body):]
-        # 一、纠错：特指问句末尾挂的「吧/啦/嘛」是病句，直接去掉
-        # 只认真正翻车的形态（「你干什么了吧」「你到底想怎么样吧」），
-        # 「我随便说点什么吧」这种是对的，别乱删。
-        for w in ("吧", "啦", "嘛"):
-            if not body.endswith(w):
-                continue
-            core = body[:-len(w)]
-            if core.endswith(("怎么样", "怎么")) or (
-                    core.endswith("了") and any(q in core for q in SPECIAL_Q)):
-                body = core
-                break
-        # 二、补毛刺：整条只补一处，不连着挂，句子够长、不是问句、没数字英文
-        if (not added and not prev_tailed and len(body) >= 8
-                and not any(q in body for q in SPECIAL_Q)
-                and not body.endswith(TAIL_LAST)
-                and not re.search(r"[0-9A-Za-z]", body)
-                and random.random() < p):
-            body += random.choice(TAIL_WORDS)
-            added += 1
-            prev_tailed = True
-        else:
-            prev_tailed = False
-        out.append(body + tail)
-    return "".join(out)
+    """保留模型自己写出的口吻，不随机追加语气词。"""
+    return str(text or "")
 
 
 # 出站要剥掉的占位符：这些是「别人发来的消息」在她上下文里的写法
@@ -1392,7 +1341,8 @@ def handle_poke(event):
     log("[戳一戳] 已回戳 %s" % uid)
     if yes_no("刚回戳了对方一下。要说句话吗？一句就够，也可以不说。",
               default=False, tag="戳后回话"):
-        from 核心.插件.情绪引擎.情绪引擎 import compose        # 延迟导入，避免循环
+        from 核心.框架.扩展接口 import 模块 as _扩展模块_1353
+        compose = getattr(_扩展模块_1353('情绪引擎'), 'compose')
         line = compose("有人戳了你一下，回一句话的反应，可以傲娇或者嫌烦",
                        max_tokens=30)
         if line:
@@ -1798,14 +1748,50 @@ class Handler(BaseHTTPRequestHandler):
             body = {"ok": True, "model": CFG["模型"]["model"],
                     "key_ready": bool(CFG["模型"].get("api_key"))}
             try:
-                from 核心.插件.记忆学习.记忆学习 import context_usage
+                from 核心.框架.扩展接口 import 模块 as _扩展模块_1759
+                context_usage = getattr(_扩展模块_1759('记忆学习'), 'context_usage')
                 body["context"] = context_usage()
             except Exception:                     # noqa: BLE001
                 pass
             return self._reply(200, body)
         self._reply(404, {"error": "not found"})
 
+    def _插件内部命令(self):
+        """控制台（另一个进程）发来的插件管理内部命令：卸下/重载必须在**本进程**做。
+
+        只认本机。POST /内部/插件 {"动作": "卸下|重载|重载全部", "名": "..."}
+        """
+        ip = self.client_address[0] if self.client_address else ""
+        if ip not in ("127.0.0.1", "::1"):
+            return self._reply(403, {"error": "forbidden"})
+        try:
+            体 = json.loads(self._read_body() or "{}")
+        except Exception as e:                        # noqa: BLE001
+            return self._reply(400, {"ok": False, "message": "bad json: %s" % e})
+        动作 = str(体.get("动作") or "")
+        名 = str(体.get("名") or "")
+        try:
+            from 核心.框架.插件加载器 import 取加载器
+            加载 = 取加载器()
+            if 动作 == "卸下":
+                好 = 加载.卸下(名)
+            elif 动作 == "重载":
+                好 = 加载.重载(名)
+            elif 动作 == "重载全部":
+                数 = 加载.重载全部()
+                return self._reply(200, {"ok": True, "输出": "热重载 %d 个" % 数})
+            else:
+                return self._reply(400, {"ok": False, "message": "不认识的插件动作：%s" % 动作})
+            return self._reply(200, {
+                "ok": bool(好),
+                "输出": ("%s：%s" % ("已卸下" if 动作 == "卸下" else "已重载", 名)) if 好
+                        else ("没找到或失败：%s" % 名)})
+        except Exception as e:                        # noqa: BLE001
+            return self._reply(500, {"ok": False, "message": "%s: %s" % (type(e).__name__, e)})
+
     def do_POST(self):
+        if urllib.parse.unquote(self.path) == "/内部/插件" or self.path == "/internal/plugins":
+            return self._插件内部命令()
         if not self.path.startswith(CFG.get("listen_path")):
             return self._reply(404, {"error": "not found"})
         # token 按端点表认：每个号自己的 token 都能进（以前只认一个，

@@ -18,7 +18,7 @@ import time
 from 核心.框架.运行状态 import persona_name
 
 from 核心.框架.运行状态 import (CFG, _data_path, cfg_get, log, yaml_dump,
-                           yaml_load)
+                           yaml_load, TS_FMT)
 
 
 
@@ -114,13 +114,15 @@ def pledge_check():
             left += 1
             if owed >= 8:                   # 攒够了：这才真的不高兴
                 try:
-                    from 核心.插件.情绪引擎.情绪引擎 import feel as _feel
+                    from 核心.框架.扩展接口 import 模块 as _扩展模块_117
+                    _feel = getattr(_扩展模块_117('情绪引擎'), 'feel')
                     _feel("闷" if whose == "mine" else "吃醋", 30, "欠账攒够了")
                 except Exception:           # noqa: BLE001
                     pass
             if whose == "his":              # 他答应了没做：信任跟着掉
                 try:
-                    from 核心.插件.情绪引擎.情绪引擎 import trust_change as _tc
+                    from 核心.框架.扩展接口 import 模块 as _扩展模块_123
+                    _tc = getattr(_扩展模块_123('情绪引擎'), 'trust_change')
                     _tc(-10, "他答应的事没做：%s" % str(r.get("what") or "")[:20])
                 except Exception:           # noqa: BLE001
                     pass
@@ -319,14 +321,16 @@ def _goal_materials():
     except Exception:                                  # noqa: BLE001
         pass
     try:
-        from 核心.插件.记忆学习.记忆学习 import open_questions
+        from 核心.框架.扩展接口 import 模块 as _扩展模块_322
+        open_questions = getattr(_扩展模块_322('记忆学习'), 'open_questions')
         q = open_questions()
         if q:
             bits.append("她没弄明白的事：" + q)
     except Exception:                                  # noqa: BLE001
         pass
     try:
-        from 核心.插件.记忆学习.记忆学习 import MEMORY
+        from 核心.框架.扩展接口 import 模块 as _扩展模块_329
+        MEMORY = getattr(_扩展模块_329('记忆学习'), 'MEMORY')
         rows = []
         for uid, items in list(MEMORY.items()):
             for it in (items or []):
@@ -552,17 +556,20 @@ def goal_block(numbered=False):
 
 def goal_loop():
     """常驻：定时提炼目的，顺手把今天的事推进一格。"""
+    from 核心.框架.服务 import 继续运行, 等待
     log("[目的] 挂了事再开口：每 %.0f 分钟看一眼她心里想要什么"
         % float(cfg_get("生活现场.目的提炼分钟")))
-    while True:
+    while 继续运行():
         try:
-            time.sleep(float(cfg_get("生活现场.目的提炼分钟")) * 60)
+            if not 等待(float(cfg_get("生活现场.目的提炼分钟")) * 60):
+                break
             goal_refresh()
             life_tick()
             life_seed()
         except Exception as e:                         # noqa: BLE001
             log("[目的] 循环出错: %s" % e)
-            time.sleep(300)
+            if not 等待(300):
+                break
 
 
 
@@ -571,7 +578,8 @@ def goal_loop():
 def phase():
     """她此刻的状态：sleep / busy / free。判据只认作息卡的 sleep/busy 标记。"""
     try:
-        from 核心.插件.情绪引擎.情绪引擎 import situation
+        from 核心.框架.扩展接口 import 模块 as _扩展模块_574
+        situation = getattr(_扩展模块_574('情绪引擎'), 'situation')
         return str(situation().get("phase") or "free")
     except Exception as e:                             # noqa: BLE001
         log("[此刻] 取状态失败: %s" % e)
@@ -601,7 +609,8 @@ def life_bundle():
         log("[此刻] 目的块失败: %s" % e)
     try:
         
-        from 核心.插件.网络梗库.网络梗库 import seen_block as _seen_block
+        from 核心.框架.扩展接口 import 模块 as _扩展模块_604
+        _seen_block = getattr(_扩展模块_604('网络梗库'), 'seen_block')
         parts.append((_seen_block() or "").strip())
     except Exception as e:                             # noqa: BLE001
         log("[此刻] 看过块失败: %s" % e)
@@ -728,7 +737,8 @@ def _load_json(text):
 
 def _plan_prompt():
     """把「今天怎么过」的现场摆给模型：人设、日期、此刻的心情。"""
-    from 核心.插件.情绪引擎.情绪引擎 import mood_now
+    from 核心.框架.扩展接口 import 模块 as _扩展模块_731
+    mood_now = getattr(_扩展模块_731('情绪引擎'), 'mood_now')
     now = time.localtime()
     persona = str(CFG.get("persona") or "").strip()
     mood = {"angry": "心里还堵着火，看什么都不顺眼",
@@ -1451,7 +1461,8 @@ def _settle_rows(rows):
     except Exception as e:                            # noqa: BLE001
         log("[事件] 判断情绪失败，按关键词算: %s" % e)
 
-    from 核心.插件.情绪引擎.情绪引擎 import feel as _feel
+    from 核心.框架.扩展接口 import 模块 as _扩展模块_1454
+    _feel = getattr(_扩展模块_1454('情绪引擎'), 'feel')
     # 起因：这一轮之前他刚说的那句话（存进事件里，回头能追"为什么那天她闷"）
     cause = ""
     try:

@@ -637,9 +637,9 @@ YAML_HEADERS = {
     "自动状态.yaml": "自主状态 | 自动维护：是 | 各动作上次时间与今日次数、主动开口记录",
     "社交状态.yaml": "社交状态 | 自动维护：是 | 空间互动、自己冲浪、屏幕所见的当日计数与最近记录",
     "全局状态.yaml": "全局状态 | 自动维护：是 | 跨频道活跃时间与主动消息冷却锁",
-    "学习卡片.yaml": "学习卡 | 自动维护：是 | 本账号的聊天样本、上次总结时间，总结完清空（经验不在这里，在 数据/学习经验.yaml）",
+    "学习卡片.yaml": "学习卡 | 自动维护：是 | 本账号的聊天样本、上次总结时间，总结完清空（经验不在这里，在同目录 学习经验.yaml）",
     "通用规则.yaml": "通用规则 | 自动维护：否 | 全账号共用的禁令与口径：不许承认是 AI、不许提管理员、别当顾问……",
-    "学习经验.yaml": "学习经验 | 自动维护：是 | 她自己攒的经验条，跟账号无关、全账号共用一套",
+    "学习经验.yaml": "学习经验 | 自动维护：是 | 她自己攒的经验条，跟人格走、一人格一套",
     "路线状态.yaml": ("路线卡 | 自动维护：是 | 桌面操作的旧路：目标 → 步骤摘要 + 成功/失败计数，"
                      "连续失败两次自动丢掉重探"),
     "承诺状态.yaml": ("承诺卡 | 自动维护：是 | 她答应的事、他答应的事各一本账："
@@ -2188,7 +2188,8 @@ def scene_now():
         pass
     try:
         from 核心.框架.能力 import 取能力
-        from 核心.插件.生活现场.生活现场 import _时刻
+        from 核心.框架.扩展接口 import 模块 as _扩展模块_2191
+        _时刻 = getattr(_扩展模块_2191('生活现场'), '_时刻')
         today_events = 取能力("生活.today_events", lambda: [])
         now_hm = time.strftime("%H:%M")
         evs = [e for e in (today_events() or [])
@@ -2361,9 +2362,14 @@ def _pending_clear(kind):
 
 def _run_pending(item):
     """真正执行一条攒下来的动作。"""
-    from 核心.插件.定时维护.定时维护 import (do_auto_greet, do_auto_play, do_auto_qzone,
-        do_auto_signature, do_auto_profile_like, do_auto_qzone_comment,
-        do_auto_qzone_browse)
+    from 核心.框架.扩展接口 import 模块 as _扩展模块_2364
+    do_auto_greet = getattr(_扩展模块_2364('定时维护'), 'do_auto_greet')
+    do_auto_play = getattr(_扩展模块_2364('定时维护'), 'do_auto_play')
+    do_auto_qzone = getattr(_扩展模块_2364('定时维护'), 'do_auto_qzone')
+    do_auto_signature = getattr(_扩展模块_2364('定时维护'), 'do_auto_signature')
+    do_auto_profile_like = getattr(_扩展模块_2364('定时维护'), 'do_auto_profile_like')
+    do_auto_qzone_comment = getattr(_扩展模块_2364('定时维护'), 'do_auto_qzone_comment')
+    do_auto_qzone_browse = getattr(_扩展模块_2364('定时维护'), 'do_auto_qzone_browse')
     kind = item.get("kind")
     if kind == "jealous":
         # 到点重新判一次：冷却过了没有、这会儿忙不忙、他是不是还在群里说

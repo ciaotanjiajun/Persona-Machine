@@ -22,8 +22,8 @@ class ParamsPage extends StatefulWidget {
 }
 
 class _ParamsPageState extends State<ParamsPage> {
-  /// 现在就管这一个人
-  static const _persona = '伊蕾娜';
+  String _persona = '';
+  List<String> _personas = [];
 
   Map<String, dynamic>? _data;
   String _err = '';
@@ -67,7 +67,29 @@ class _ParamsPageState extends State<ParamsPage> {
     setState(() {
       _err = '';
       _data = d;
+      final names =
+          ((d['人格们'] as List?) ?? const []).map((e) => e.toString()).toList();
+      if (names.isNotEmpty) _personas = names;
+      if (_persona.isEmpty) _persona = '${d['看的'] ?? ''}';
     });
+  }
+
+  void _switchPersona(String p) {
+    if (p == _persona) return;
+    setState(() {
+      _persona = p;
+      _dirty = false;
+      _data = null;
+      _err = '';
+      for (final c in _ctrls.values) {
+        c.dispose();
+      }
+      _ctrls.clear();
+      _sw.clear();
+      _dd.clear();
+      _init.clear();
+    });
+    _pull();
   }
 
   /// 把回包摊进表单：控制器文本不动就不重设（保住光标），消失的格子顺手清掉
@@ -156,7 +178,9 @@ class _ParamsPageState extends State<ParamsPage> {
             child: Text(_dirty ? '保存' : '没改动'),
           ),
         ]),
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
+        PersonaBar(names: _personas, selected: _persona, onTap: _switchPersona),
+        const SizedBox(height: 6),
         if (tables.isEmpty)
           const EmptyState('没有可摊的参数文件')
         else

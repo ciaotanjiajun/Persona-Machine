@@ -367,7 +367,9 @@ _LAST_PHASE = {}          # 上一次算出来的阶段：用来抓"刚闲下来
 
 def situation():
     """一次算出她此刻的完整状态：做事阶段、心情、冷却、牵挂。"""
-    from 核心.插件.生活现场.生活现场 import current_activity, wind_down_now   # 延迟导入，避免循环依赖
+    from 核心.框架.扩展接口 import 模块 as _扩展模块_370
+    current_activity = getattr(_扩展模块_370('生活现场'), 'current_activity')
+    wind_down_now = getattr(_扩展模块_370('生活现场'), 'wind_down_now')
 
     act = current_activity() or {}
     title = str(act.get("title") or "")
@@ -386,7 +388,8 @@ def situation():
     _LAST_PHASE["v"] = state
     if prev_phase in ("sleep", "busy", "wind_down") and state == "free":
         try:
-            from 核心.插件.定时维护.定时维护 import reply_pending
+            from 核心.框架.扩展接口 import 模块 as _扩展模块_389
+            reply_pending = getattr(_扩展模块_389('定时维护'), 'reply_pending')
             threading.Thread(target=reply_pending, daemon=True,
                              name="reply-pending").start()
         except Exception as e:                        # noqa: BLE001
@@ -535,7 +538,8 @@ def compose(instruction, max_tokens=60, temperature=0.9, avoid_repeat=True,
     def ask(extra=""):
         try:
             try:                                  # 说话照她自己攒的经验来
-                from 核心.插件.记忆学习.记忆学习 import with_lessons as _wl
+                from 核心.框架.扩展接口 import 模块 as _扩展模块_538
+                _wl = getattr(_扩展模块_538('记忆学习'), 'with_lessons')
                 _p = _wl(prompt + extra)
             except Exception:                     # noqa: BLE001
                 _p = prompt + extra
