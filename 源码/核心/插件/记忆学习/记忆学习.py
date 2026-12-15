@@ -1958,13 +1958,34 @@ def _coalesce_lessons(allrows, th=0.5):
     return dropped
 
 
+def _这条算纠正(item, 批有纠正=False):
+    """这条 revise/add 是不是来自「他纠正她的」。
+
+    新契约里模型会给每条标 "纠正": true/false；老格式/没标就沿用批级布尔兜底。
+    """
+    if isinstance(item, dict):
+        for k in ("纠正", "来自纠正", "from"):
+            if k not in item:
+                continue
+            v = item.get(k)
+            if isinstance(v, bool):
+                return v
+            s = str(v or "").strip().lower()
+            if s in ("纠正", "他纠正她的", "fix", "true", "1", "yes", "是"):
+                return True
+            if s in ("", "反思", "false", "0", "no", "否", "不是"):
+                return False
+    return bool(批有纠正)
+
+
 def _apply_reflection(doc, rows, data, 有纠正=False):
     """把这一轮反思落到经验上：印证 → 变强；修正 → 换说法并留下旧账；
     归纳 → 几条并一条；推翻 → 不再当经验用，但记进"推翻过"里；新增 → 低置信起步。
 
     rows 是提示词里那份带编号的清单（顺序必须一致）。
-    有纠正：这批样本里有他明确纠正过她的话——分量最重，改出来的经验记 source=纠正，
-    这样事后查「她为什么会这么信」查得到出处，也能整条撤销。
+    有纠正：这批样本里**有**他明确纠正过她的话——只在某条没标「纠正」时兜底；
+    每条 revise/add 可以自己带 "纠正": true/false，按条决定 source=纠正 / note 前缀，
+    这样同批里普通观察来的新经验不会被误标成「纠正」。
     返回一句句"做了什么"，用来写日志——她学到什么应该看得见。
     """
     doc = doc if isinstance(doc, dict) else {}
@@ -2030,7 +2051,7 @@ def _apply_reflection(doc, rows, data, 有纠正=False):
         if _dup(old_text, text, th=0.9):
             continue                             # 没真改
         r["was"] = old_text                 # 留旧账：她得知道自己原来怎么想的
-        r["note"] = (("（按他的纠正改）" if 有纠正 else "")
+        r["note"] = (("（按他的纠正改）" if _这条算纠正(item, 有纠正) else "")
                      + str(item.get("why") or ""))
         r["text"] = text
         r["last"] = now
@@ -2084,7 +2105,12 @@ def _apply_reflection(doc, rows, data, 有纠正=False):
         done.append("删掉「%s」" % text_old)
 
     for x in (data.get("add") or []):
-        text = str(x).strip()
+        if isinstance(x, dict):
+            text = str(x.get("text") or "").strip()
+            这纠正 = _这条算纠正(x, 有纠正)
+        else:
+            text = str(x).strip()
+            这纠正 = bool(有纠正)
         if not text:
             continue
         if any(_dup(text, str(r.get("text") or ""), th=0.6)
@@ -2092,7 +2118,7 @@ def _apply_reflection(doc, rows, data, 有纠正=False):
             continue                             # 已经有相近的，走 confirm/revise
         allrows.append({"text": text, "kind": "lesson", "seen": 0, "conf": 0.5,
                         "born": now,
-                        "source": "纠正" if 有纠正 else "反思"})
+                        "source": "纠正" if 这纠正 else "反思"})
         done.append("新学「%s」" % text)
 
     # 条数不设上限：经验该不该留，由"有没有被印证、有没有被推翻"决定，
@@ -2201,15 +2227,18 @@ def summarize(force=False):
         "这类不要写进经验，单独放 knowledge 里。\n"
         "5. **「他纠正她的」分量最重**：他说你哪句说得不对、该怎么说，那就是标准答案。"
         "现有经验跟纠正顶着的，以纠正为准（revise 那条或 drop 它），新学到的写进 add；"
-        "「她刚说过的」是你自己的回复，括号里是它接的哪条话——你的回法合适就印证，不合适就改。\n\n"
+        "「她刚说过的」是你自己的回复，括号里是它接的哪条话——你的回法合适就印证，不合适就改。"
+        "这批样本里如果有「他纠正她的」：revise 和 add 的每一条都带 `纠正` 字段——"
+        "true=这条依据的是他的纠正，false=依据的是其他样本（没标就按整批有纠正算）。\n\n"
         + old_text +                     # 编号清单必须给：不然它没法 confirm/revise/drop
         "\n【别人发来的】\n" + ("\n".join(other_lines[:]) or "（这批没有）") +
         ("\n\n【例子】\n" + "\n".join(seed_lines) if seed_lines else "") +
         "\n\n只输出 JSON："
-        '{"confirm": [1, 3], "revise": [{"idx": 2, "text": "更准的说法", "why": "哪里不准"}], '
+        '{"confirm": [1, 3], "revise": [{"idx": 2, "text": "更准的说法", "why": "哪里不准", "纠正": false}], '
         '"merge": [{"idx": [4, 5], "text": "并成的新说法", "why": "为什么是一回事"}], '
         '"drop": [{"idx": 6, "why": "被什么推翻"}], '
-        '"add": ["新学到的一条"], "knowledge": ["词=意思"]}')
+        '"add": [{"text": "新学到的一条", "纠正": true}, "普通观察来的新经验"], '
+        '"knowledge": ["词=意思"]}')
 
     try:
         # 300 个 token 装不下 revise/merge 的 JSON，会被截断在那里解析失败——
