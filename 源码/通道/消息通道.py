@@ -326,8 +326,7 @@ def collect_stickers(message):
         for seg in message:
             if seg_is_sticker(seg):
                 data = seg.get("data") or {}
-                url = (data.get("url") or data.get("file")
-                       or data.get("file_id") or "")
+                url = (data.get("url") or data.get("file") or "")
                 if url:
                     out.append(str(url))
     return out[:limit]
@@ -348,8 +347,7 @@ def collect_images(message):
                 if seg_is_sticker(seg):        # 表情包另走 collect_stickers
                     continue
                 data = seg.get("data") or {}
-                # OneBot 12 的段用 file_id，11 用 file：三个键都认
-                file_ = str(data.get("file") or data.get("file_id") or "")
+                file_ = str(data.get("file") or "")
                 url_ = str(data.get("url") or "")
                 # CDN 直链能拼就用它，别再塞 MD5 兜底（两条都试会重复下 + 刷多余错误日志）
                 # CDN 拼不出来才用 MD5 名去 get_image 查本机缓存
@@ -408,9 +406,6 @@ def save_incoming_videos(key, items):
     out = []
     for i, item in enumerate(items or [], 1):
         real = item.get("url") or item.get("file") or ""
-        if real and not str(real).startswith(("http", "base64://", "file://", "/")):
-            info = onebot_api("get_file", file=real)     # 本地文件时先问协议端要路径
-            real = ((info or {}).get("data") or {}).get("file") or real
         raw = _fetch_bytes(real, limit_mb=64)
         if not raw:
             log("[媒体] 视频取不到：%s" % str(real))
@@ -465,8 +460,8 @@ def save_incoming_records(key, items):
     """语音落盘，返回本地路径列表。
 
     - `url=file://…` → QQ 已经存在本地了，直接用，不复制（省事又不占空间）
-    - 只有裸文件名（md5.amr）→ 先问协议端 `get_record` 要路径
-    - 真给了 http 直链 → 下下来存到 media/<QQ>/Voices
+    - http 直链 → 下下来存到 media/<QQ>/Voices
+    - 裸文件名不是可取地址，直接报错跳过，不再向协议端反查
     """
     out = []
     for i, item in enumerate(items or [], 1):
@@ -475,12 +470,6 @@ def save_incoming_records(key, items):
             local = real[7:]
             if os.path.exists(local):
                 out.append(local)
-                continue
-        if real and not real.startswith(("http", "base64://", "/")):
-            info = onebot_api("get_record", file=real)
-            real = ((info or {}).get("data") or {}).get("file") or real
-            if real and os.path.exists(real):
-                out.append(real)
                 continue
         raw = _fetch_bytes(real, limit_mb=16)
         if not raw:
@@ -507,41 +496,25 @@ LAST_IMAGES = {}
 LAST_VIDEOS = {}
 
 def _fetch_bytes(url, limit_mb=8):
-    if not url:
+    """取地址字节。只接受 http(s) / file:// / 绝对路径 / base64://，裸文件名不猜。"""
+    文 = str(url or "")
+    if not 文:
         return None
     try:
-        if str(url).startswith("base64://"):
-            return base64.b64decode(str(url)[len("base64://"):])
-        if str(url).startswith("file://") or str(url).startswith("/"):
-            path = str(url)[7:] if str(url).startswith("file://") else str(url)
+        if 文.startswith("base64://"):
+            return base64.b64decode(文[len("base64://"):])
+        if 文.startswith("file://") or 文.startswith("/"):
+            path = 文[7:] if 文.startswith("file://") else 文
             with open(path, "rb") as f:
                 return f.read(int(limit_mb * 1024 * 1024) + 1)
-        if not str(url).startswith(("http://", "https://")):
-            # 裸文件名（CQ file= 那种）：先 image_real_url 查真实地址，
-            # 还不行就问协议端 get_file 要本地路径。
-            real = image_real_url(str(url))
-            if str(real).startswith(("http://", "https://")):
-                url = real
-            elif str(real).startswith(("file://", "/")):
-                path = str(real)[7:] if str(real).startswith("file://") else str(real)
-                with open(path, "rb") as f:
-                    return f.read(int(limit_mb * 1024 * 1024) + 1)
-            else:
-                try:
-                    info = onebot_api("get_file", file=str(url))
-                    p = str(((info or {}).get("data") or {}).get("path") or "")
-                    if p and os.path.isfile(p):
-                        with open(p, "rb") as f:
-                            return f.read(int(limit_mb * 1024 * 1024) + 1)
-                except Exception:                              # noqa: BLE001
-                    pass
-                log("取图片失败(%s): 不是有效的图片地址（裸文件名也没解析出路径）" % str(url)[:80])
-                return None
-        req = urllib.request.Request(str(url), headers={"User-Agent": "Mozilla/5.0"})
+        if not 文.startswith(("http://", "https://")):
+            log("取媒体失败(%s): 不是有效地址" % 文[:80])
+            return None
+        req = urllib.request.Request(文, headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(req, timeout=20) as r:
             return r.read(int(limit_mb * 1024 * 1024) + 1)
     except Exception as e:
-        log("取图片失败(%s): %s" % (str(url), e))
+        log("取媒体失败(%s): %s" % (文, e))
     return None
 
 def _ext_of(raw):
@@ -621,26 +594,31 @@ def save_incoming_files(key, files):
 
 
 def image_real_url(addr):
-    """CQ 里的 file=<md5 名> 这种「不是地址的地址」→ 能直接取的地址。
+    """图片地址 → 能直接取的地址（http/file/绝对路径/base64），失败返回空串。
 
     协议端 get_image 会去 QQ 本机缓存里按 md5 找原图，回的是
-    {file: 名, path: 真实路径, url: file://真实路径}；以前只取 file 字段
-    （那还是文件名，不是路径），等于白拿一次多绕一圈。认不出就原样返回，
-    让 _fetch_bytes 自己去报错。
+    {file: 名, path: 真实路径, url: file://真实路径}。
+    只接受完整地址或 md5 文件名；解析不出路径就报错返回空串，不把原名丢给下载器兜底。
     """
     文 = str(addr or "")
-    if not 文 or 文.startswith(("http://", "https://", "base64://", "file://", "/")):
+    if not 文:
+        return ""
+    if 文.startswith(("http://", "https://", "base64://", "file://", "/")):
         return 文
     名 = os.path.splitext(os.path.basename(文))[0].lower()
     if len(名) != 32 or any(c not in "0123456789abcdef" for c in 名):
-        return 文                    # 不是 md5 命名（比如 image.jpg），问也没用
+        log("取图片失败(%s): 不是有效地址" % 文[:80])
+        return ""
     try:
         info = onebot_api("get_image", file=文)
     except Exception as e:                        # noqa: BLE001
         log("取图片失败(%s): %s" % (文, e))
-        return 文
-    数据 = (info or {}).get("data") or {}
-    return str(数据.get("url") or 数据.get("path") or 文)
+        return ""
+    if not info or info.get("status") != "ok":
+        log("取图片失败(%s): %s" % (文, (info or {}).get("message") or "协议端没给路径"))
+        return ""
+    数据 = info.get("data") or {}
+    return str(数据.get("url") or 数据.get("path") or "")
 
 
 def save_incoming_images(key, urls):
@@ -649,6 +627,8 @@ def save_incoming_images(key, urls):
     out = []
     for i, url in enumerate(urls, 1):
         real = image_real_url(url)
+        if not real:
+            continue
         raw = _fetch_bytes(real)
         if not raw:
             continue
@@ -1734,15 +1714,6 @@ class Handler(BaseHTTPRequestHandler):
             event = json.loads(raw_body or "{}")
         except Exception as e:
             return self._reply(400, {"error": "bad json: %s" % e})
-        # 协议端可能按 OneBot 12 推事件（段数组、字符串 ID、self 对象）。
-        # 在**入口**一次翻回 11 形状；转不动就丢弃，不拿原样硬跑。
-        try:
-            from 通道.协议适配 import 归一事件 as _归一事件
-            event = _归一事件(event)
-        except Exception as e:                    # noqa: BLE001
-            self._reply(200, {"ok": True})
-            log("[入站] 事件归一失败，丢弃：%s" % e)
-            return
         # 立刻返回，避免协议端等待
         self._reply(200, {"ok": True})
         RECV_STAT["total"] += 1
@@ -1755,7 +1726,7 @@ class Handler(BaseHTTPRequestHandler):
                 log("[入站] %s 投进来一条事件，但 网络配置.yaml 的 端点 里没有这个号 → 丢弃"
                     "（在这个人格的网络配置里补一段 端点，不然回了也是用别人的号发）" % 号)
             return
-        # 这条事件是哪个平台投来的。**问事件自己**（self.platform / 平台段落 / 端点表），
+        # 这条事件是哪个平台投来的。**问事件自己**（平台字段 / 平台段落 / 端点表），
         # 不在这里写「不是哔哩哔哩就算 QQ」—— 那种判法把抖音私信整片算成 QQ：
         # 日志页标〔QQ〕、提示词按 QQ 说、回复还走 QQ 的地址（抖音的 uid 在 QQ 那边
         # 根本不是人，2026-11-26 抖音发「菜单」没反应就是这么来的）。

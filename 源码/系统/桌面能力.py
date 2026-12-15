@@ -95,7 +95,6 @@ except (Exception, SystemExit) as e:   # noqa: BLE001
 
 # 三件事分开判：输入、窗口、截图。各自「本机能用什么就用什么」，不写死某个系统的做法。
 XDOTOOL_OK = _have("xdotool")
-WMCTRL_OK = _have("wmctrl")
 XPRINTIDLE_OK = _have("xprintidle")
 _X11 = (os.name == "posix") and bool(ENV.get("DISPLAY"))   # X11 接口存在的前提
 _WIN = os.name == "nt"
@@ -105,7 +104,6 @@ _HAS_OSA = _have("osascript")                              # macOS 的窗口接�
 INPUT_BACKEND = ("pyautogui" if PYAUTOGUI_OK
                  else "xdotool" if (XDOTOOL_OK and _X11) else "")
 WINDOW_BACKEND = ("xdotool" if (XDOTOOL_OK and _X11)
-                  else "wmctrl" if (WMCTRL_OK and _X11)
                   else "win32" if _WIN
                   else "applescript" if (_MAC and _HAS_OSA) else "")
 IDLE_BACKEND = ("xprintidle" if (XPRINTIDLE_OK and _X11)
@@ -168,31 +166,15 @@ _T_CMD = 8        # 单条 gdbus/busctl/xdotool
 _T_SHOT = 15      # 截图落盘
 
 def screenshot(path=None):
-    """截一张图：先走系统截图录屏（Wayland 也认），不行再退 scrot / import。
-
-    全项目只有这一个截图入口——以前三个文件各有一份，改一处漏两处
-    （合并时还差点写成自己调自己，直接递归死）。
-    """
+    """截一张图：只走系统截图录屏工具，不回退到别的截图工具。"""
     path, err = screenshot_dde(path)
     if path:
-        return path, err
-    shot = path or "/tmp/qq-screen-%d.png" % int(time.time() * 1000)
-    for tool, args in (("scrot", []), ("import", ["-window", "root"]),
-                       ("gnome-screenshot", ["-f"])):
-        if not _which(tool):
-            continue
-        try:
-            subprocess.run([tool] + args + [shot], capture_output=True,
-                           timeout=_T_SHOT, env=ENV)
-            if os.path.exists(shot) and os.path.getsize(shot) > 0:
-                return shot, None
-        except Exception:                          # noqa: BLE001
-            continue
-    return "", err or "截图不可用：系统截图录屏、scrot、import 都没有"
+        return path, None
+    return "", err or "截图失败"
 
 
 def window_titles():
-    """列出可见窗口的标题。按探测到的后端走：xdotool/wmctrl → win32 → AppleScript。"""
+    """列出可见窗口的标题。按探测到的后端走：xdotool → win32 → AppleScript。"""
     if WINDOW_BACKEND == "win32":
         try:
             return [title for _hwnd, title in _win_windows()]
@@ -220,20 +202,7 @@ def window_titles():
         r = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", ".",
                             "getwindowname", "%@"],
                            capture_output=True, text=True, timeout=10, env=ENV)
-        out = [ln.strip() for ln in (r.stdout or "").splitlines() if ln.strip()]
-        if out:
-            return out
-    except Exception:
-        pass
-    try:                                     # 退路：装了 wmctrl 就用它
-        r = subprocess.run(["wmctrl", "-l"], capture_output=True, text=True,
-                           timeout=10, env=ENV)
-        out = []
-        for line in (r.stdout or "").splitlines():
-            parts = line.split(None, 3)
-            if len(parts) == 4:
-                out.append(parts[3].strip())
-        return out
+        return [ln.strip() for ln in (r.stdout or "").splitlines() if ln.strip()]
     except Exception:
         return []
 
@@ -262,15 +231,9 @@ def active_title():
     try:
         r = subprocess.run(["xdotool", "getactivewindow", "getwindowname"],
                            capture_output=True, text=True, timeout=6, env=ENV)
-        t = (r.stdout or "").strip()
-        if t:
-            return t
+        return (r.stdout or "").strip()
     except Exception:
-        pass
-    for t in window_titles():
-        if t and t not in ("桌面", "org.deepin.ds.dock"):
-            return t
-    return ""
+        return ""
 
 
 def active_geometry():
@@ -353,11 +316,10 @@ def focus_window(name):
     try:
         ids = (subprocess.run(["xdotool", "search", "--name", name],
                               capture_output=True, text=True, timeout=8, env=ENV).stdout or "").split()
-        if ids:
-            subprocess.run(["xdotool", "windowactivate", ids[0]],
-                           capture_output=True, timeout=8, env=ENV)
-        else:
-            subprocess.run(["wmctrl", "-a", name], capture_output=True, timeout=8, env=ENV)
+        if not ids:
+            return False
+        subprocess.run(["xdotool", "windowactivate", ids[0]],
+                       capture_output=True, timeout=8, env=ENV)
         time.sleep(0.8)
     except Exception:
         return False
@@ -760,15 +722,15 @@ def shell_needs_confirm(cmd):
 def run_shell(cmd, timeout=60):
     """执行一条 shell 命令，返回截断后的输出文本。
 
-    先看本机有没有可接入的 MCP 平台（能在别的系统上复用现成能力），
-    没有配置或调用失败就退回本地 bash。
+    先问本机 MCP 平台有没有能执行命令的工具；有就交给它，调用失败直接报错，
+    不改走本地 bash；没配 MCP 能力才走本地 bash。
     """
     cap = int(cfg_get("动作路线.shell.max_output"))
+    from 系统.能力桥接 import capability
     try:
-        from 系统.能力桥接 import capability
-        remote = capability("run_command", cmd=cmd)   # 先问 MCP 有没有能干这事的工具
-    except Exception:                        # noqa: BLE001
-        remote = None
+        remote = capability("run_command", cmd=cmd)
+    except Exception as e:
+        return "命令没跑：%s" % e
     if remote is not None:
         log("[MCP] run_command 由外部平台执行")
         return remote[:cap]
@@ -948,8 +910,8 @@ def app_running(app):
 
 
 def open_local_app_ex(query, local_only=False):
-    """打开软件：先问 MCP 平台能不能开（跨系统复用现成能力），
-    平台没能力或报失败，就本地拉起。local_only=True 时跳过平台、直接本地开。
+    """打开软件：先问 MCP 平台能不能开（跨系统复用现成能力）；
+    有平台能力但调用失败就直接报错，不改走本地启动。local_only=True 时直接本地开。
 
     第三个返回值 launched：这次是不是「真的由我们启动的」——
     本来就在运行的（只是切到前台）回 False，调用方据此决定收尾要不要关它。
@@ -960,19 +922,17 @@ def open_local_app_ex(query, local_only=False):
         log("[桌面] 「%s」进程已经在跑，不再重复启动" % str(app.get("name") or ""))
         return app, None, False
     if not local_only:
+        from 系统.能力桥接 import capability
+        desk = str((app or {}).get("desktop") or (app or {}).get("exec") or "")
         try:
-            from 系统.能力桥接 import capability
-            desk = str((app or {}).get("desktop") or (app or {}).get("exec") or "")
             remote = capability("open_app", app=desk or str(query))
-        except Exception:                        # noqa: BLE001
-            remote = None
-        # 关键：平台失败时返回的是「启动应用程序失败: …」这种字符串、不是 None，
-        # 不能当成成功，否则本地启动永远轮不到（软件就一直起不来）。
-        if remote and _LAUNCH_OK in str(remote):
-            log("[MCP] open_app 由外部平台执行：%s" % str(remote))
-            return (app if app else {"name": query}), None, True
-        if remote:
-            log("[MCP] 外部平台没能打开（%s），改用本地启动" % str(remote))
+        except Exception as e:
+            return None, "外部平台执行失败：%s" % e, False
+        if remote is not None:
+            if _LAUNCH_OK in str(remote):
+                log("[MCP] open_app 由外部平台执行：%s" % str(remote))
+                return (app if app else {"name": query}), None, True
+            return None, "外部平台没能打开：%s" % str(remote), False
 
     app = find_app(query)
     if not app:
@@ -995,8 +955,8 @@ def open_local_app_ex(query, local_only=False):
     # 意外命令。拆词后直接 Popen，不解释 shell 元字符。
     try:
         _argv = _shlex.split(_exec)
-    except ValueError:
-        _argv = _exec.split()
+    except ValueError as e:
+        return None, "「%s」的入口命令解析失败：%s" % (str(app.get("name") or query), e), False
     if not _argv:
         return None, "「%s」没有可执行入口（exec 为空）" % str(app.get("name") or query), False
     try:
@@ -1458,12 +1418,7 @@ def notify(title, body="", timeout_ms=5000):
                      '"qqbot"', "0", '""', '"%s"' % t.replace('"', "'"),
                      '"%s"' % b.replace('"', "'"), "[]", "{}", str(int(timeout_ms)))
     if not ok:
-        try:                                      # 退路：notify-send
-            subprocess.run(["notify-send", "-t", str(int(timeout_ms)), t, b],
-                           capture_output=True, timeout=10, env=ENV)
-            return "ok", ""
-        except Exception as e:                    # noqa: BLE001
-            return "", "通知失败：%s" % e
+        return "", "通知失败：%s" % out
     return "ok", ""
 
 
