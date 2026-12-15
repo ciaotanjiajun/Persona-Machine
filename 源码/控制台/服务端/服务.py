@@ -86,9 +86,6 @@ if _服务端 not in sys.path:
 # 机器/src（核心.框架 包在 核心/框架/）
 if src根 not in sys.path:
     sys.path.insert(0, src根)
-# 机器根（兼容入口兜底；加载插件.py 已归 核心/框架/）
-if 机器根 not in sys.path:
-    sys.path.insert(0, 机器根)
 import 两端状态  # noqa: E402
 import 访问  # noqa: E402
 import 配置名词  # noqa: E402      # 配置的中文名：机器人自己的事
@@ -745,16 +742,12 @@ def 端点们(人格名=""):
     以前这里只报一个端点 —— 第二个号接上之后，控制台根本看不见它。
     现在一个号可能是 QQ、也可能是哔哩哔哩（同一个端点表里混着），
     所以每段都带上「平台」，页面才分得出这个号是谁。
-
-    「主」这个字段留着只为兼容老调用方（后台主动行为要知道默认用谁），
-    **页面上不再显示、也不能再点** —— 用户 2026-11-23 定的：账号一律平等。
     """
     表 = 端点表(人格名)
-    主 = 端点主号(人格名, 表)
     出 = []
     连接表 = 连接端点们()  # 从连接控制台借平台
     for 段 in 表:
-        记 = {"uin": 段["uin"], "url": 段["url"], "主": 段["uin"] == 主,
+        记 = {"uin": 段["uin"], "url": 段["url"],
               "掩": 掩码(段["token"])}
         敲 = _敲一敲(段)
         记.update(敲)
@@ -2728,19 +2721,10 @@ def 验csrf(值):
 
 
 def 页面():
-    # 优先 Flutter 构建产物（客户端/build/web/index.html）
     flutter入口 = os.path.join(本层, "客户端", "build", "web", "index.html")
     try:
         with open(flutter入口, encoding="utf-8") as f:
             return f.read()
-    except OSError:
-        pass
-    # 兜底：老 HTML
-    try:
-        with open(os.path.join(本层, "index.html"), encoding="utf-8") as f:
-            return (f.read()
-                    .replace("__构建__", str(构建号()))
-                    .replace("__CSRF__", 发csrf()))
     except OSError:
         return "<h1>index.html 不见了</h1>"
 
@@ -3227,40 +3211,24 @@ def 网页(端口=0, 地址="", 开浏览器=True):
                     动作 = "启用" if 开 else "停用"
                     # 热生效：加载器只在机器人进程里，得让它自己去 启用/停用
                     # （以前只写 插件状态.json，页面显示改了、机器人还在跑旧的）。
-                    个们 = 运行中的人格() or [选人格(体.get("人格") or "", 人格们())]
+                    个们 = 运行中的人格()
+                    if not 个们:
+                        raise RuntimeError("机器人没在跑")
                     回们 = []
                     热 = 0
-                    错 = ""
                     for 人 in 个们:
                         try:
                             回 = _机器人内部(人, {"动作": 动作, "名": 名})
                             if 回.get("ok"):
                                 热 += 1
-                            else:
-                                错 = str(回.get("输出") or 回.get("message") or "")
                             回们.append("%s：%s" % (
                                 人, 回.get("输出") or 回.get("message") or "?"))
                         except Exception as e:      # noqa: BLE001
                             回们.append("%s：机器人没应（%s）" % (人, e))
                     if 热:
                         出 = {"ok": True, "输出": "；".join(回们)}
-                    elif 错:
-                        出 = {"ok": False, "message": "；".join(回们)}
                     else:
-                        # 机器人没在跑：只存盘，下次启动生效
-                        import json as _j
-                        状态路 = os.path.join(配置根, "插件状态.json")
-                        try:
-                            with open(状态路, encoding="utf-8") as f:
-                                状态 = _j.load(f) or {}
-                        except Exception:           # noqa: BLE001
-                            状态 = {}
-                        状态[名] = 开
-                        with open(状态路, "w", encoding="utf-8") as f:
-                            _j.dump(状态, f, ensure_ascii=False, indent=2)
-                        出 = {"ok": True,
-                              "输出": "%s 已设为 %s（机器人没在跑，下次启动生效）"
-                                      % (名, 动作)}
+                        出 = {"ok": False, "message": "；".join(回们) or "机器人没应"}
                 except Exception as e:  # noqa: BLE001
                     出 = {"ok": False, "message": "%s: %s" % (type(e).__name__, e)}
                 return self._回(json.dumps(出, ensure_ascii=False, default=str))

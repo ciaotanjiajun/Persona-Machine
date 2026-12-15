@@ -1467,7 +1467,7 @@ def chance_pass(where=""):
 
 
 def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
-                     addressed=False, hint="", 过闸落=True, msg_id=""):
+                     addressed=False, hint="", 过闸落=True, *, msg_id):
     """不 @ 的时候：交给模型判断要不要接话（提示词里写明「极少主动接」）。
 
     at_follow：他刚光杆 @ 过她、中间也没别人说话，这条很可能是在接着问她。
@@ -1551,7 +1551,7 @@ def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
         return fallback
     decision = ans.strip().startswith("接")
     log("[读空气] %s（mid=%s %s：「%s」）" % (
-        "接" if decision else "不接", msg_id or "-",
+        "接" if decision else "不接", msg_id,
         nickname or "群友", str(text or "").strip()[:24]))
     return decision
 

@@ -1401,11 +1401,8 @@ def do_random_poke():
         return
     gid = random.choice(groups)
     # 走 6 小时缓存的名单，别每次戳都打一发 get_group_member_list（协议端慢时会顶住发包）
-    try:
-        from 核心.框架.运行状态 import refresh_group_members
-        members_map = refresh_group_members(gid)
-    except Exception:                             # noqa: BLE001
-        members_map = {}
+    from 核心.框架.运行状态 import refresh_group_members
+    members_map = refresh_group_members(gid)
     if not members_map:
         log("[戳一戳] 随机戳：拿不到群 %s 的成员列表" % gid)
         return

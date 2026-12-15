@@ -158,7 +158,6 @@ class _PlatformPageState extends State<PlatformPage> {
     // 1. 端点表：令牌留空＝沿用原来那把（服务端还会照连接那份补空的）
     final r1 = await ConsoleApi.endpoints({
       '人格': '${_d?['看的'] ?? ''}',
-      '主号': '',
       '端点': [
         for (final r in _rows)
           {

@@ -75,14 +75,8 @@ ASK_SELF_THREE = (
 
 def _mem_item(x):
     """统一成 dict：text / created / last_used / hits。"""
-    now = time.time()
-    if isinstance(x, str):
-        return {"text": x.strip(), "created": now, "last_used": now, "hits": 0}
     if isinstance(x, dict) and str(x.get("text") or "").strip():
         x["text"] = str(x["text"]).strip()
-        x.setdefault("created", now)
-        x.setdefault("last_used", x["created"])
-        x.setdefault("hits", 0)
         return x
     return None
 
@@ -106,24 +100,6 @@ def load_memory():
 
 MEMORY = load_memory()
 
-def _ts_float(v):
-    """把时间字段统一成浮点：磁盘上可能是可读时间，也可能是数字（老版本写过）。"""
-    if isinstance(v, (int, float)):
-        return float(v)
-    txt = str(v or "").strip()
-    if not txt:
-        return 0.0
-    for fmt in (TS_FMT,):
-        try:
-            return time.mktime(time.strptime(txt, fmt))
-        except Exception:                          # noqa: BLE001
-            continue
-    try:
-        return float(txt)
-    except Exception:                              # noqa: BLE001
-        return 0.0
-
-
 def save_memory():
     try:
         stamp_levels()                       # 先把档位写成看得懂的名字再落盘
@@ -133,7 +109,7 @@ def save_memory():
                     continue
                 for _k in ("created", "last_used", "due_at"):
                     if _k in _it:
-                        _it[_k] = _ts_float(_it[_k])
+                        _it[_k] = float(_it[_k] or 0)
         yaml_dump(MEMORY_PATH, MEMORY)
     except Exception as e:
         log("写入 记忆卡片.yaml 失败: %s" % e)
@@ -167,7 +143,7 @@ LEVEL_LABEL = {0: "S0 原文", 1: "S1 摘要（忘细节）",
 def stamp_levels(items=None):
     """给每条记忆写上一个可读的「档位」，顺手把重复字段去掉（文件更瘦）。
 
-    · S0 的 text 就是原文，**不再存一份 original**（读的时候 ensure_fields 会补上）；
+    · S0 的 text 就是原文，**不再存一份 original**；
     · hits=0 的不写（读的时候按 0 处理）——几百条各占一行没必要。
     """
     box = MEMORY if items is None else items
@@ -189,8 +165,6 @@ def stamp_levels(items=None):
 
 def is_permanent(item):
     tags = item.get("tags") or []
-    if isinstance(tags, str):
-        tags = [tags]
     return bool(set(tags) & set(PERMANENT_TAGS))
 
 
@@ -235,7 +209,8 @@ def add_memory(qq, text, cap=None, tags=None, hits=None):
                 return -1
         now = time.time()
         entry = {"text": text, "created": now, "last_used": now,
-                 "hits": int(hits or 0)}
+                 "hits": int(hits or 0), "state": 0,
+                 "due_at": now + _days("一级天数") * 86400}
         tags = list(tags or [])
         if not tags and looks_important(text):
             tags = ["keep"]                       # 约定/雷区/称呼：时间冲不掉
@@ -433,7 +408,7 @@ def memory_prompt(qq, query=""):
 
     被检索命中的算「又被想起」：退回原文、重置计时，下次间隔再拉长（touch）。
     """
-    items = [ensure_fields(x) for x in (MEMORY.get(str(qq)) or [])]
+    items = list(MEMORY.get(str(qq)) or [])
     if not items:
         return ""
     parts = []
@@ -482,8 +457,6 @@ def memory_prompt(qq, query=""):
     # 来源加权：主人亲口说的，比群里别人的话更容易被想起来
     def _src_w(it):
         tags = it.get("tags") or []
-        if isinstance(tags, str):
-            tags = [tags]
         return 1.8 if "owner" in tags else 1.0
 
     ranked = sorted(((i, sc * _src_w(items[i])) for i, sc in ranked),
@@ -544,20 +517,6 @@ def _days(key):
     return float(cfg_get("记忆学习.记忆.%s" % key))
 
 
-def ensure_fields(item):
-    """把老条目补齐成新模型（老数据视为 S0 原文，按 last_used 排到期）。"""
-    if not isinstance(item, dict):
-        return item
-    text = str(item.get("text") or "").strip()
-    item.setdefault("state", 0)
-    item.setdefault("original", text)
-    item.setdefault("rounds", 0)
-    if not item.get("due_at"):
-        item["due_at"] = float(item.get("last_used") or item.get("created") or 0) \
-            + _days("一级天数") * 86400
-    return item
-
-
 def _next_due(rounds):
     """下次到期时间：基础间隔 × 倍数^轮次（被提起得越多，间隔越长）。
 
@@ -606,13 +565,11 @@ def distill_due(memories, limit=None, save=None):
     for qq, items in list(memories.items()):
         keep = []
         for raw in items:
-            item = ensure_fields(raw)
-            if now < float(item.get("due_at") or 0):
+            item = raw
+            if now < float(item["due_at"]):
                 keep.append(item)
                 continue
             tags = item.get("tags") or []
-            if isinstance(tags, str):
-                tags = [tags]
             if set(tags) & {"permanent", "modern_knowledge", "keep"}:
                 # 重要性保护：约定、雷区、称呼、固化常识——时间冲不掉
                 item["due_at"] = now + 3650 * 86400
@@ -638,6 +595,8 @@ def distill_due(memories, limit=None, save=None):
                     pass
                 continue
             nxt = state + 1
+            if state == 0:
+                item["original"] = str(item["text"])
             item["text"] = _distill_text(item.get("text"), nxt)
             item["state"] = nxt
             # S0→S1 待 一级天数，S1→S2 待 二级天数，S2→S3 待 三级天数，
@@ -661,10 +620,9 @@ def distill_due(memories, limit=None, save=None):
 
 def touch(item):
     """被提起：退回原文，重置计时，并让下次间隔按倍数拉长。"""
-    item = ensure_fields(item)
-    original = str(item.get("original") or item.get("text") or "")
-    if original:
-        item["text"] = original
+    state = int(item["state"])
+    original = str(item["original"] if state > 0 else item["text"])
+    item["text"] = original
     item["state"] = 0
     item["rounds"] = int(item.get("rounds") or 0) + 1
     item["hits"] = int(item.get("hits") or 0) + 1
@@ -683,7 +641,7 @@ def hot_layer(memories, uid, days=None):
     cap = int(cfg_get("记忆学习.记忆.热层字数")) or 10 ** 9        # 0 = 不限
     span = float(days if days is not None else cfg_get("记忆学习.记忆.摘要天数")) * 86400
     now = time.time()
-    items = [ensure_fields(x) for x in (memories.get(str(uid)) or [])]
+    items = list(memories.get(str(uid)) or [])
 
     def _is_permanent(it):
         return bool(set(it.get("tags") or []) & {"permanent", "modern_knowledge"})
@@ -871,16 +829,15 @@ def force_pass(memories=None, save=None):
     n = 0
     for _uid, items in list(box.items()):
         for item in list(items or []):
-            ensure_fields(item)
             tags = item.get("tags") or []
-            if isinstance(tags, str):
-                tags = [tags]
             if set(tags) & {"permanent", "modern_knowledge", "keep"}:
                 continue                               # 重要性保护的不动
             st = int(item.get("state") or 0)
             if st >= 3:
                 continue
             nxt = st + 1
+            if st == 0:
+                item["original"] = str(item["text"])
             item["text"] = _distill_text(item.get("text"), nxt)
             item["state"] = nxt
             item["due_at"] = now + _days(LEVEL_KEYS[nxt - 1]) * 86400
@@ -989,27 +946,12 @@ DIARY_LOCK = threading.Lock()
 DIARY_LAST = {}
 
 def _ts_seconds(ts):
-    """时间字段的两种写法都认：内存里是 epoch 浮点，落盘后是可读时间字符串。
-
-    以前只认浮点，读回来的字符串 float() 一崩就按 0 算，于是每次启动都判"指纹
-    对不上"、重算一遍（一天下来几百条告警）。同一个时间，两种写法要算出同一个秒。
-    """
-    if isinstance(ts, str) and ts.strip():
-        raw = ts.strip()[:19]
-        for fmt in (TS_FMT,):
-            try:
-                return int(time.mktime(time.strptime(raw, fmt)))
-            except Exception:                     # noqa: BLE001
-                continue
-    try:
-        return int(float(ts or 0))
-    except Exception:                             # noqa: BLE001
-        return 0
+    """时间统一按整秒算，指纹只认 epoch 浮点。"""
+    return int(float(ts or 0))
 
 
 def _diary_sig(ts, text):
-    """日记条目指纹。时间统一按整秒算，落盘/读回两种写法必须算出同一个秒，
-    否则条目会被当成"被改过"（以前每次启动都要重算一遍指纹）。"""
+    """日记条目指纹。"""
     return hashlib.sha256(("%s|%s" % (_ts_seconds(ts), text)).encode("utf-8")).hexdigest()
 
 def load_diary():
@@ -1020,7 +962,7 @@ def load_diary():
     except Exception as e:
         log("读取 日记卡片.yaml 失败: %s" % e)
         return {}
-    out, fixed = {}, 0
+    out = {}
     if isinstance(data, dict):
         for qq, items in data.items():
             if not isinstance(items, list):
@@ -1030,19 +972,11 @@ def load_diary():
                 if not isinstance(it, dict) or not it.get("text"):
                     continue
                 if it.get("sig") != _diary_sig(it.get("ts", 0), it["text"]):
-                    # 指纹对不上（老版本算的、或时间/正文被手改过）：**内容不能因此丢掉**。
-                    # 日记是她的东西，指纹只是辅助：重算一个盖上去，攒够一次统一写盘。
-                    it["sig"] = _diary_sig(it.get("ts", 0), it["text"])
-                    fixed += 1
+                    log("[日记] %s 有一条指纹对不上，跳过" % qq)
+                    continue
                 good.append(it)
             out[str(qq)] = good
-    if fixed:
-        global _DIARY_FIXED
-        _DIARY_FIXED = fixed
-        log("[日记] %d 条指纹对不上（老格式/被改过），已重算并写回，内容一篇没动" % fixed)
     return out
-
-_DIARY_FIXED = 0                       # load_diary 里重算了多少条（>0 就写回一次）
 
 DIARY = load_diary()
 
@@ -1053,10 +987,6 @@ def save_diary():
         yaml_dump(DIARY_PATH, snapshot)
     except Exception as e:
         log("写入 日记卡片.yaml 失败: %s" % e)
-
-
-if _DIARY_FIXED:                       # 老指纹重算过：写回一次，下次启动就干净了
-    save_diary()
 
 
 # ---------------------------------------------------------------- 用量与体量

@@ -22,9 +22,6 @@
 ## 查找顺序
 
     完整路径（`auto.qzone_comment.max_chars`）—— 同名字段不同意思时用这张
-    剥掉层名前缀的旧路径 —— 「一个插件一个文件」之后 yaml 路径都带层名前缀
-      （`diary.max_chars` 记成了旧路径，实际是 `记忆学习.diary.max_chars`），
-      前缀剥掉再查一遍，别让表里的专名落空、掉回通用词或英文键
     末段键（`max_chars`）—— 绝大多数够用
     分组（顶层键）—— 给 <details> 那个组标题用
 
@@ -637,7 +634,7 @@ _四字名 = {
     "网络梗库.模式": ("预设", "模型判断"),
 
     # ---- 模型：要不要思考 / 判定时要不要思考 | 见 核心/框架/对话大脑.py 的 _thinking_param ----
-    # 三个值就够（enabled / disabled / auto），别名由 _thinking_param 兼容
+    # 三个值：enabled / disabled / auto
     "模型.thinking": ("auto", "enabled", "disabled"),
     "模型.quick_thinking": ("auto", "enabled", "disabled"),
     "网络梗库.image.desc_thinking": ("disabled", "enabled", "auto"),
@@ -655,21 +652,13 @@ _四字名 = {
 def 取(路径="", 键=""):
     """一个键的中文名。查不到就返回原键（前端会把它当「原名」小号显示）。
 
-    查找顺序：完整路径 → 剥掉层名前缀的路径 → 末段键 → 裸键 → 原键。
-    中间那一步是给「一个插件一个文件」搬家兜底的：yaml 路径多了一层插件名
-    （`diary.max_chars` → `记忆学习.diary.max_chars`），表里记的多是旧路径，
-    直接查会落空掉回通用词 —— 剥掉一两层前缀再查，旧表就重新找得着了。
+    查找顺序：完整路径 → 末段键 → 裸键 → 原键。
     """
     路 = str(路径 or "")
     末 = str(键 or (路.rsplit(".", 1)[-1] if 路 else ""))
     名 = 路径名.get(路)
     if 名:
         return 名
-    段 = 路.split(".")
-    for i in range(1, min(3, len(段))):
-        名 = 路径名.get(".".join(段[i:])) or 键名.get(".".join(段[i:]))
-        if 名:
-            return 名
     return 键名.get(末) or 路径名.get(末) or 键名.get(路) or 末
 
 

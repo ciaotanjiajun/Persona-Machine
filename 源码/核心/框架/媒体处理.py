@@ -132,8 +132,7 @@ def describe_image(url):
         }
         if effort:
             payload["effort"] = effort
-        if str(_shot_cfg("desc_thinking", "disabled") or "").lower() in (
-                "disabled", "off", "false", "none"):
+        if str(_shot_cfg("desc_thinking", "disabled") or "").lower() == "disabled":
             payload["thinking"] = {"type": "disabled"}
         req = urllib.request.Request(
             url_api, data=json.dumps(payload).encode(),

@@ -959,20 +959,7 @@ def _gen_day_blocks():
 def load_schedule_state():
     try:
         data = yaml_load(SCHEDULE_STATE_PATH, {})
-        data = data if isinstance(data, dict) else {}
-        # 老卡可能把 "10:30" 存成了 630：读的时候统一修回 HH:MM
-        fixed = False
-        for b in (data.get("blocks") or []):
-            if not isinstance(b, dict):
-                continue
-            for k in ("start", "end"):
-                v = b.get(k)
-                if not isinstance(v, str):
-                    b[k] = _min_to_clock(_hm_minutes(v, 0))
-                    fixed = True
-        if fixed:
-            save_schedule_state(data)
-        return data
+        return data if isinstance(data, dict) else {}
     except FileNotFoundError:
         return {}
     except Exception as e:
@@ -1632,15 +1619,8 @@ def live_event(reason="心里堵得慌"):
 
 
 def _时刻(at):
-    """把 at 统一成 'HH:MM'：老卡里混着 '07:00' 和 610（分钟数）两种写法。
-
-    以前直接 str(e.get("at")) 比字符串，'610' > '09:30'（'6' > '0'），
-    整数格式的事件永远不被算作「已发生」—— 日程看着就没信息（2026-12-04 用户）。
-    """
-    if isinstance(at, (int, float)):
-        return _min_to_clock(int(at))
-    t = str(at or "").strip()
-    return t if (":" in t and len(t) >= 4) else "99:99"
+    """把 at 统一成 'HH:MM'。"""
+    return str(at or "").strip()
 
 
 def all_events():
@@ -1725,7 +1705,7 @@ def current_activity(ts=None):
     return None
 
 
-# 在屋里还是在外头：日程卡写了 indoor 就用它；老卡没这字段，按标题猜
+# 在屋里还是在外头：先认事件 place，再认规划标题
 # 先认屋里，再认外头（屋里的词都是明确名词，不会误伤户外）
 INDOOR_WORDS = ("旅店", "房间", "房里", "屋里", "客栈", "家里", "床上", "桌前",
                 "饭堂", "书房", "浴室", "被窝", "店内", "铺子里", "楼上", "屋顶下",
