@@ -1389,27 +1389,8 @@ def calm_events(passed_only=True):
 
 
 # 事件反过来也会动情绪：笑了一场就高兴，跑了一整天就累，跟人拌两句嘴心里就堵。
-# 这两条规矩是给模型判断失败时的兜底（关键词），准头一般，胜在不花钱。
-FEEL_RULES = (
-    (("笑", "好吃", "得手", "夸", "塞给我", "白送", "便宜", "赚", "热乎"), {"开心": 6}),
-    (("骂", "吵", "拌嘴", "嫌", "被拒", "碰壁", "翻了个白眼", "碰了一鼻子灰"), {"闷": 5}),
-    (("赶路", "走了", "扛", "拧", "敲", "搬", "冻得", "一整", "跑"), {"累": 6}),
-    (("看见", "听说", "奇怪", "新奇", "怪事", "传闻", "没见过", "打听"), {"好奇": 6}),
-)
-
-
-def _feel_by_words(what):
-    """关键词兜底：这一件事大概让哪根柱子动、动多少。"""
-    out = {}
-    for words, delta in FEEL_RULES:
-        if any(w in str(what or "") for w in words):
-            for k, v in delta.items():
-                out[k] = out.get(k, 0) + v
-    return out
-
-
 def _settle_rows(rows):
-    """把这几件事结算成情绪：一条只算一次，先问模型，问不到就按关键词。
+    """把这几件事结算成情绪：一条只算一次，问模型要情绪变化。
 
     日程是规划，事件是细节——事件发生了不能白发生：她笑过、累过、被呛过，
     心里该留下痕迹。以前事件只用来叙事、情绪只靠聊天涨，两边互不相干。
@@ -1446,7 +1427,7 @@ def _settle_rows(rows):
             except (TypeError, ValueError):
                 continue
     except Exception as e:                            # noqa: BLE001
-        log("[事件] 判断情绪失败，按关键词算: %s" % e)
+        log("[事件] 判断情绪失败: %s" % e)
 
     from 核心.框架.扩展接口 import 模块 as _扩展模块_1454
     _feel = getattr(_扩展模块_1454('情绪引擎'), 'feel')
@@ -1463,8 +1444,6 @@ def _settle_rows(rows):
             e["cause"] = cause
         res = judged.get(i) or {}
         deltas = res.get("feel") if isinstance(res.get("feel"), dict) else {}
-        if not deltas:
-            deltas = _feel_by_words(e.get("what"))
         for k, v in (deltas or {}).items():
             try:
                 _feel(k, max(-10.0, min(10.0, float(v))),

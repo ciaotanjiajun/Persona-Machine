@@ -86,22 +86,13 @@ def _look_at(path):
     """求助前先看清楚屏幕上是什么，再说给主人听。
 
     截图只发不看是这套流程以前的窟窿：图发出去了，画面内容一个字也没进她的上下文，
-    于是被问「你自己截的图上不是迅雷吗」时她真的没得可答。这里先看图模型说一句，
-    不行再用本机 OCR 兜底（缺 tesseract 也不会崩）。
+    于是被问「你自己截的图上不是迅雷吗」时她真的没得可答。这里先看图模型说一句。
     """
-    seen = ""
-    try:
-        from 核心.框架.媒体处理 import describe_image
-        from 核心.框架.媒体处理 import shot_enabled as _desc_enabled
-        if _desc_enabled():
-            seen = describe_image(path) or ""
-    except (Exception, SystemExit):                 # noqa: BLE001
-        seen = ""
-    if not seen:
-        try:
-            seen = gui.ocr_text(path, max_chars=200) or ""
-        except (Exception, SystemExit):             # noqa: BLE001
-            seen = ""
+    from 核心.框架.媒体处理 import describe_image
+    from 核心.框架.媒体处理 import shot_enabled as _desc_enabled
+    if not _desc_enabled():
+        return ""
+    seen = describe_image(path) or ""
     return str(seen).strip()
 
 

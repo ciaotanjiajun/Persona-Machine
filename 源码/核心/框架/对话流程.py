@@ -1564,17 +1564,13 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         # 记忆自己管容量：没到上限就用全量，到 1M 的 80% 会强制压一遍
         # （记忆卡片.enforce_cap：最老的对话转记忆 + 记忆卡强制降一档）
         _hist = get_history(key)
-        _cap_note = ""                   # 能力没挂上时下面 if _cap_note 会 NameError
-        try:
-            from 核心.框架.能力 import 取能力
-            _enforce = 取能力("记忆.enforce_cap")
-            if _enforce:
-                _hist, _cap_note = _enforce(_hist, event.get("user_id"))
-            if _cap_note:
-                system_prompt += _cap_note
-        except Exception as e:                # noqa: BLE001
-            log("[记忆] 容量兜底失败，这次发全量: %s" % e)
-            _hist = get_history(key)
+        _cap_note = ""
+        from 核心.框架.能力 import 取能力
+        _enforce = 取能力("记忆.enforce_cap")
+        if _enforce:
+            _hist, _cap_note = _enforce(_hist, event.get("user_id"))
+        if _cap_note:
+            system_prompt += _cap_note
         try:                       # 她自己在别处（别的群/私聊）刚说过什么
             system_prompt += her_said_block(event.get("user_id"), mtype, target_id)
         except Exception as e:                # noqa: BLE001
