@@ -165,6 +165,9 @@ class 插件项:
         self.事件 = []
         self.能力 = []
         self.服务 = []
+        self.退出次数 = 0              # 连续非主动退出次数（稳定满 60s 清零）
+        self.重试线程 = None           # 正在等待退避的自动拉起线程
+        self.启动时间 = 0.0            # 最近一次握手成功的时间戳
 
     def 摘要(self):
         return {"名": self.名, "简介": str(self.manifest.get("简介") or ""),
@@ -251,7 +254,12 @@ class 插件加载器:
             try:
                 连接 = 宿主连接(
                     [sys.executable, _宿主脚本],
-                    环境={"PYTHONPATH": _源码根, "PYTHONUNBUFFERED": "1"},
+                    # MALLOC_ARENA_MAX=2：glibc 每个线程默认开 64MB arena，Python 子进程的
+                    # RLIMIT_AS 512MB 会被空虚拟地址吃光 → 线程池一长线程就
+                    # RuntimeError: can't start new thread，_读主 崩→_全醒→「宿主进程已退出」。
+                    # 限 2 个 arena 后 19 线程 VmSize 只有 290MB（默认 6 线程就 451MB）。
+                    环境={"PYTHONPATH": _源码根, "PYTHONUNBUFFERED": "1",
+                          "MALLOC_ARENA_MAX": "2"},
                     超时=调用超时,
                     处理器=self._处理请求)
             except Exception as e:                          # noqa: BLE001
@@ -277,6 +285,7 @@ class 插件加载器:
         项.能力 = list(回复.get("能力") or [])
         项.服务 = list(回复.get("services") or [])
         项.状态 = "running"
+        项.启动时间 = time.time()
         if not 项.启用:
             try:
                 连接.发({"t": "disable"})
@@ -292,12 +301,57 @@ class 插件加载器:
             项.连接 = None
         项.状态 = "failed"
         项.错误 = 原因 or 项.错误
+        尾 = []
+        码文 = ""
         if 连接 is not None:
+            尾 = [str(x) for x in 连接.杂行[-4:]]
+            码 = 连接.进程.poll()
+            if 码 is None:
+                # stdout 先关、进程还活着：不是真退出，是管道这一头断了，直接收尸
+                码文 = "，stdout 已关但进程未退"
+                try:
+                    连接.进程.kill()
+                except Exception:                           # noqa: BLE001
+                    pass
+            elif 码 < 0:
+                码文 = "，被信号 %d 杀掉" % -码
+            else:
+                码文 = "，退出码 %d" % 码
             try:
                 连接.关(超时=停止超时)
             except Exception:                               # noqa: BLE001
                 pass
-        self._日志("%s 已停：%s" % (项.名, 项.错误), "错误")
+        self._日志("%s 已停：%s%s%s" % (项.名, 项.错误, 码文,
+                                     "｜" + " / ".join(尾) if 尾 else ""), "错误")
+
+    def _安排重起(self, 项):
+        """宿主没了 → 退避后自动拉起。连续 5 次还起不来就停手，免得刷进程。"""
+        if not 项.启用 or self.插件们.get(项.名) is not 项:
+            return
+        线 = 项.重试线程
+        if 线 is not None and 线.is_alive():
+            return
+        项.退出次数 += 1
+        if 项.退出次数 > 5:
+            self._日志("%s 连续退出 %d 次，停手等人工处理" % (项.名, 项.退出次数), "错误")
+            return
+        延 = min(2 ** (项.退出次数 - 1), 30)
+
+        def _等():
+            time.sleep(延)
+            if (self.插件们.get(项.名) is not 项 or not 项.启用
+                    or 项.连接 is not None):
+                项.重试线程 = None
+                return
+            self._日志("%s 自动拉起（第 %d 次，退避 %ds）"
+                       % (项.名, 项.退出次数, 延), "常规")
+            好 = self._起(项)
+            项.重试线程 = None
+            if 好:
+                self._同步启停(项.名, True)
+
+        项.重试线程 = threading.Thread(target=_等, daemon=True, name="插件重起-" + 项.名)
+        项.重试线程.start()
 
     def _开看门狗(self):
         if self._看门狗 is not None:
@@ -312,9 +366,15 @@ class 插件加载器:
                         continue
                     if not 连接.存活():
                         self._杀(项, "宿主进程已退出")
+                        self._安排重起(项)
                         continue
                     if time.time() - 连接.脉冲 > 心跳超时:
                         self._杀(项, "心跳超时（%.0fs 没 pulse）" % 心跳超时)
+                        self._安排重起(项)
+                        continue
+                    # 稳定跑满 1 分钟才算「这次真好了」，清零连续退出计数
+                    if 项.退出次数 and time.time() - 项.启动时间 > 60:
+                        项.退出次数 = 0
 
         self._看门狗 = threading.Thread(target=_巡, daemon=True, name="插件看门狗")
         self._看门狗.start()
@@ -507,6 +567,7 @@ class 插件加载器:
             return False
         self._存启停(项.名, True)
         项.启用 = True
+        项.退出次数 = 0                # 人工启用 = 重新给自动拉起机会
         self._同步启停(项.名, True)
         if 项.状态 == "running" and 项.连接 is not None:
             try:
@@ -561,6 +622,7 @@ class 插件加载器:
         _扩展接口.注销(项.名)
         项.状态 = "stopped"
         项.错误 = ""
+        项.退出次数 = 0               # 人工重载 = 从头数
         self._同步启停(项.名, 项.启用)
         好 = self._起(项)
         if 好 and 项.启用:
