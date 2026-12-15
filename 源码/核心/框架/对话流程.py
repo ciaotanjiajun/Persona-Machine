@@ -710,8 +710,7 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
                     from 核心.框架.插件加载器 import 取加载器 as _取
                     _指令名 = (_strip_my_mentions(text, self_id).strip()
                                if mtype == "group" else str(text or "").strip())
-                    if _指令名 and any(_指令名 in 钩.get("command", {})
-                                       for 钩 in (x["钩子"] for x in _取().实例们)):
+                    if _指令名 and _指令名 in _取().指令名们():
                         _want = True
                         log("[指令] %r 是注册的插件指令，跳过读空气直接执行" % _指令名)
                 except Exception:                     # noqa: BLE001

@@ -1,21 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""插件加载器 —— plugin.json 唯一声明，加载 + 调度 + 热重载。
+"""插件加载器 —— 纯 supervisor（任务83：插件进程级隔离，一刀切，照 WhaleLife）。
 
-from __future__ import annotations
-每个插件目录放一个 `plugin.json`，声明元数据（名/版本/作者/简介/优先级/依赖/敏感指令）。
-加载器读 manifest → 检查依赖 → import 入口文件 → 找 `插件` 子类 → 实例化 → 收钩子。
+每个插件一个 `插件宿主.py` 子进程：
+  spawn → hello → ready（15s 超时）→ call（30s 超时）→ pulse（5s 心跳）→ kill。
+  failed 只记状态，不改启用位；重载 = 换一个新进程。
+主进程不 import 任何 `核心.插件.*`；能力/服务/扩展接口全走 RPC 代理。
 
     plugin.json 格式：
     {
-        "名": "记忆学习",
-        "版本": "1.0.0",
-        "作者": "Rinagi",
-        "简介": "记着谁、怎么学、日记",
-        "优先级": 50,
-        "入口": "记忆学习",
-        "依赖": [],
-        "敏感指令": []
+        "名": "记忆学习", "版本": "1.0.0", "作者": "Rinagi",
+        "简介": "记着谁、怎么学、日记", "优先级": 50,
+        "入口": "记忆学习", "依赖": [], "敏感指令": []
     }
 
 调度约定：按优先级跑钩子，谁返回 dict 就短路不再往下。
@@ -25,9 +21,11 @@ import importlib
 import json
 import os
 import sys
+import threading
+import time
 
-from .钩子 import 收钩子
-from .插件基类 import 插件, 插件元数据
+from .插件RPC import (宿主连接, 宿主超时, 宿主已死, 远程异常, 解, 编引用, 编值,
+                     编值或引用, 处理对象请求, 值列表, 延迟属性)
 from . import 能力 as _能力表
 from . import 服务 as _服务表
 from . import 扩展接口 as _扩展接口
@@ -35,13 +33,23 @@ from . import 扩展接口 as _扩展接口
 # 基础对话最末（没有插件接才轮到它）
 基础对话优先级 = 100
 
+# WhaleLife 的 pluginRuntimeOptions 对应值（call 从 600s 收到 30s：消息主链等不起 10 分钟）
+启动超时 = 15.0
+调用超时 = 30.0
+心跳超时 = 5.0
+停止超时 = 1.0
+内存上限MB = 512
+
+_宿主脚本 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "插件宿主.py")
+_源码根 = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 
 # ---------------------------------------------------------------- 启停落盘
 def _状态路径():
     try:
         from .运行状态 import _machine_path
         return _machine_path("插件状态.json")
-    except Exception:
+    except Exception:                                       # noqa: BLE001
         return os.path.join("数据", "配置", "插件状态.json")
 
 
@@ -50,7 +58,7 @@ def _读状态() -> dict:
         with open(_状态路径(), encoding="utf-8") as f:
             书 = json.load(f)
         return 书 if isinstance(书, dict) else {}
-    except Exception:
+    except Exception:                                       # noqa: BLE001
         return {}
 
 
@@ -60,54 +68,27 @@ def _写状态(书: dict):
         os.makedirs(os.path.dirname(路), exist_ok=True)
         with open(路, "w", encoding="utf-8") as f:
             json.dump(书, f, ensure_ascii=False, indent=2)
-    except Exception as e:
+    except Exception as e:                                  # noqa: BLE001
         print("[插件] manifest 保存失败: %s" % e, file=sys.stderr)
 
 
 # ---------------------------------------------------------------- manifest
-def _读manifest(插件目录: str) -> dict | None:
-    """读 plugin.json。没有或坏了返回 None。"""
+def _读manifest(插件目录: str):
     路 = os.path.join(插件目录, "plugin.json")
     if not os.path.isfile(路):
         return None
     try:
         with open(路, encoding="utf-8") as f:
             m = json.load(f)
-        if not isinstance(m, dict):
-            return None
-        # 必填字段
-        if not m.get("名") or not m.get("入口"):
+        if not isinstance(m, dict) or not m.get("名") or not m.get("入口"):
             return None
         return m
-    except Exception:
+    except Exception:                                       # noqa: BLE001
         return None
 
 
-def _建元数据(m: dict, 模块路径: str, 目录名: str) -> 插件元数据:
-    """从 manifest 构造插件元数据。"""
-    return 插件元数据(
-        名=str(m.get("名", "")),
-        作者=str(m.get("作者", "")),
-        简介=str(m.get("简介", "")),
-        版本=str(m.get("版本", "")),
-        仓库=str(m.get("仓库", "")),
-        优先级=int(m.get("优先级", 50)),
-        保留=bool(m.get("保留", False)),
-        模块路径=模块路径,
-        目录名=目录名,
-        启用=True,
-    )
-
-
 def _依赖排序(清单):
-    """按 plugin.json 做稳定拓扑排序。
-
-    缺依赖**不再连坐**：缺谁只记一条「缺」，这个插件照常按优先级出场 ——
-    它自己 import 时若真用了缺的那家，会在 _载入插件 的 try/except 里失败，
-    只死它自己，别的插件照常加载。
-    只有**循环依赖**（拓扑排不出来，会死循环）才整组跳过。
-    返回 (有序, 坏, 缺)。
-    """
+    """按 plugin.json 做稳定拓扑排序；缺依赖不连坐，只有成环整组跳过。"""
     按名 = {str(m.get("名")): m for m in 清单}
     缺 = []
     for 名, m in 按名.items():
@@ -123,8 +104,10 @@ def _依赖排序(清单):
             if d in 入度:
                 入度[名] += 1
                 后继[d].append(名)
+
     def _顺序键(n):
         return (int(按名[n].get("优先级", 50)), n)
+
     ready = sorted((n for n, d in 入度.items() if d == 0), key=_顺序键)
     顺序 = []
     while ready:
@@ -135,8 +118,7 @@ def _依赖排序(清单):
             if 入度[child] == 0:
                 ready.append(child)
                 ready.sort(key=_顺序键)
-    cycle = set(入度) - {str(m.get("名")) for m in 顺序}
-    坏.update(cycle)
+    坏.update(set(入度) - {str(m.get("名")) for m in 顺序})
     有变 = True
     while 有变:
         有变 = False
@@ -147,46 +129,88 @@ def _依赖排序(清单):
     return [m for m in 顺序 if str(m.get("名")) not in 坏], sorted(坏), 缺
 
 
-def _模块文件(目录, 入口):
-    """返回插件入口及同目录实现模块，命令插件包也能载入子模块。"""
-    路径们 = []
-    首 = os.path.join(目录, str(入口) + ".py") if 入口 != "__init__" else os.path.join(目录, "__init__.py")
-    if os.path.isfile(首):
-        路径们.append(首)
-    for 名 in sorted(os.listdir(目录)):
-        if not 名.endswith(".py") or 名 == "__init__.py" or 名 == str(入口) + ".py":
+def _ctx快照(ctx) -> dict:
+    """消息上下文 → 只带白名单里的纯数据（信号量/锁/函数一律不过线）。"""
+    d = {}
+    try:
+        原 = vars(ctx)
+    except TypeError:
+        原 = {}
+    for k, v in 原.items():
+        if k in ("信号量",):
             continue
-        路 = os.path.join(目录, 名)
-        if os.path.isfile(路):
-            路径们.append(路)
-    return 路径们
+        try:
+            json.dumps(v, ensure_ascii=False)
+        except Exception:                                   # noqa: BLE001
+            continue
+        d[k] = v
+    return d
+
+
+# ---------------------------------------------------------------- 插件项
+class 插件项:
+    def __init__(self, manifest, 目录名, 目录, 包前缀):
+        self.manifest = manifest
+        self.名 = str(manifest.get("名"))
+        self.目录名 = 目录名
+        self.目录 = 目录
+        self.包前缀 = 包前缀
+        self.优先级 = int(manifest.get("优先级", 50))
+        self.模块路径 = "%s.%s.%s" % (包前缀, 目录名, manifest.get("入口"))
+        self.连接 = None
+        self.状态 = "stopped"          # starting / running / failed / stopped
+        self.错误 = ""
+        self.启用 = True
+        self.指令 = []
+        self.事件 = []
+        self.能力 = []
+        self.服务 = []
+
+    def 摘要(self):
+        return {"名": self.名, "简介": str(self.manifest.get("简介") or ""),
+                "版本": str(self.manifest.get("版本") or ""), "优先级": self.优先级,
+                "启用": self.启用, "模块": self.模块路径,
+                "状态": self.状态, "错误": self.错误}
 
 
 # ---------------------------------------------------------------- 加载器
 class 插件加载器:
-    """加载 + 调度插件。"""
+    """纯 supervisor：起子进程、握手、调度、看心跳、杀。"""
 
     def __init__(self, API=None):
         self.API = API
-        self.实例们 = []       # [{"元","实例","钩子","优先级"}]
-        self.已载 = []         # 已加载的模块路径
+        self.插件们 = {}               # 名 -> 插件项
+        self.对象表 = None             # 主进程共享句柄表（所有连接共用一张）
+        self._锁 = threading.RLock()
+        self._启停 = {}
+        self._看门狗 = None
+        from .插件RPC import 对象表
+        self.对象表 = 对象表()
 
-    def 载入全部(self, 目录, 包前缀="核心.插件") -> list:
-        """读取所有 manifest，按依赖拓扑序导入插件入口及同目录指令模块。"""
-        self.已载 = []
-        if not os.path.isdir(目录):
-            # 相对路径按包根找：服务的工作目录不一定在源码/，
-            # 以前在这里静默返回空表——钩子插件一个都没载上，整个插件层形同虚设。
+    # ------------------------------------------------------------ 日志
+    def _日志(self, 文本, 级别="常规"):
+        if self.API:
             try:
+                self.API.日志(文本, 级别)
+                return
+            except Exception:                               # noqa: BLE001
+                pass
+        print("[插件] " + 文本, file=sys.stderr)
+
+    # ------------------------------------------------------------ 载入
+    def 载入全部(self, 目录, 包前缀="核心.插件") -> list:
+        if not os.path.isdir(目录):
+            try:
+                import importlib
                 _包 = importlib.import_module(包前缀)
                 候选 = list(getattr(_包, "__path__", []) or [])[0]
                 if 候选 and os.path.isdir(候选):
                     目录 = 候选
-            except Exception:                        # noqa: BLE001
+            except Exception:                               # noqa: BLE001
                 pass
         if not os.path.isdir(目录):
             self._日志("插件目录不存在：%s" % 目录, "错误")
-            return self.已载
+            return []
         清单, 目录映射 = [], {}
         for 子 in sorted(os.listdir(目录)):
             子路 = os.path.join(目录, 子)
@@ -194,7 +218,6 @@ class 插件加载器:
                 continue
             manifest = _读manifest(子路)
             if manifest is None:
-                self._日志("跳过 %s：没有 plugin.json 或格式不对" % 子, "警告")
                 continue
             清单.append(manifest)
             目录映射[str(manifest["名"])] = (子, 子路)
@@ -205,272 +228,312 @@ class 插件加载器:
         if 坏:
             self._日志("插件依赖成环，已跳过：%s" % "、".join(坏), "错误")
         self._启停 = _读状态()
-        self._插件入口 = {}
         for manifest in 清单:
-            插件名 = str(manifest["名"])
-            子, 子路 = 目录映射[插件名]
-            入口 = str(manifest.get("入口", ""))
-            入口路径 = ("%s.%s" % (包前缀, 子) if 入口 == "__init__"
-                       else "%s.%s.%s" % (包前缀, 子, 入口))
-            self._插件入口[插件名] = (manifest, 子, 子路, 包前缀)
-            _扩展接口.绑定模块(插件名, 入口路径)
-            启用 = bool(self._启停.get(插件名, True))
-            _能力表.插件状态(插件名, 启用)
-            _服务表.插件状态(插件名, 启用)
-            _扩展接口.设置启用(插件名, 启用)
-        for manifest in 有序:
             名 = str(manifest["名"])
             子, 子路 = 目录映射[名]
-            self._载入插件(manifest, 子, 子路, 包前缀)
-        self._排序()
-        return self.已载
+            项 = 插件项(manifest, 子, 子路, 包前缀)
+            项.启用 = bool(self._启停.get(名, True))
+            self.插件们[名] = 项
+            _能力表.插件状态(名, 项.启用)
+            _服务表.插件状态(名, 项.启用)
+            _扩展接口.设置启用(名, 项.启用)
+        for manifest in 有序:
+            self._起(self.插件们[str(manifest["名"])])
+        self._开看门狗()
+        return [项.名 for 项 in self.插件们.values() if 项.状态 == "running"]
 
-    def _载入插件(self, manifest, 子, 子路, 包前缀) -> int:
-        """按 manifest 载入插件入口及同目录实现模块；注册期归属插件名。"""
-        名 = str(manifest["名"])
-        入口 = str(manifest.get("入口", ""))
-        路径们 = _模块文件(子路, 入口)
-        if not 路径们:
-            self._日志("跳过 %s：入口文件不存在" % 名, "错误")
-            return 0
-        好 = 0
-        for 文件路 in 路径们:
-            stem = os.path.splitext(os.path.basename(文件路))[0]
-            模块路径 = ("%s.%s" % (包前缀, 子) if stem == "__init__"
-                      else "%s.%s.%s" % (包前缀, 子, stem))
+    def _起(self, 项) -> bool:
+        with self._锁:
+            if 项.连接 is not None:
+                return True
+            项.状态 = "starting"
+            项.错误 = ""
             try:
-                with _能力表.注册上下文(名), _服务表.注册上下文(名):
-                    模 = importlib.import_module(模块路径)
-                    self._实例化(模, 模块路径, manifest, 子)
-                if 模块路径 not in self.已载:
-                    self.已载.append(模块路径)
-                好 += 1
-            except Exception as e:
-                self._日志("%s 加载失败：%s: %s" %
-                            (模块路径, type(e).__name__, e), "错误")
-        return 好
+                连接 = 宿主连接(
+                    [sys.executable, _宿主脚本],
+                    环境={"PYTHONPATH": _源码根, "PYTHONUNBUFFERED": "1"},
+                    超时=调用超时,
+                    处理器=self._处理请求)
+            except Exception as e:                          # noqa: BLE001
+                项.状态 = "failed"
+                项.错误 = "起不来：%s: %s" % (type(e).__name__, e)
+                self._日志("%s %s" % (项.名, 项.错误), "错误")
+                return False
+            连接.对象表 = self.对象表
+            项.连接 = 连接
+        try:
+            回复 = 连接.请求({"t": "hello", "插件": 项.名, "目录": 项.目录,
+                            "包前缀": 项.包前缀, "manifest": 项.manifest,
+                            "内存上限MB": 内存上限MB}, 启动超时)
+        except Exception as e:                              # noqa: BLE001
+            self._杀(项, "启动超时/失败：%s" % e)
+            return False
+        if not 回复.get("ok", True) or 回复.get("t") != "ready":
+            self._杀(项, "握手失败：%s" % (回复.get("错") or 回复.get("t")))
+            return False
+        钩 = 回复.get("hooks") or {}
+        项.指令 = list(钩.get("command") or [])
+        项.事件 = list(钩.get("event") or [])
+        项.能力 = list(回复.get("能力") or [])
+        项.服务 = list(回复.get("services") or [])
+        项.状态 = "running"
+        if not 项.启用:
+            try:
+                连接.发({"t": "disable"})
+            except Exception:                               # noqa: BLE001
+                pass
+        self._日志("%s 宿主已就绪（pid=%s，钩子 %s，服务 %s）"
+                   % (项.名, 连接.进程.pid, 钩.get("n"), len(项.服务)), "常规")
+        return True
 
+    def _杀(self, 项, 原因=""):
+        with self._锁:
+            连接 = 项.连接
+            项.连接 = None
+        项.状态 = "failed"
+        项.错误 = 原因 or 项.错误
+        if 连接 is not None:
+            try:
+                连接.关(超时=停止超时)
+            except Exception:                               # noqa: BLE001
+                pass
+        self._日志("%s 已停：%s" % (项.名, 项.错误), "错误")
+
+    def _开看门狗(self):
+        if self._看门狗 is not None:
+            return
+
+        def _巡():
+            while True:
+                time.sleep(0.25)
+                for 项 in list(self.插件们.values()):
+                    连接 = 项.连接
+                    if 项.状态 != "running" or 连接 is None:
+                        continue
+                    if not 连接.存活():
+                        self._杀(项, "宿主进程已退出")
+                        continue
+                    if time.time() - 连接.脉冲 > 心跳超时:
+                        self._杀(项, "心跳超时（%.0fs 没 pulse）" % 心跳超时)
+
+        self._看门狗 = threading.Thread(target=_巡, daemon=True, name="插件看门狗")
+        self._看门狗.start()
+
+    # ------------------------------------------------------------ RPC 服务端
+    def _处理请求(self, 连接, m):
+        t = m.get("t")
+        if t == "log":
+            self._日志(str(m.get("文本") or ""), str(m.get("级别") or "常规"))
+            return {"ok": True, "值": None}
+        op = str(m.get("op") or "")
+        if op == "能力.取":
+            值 = _能力表.取能力(str(m.get("名") or ""))
+            if 值 is None:
+                return {"ok": True, "值": None}
+            return {"ok": True, "值": 编引用(值, self.对象表, "", 值回=callable(值))}
+        if op == "能力.注册":
+            _能力表.注册能力(str(m.get("名") or ""), 解(m.get("值"), 连接),
+                           str(m.get("插件") or ""))
+            return {"ok": True, "值": None}
+        if op == "能力.清单":
+            return {"ok": True, "值": 编引用(值列表(_能力表.能力清单(str(m.get("前缀") or ""))),
+                                          self.对象表, "")}
+        if op == "服务.登记":
+            _服务表.登记远程(str(m.get("名") or ""), str(m.get("线程名") or ""),
+                           str(m.get("插件") or ""))
+            return {"ok": True, "值": None}
+        if op == "模块.属性":
+            模名 = str(m.get("模块") or "")
+            模 = sys.modules.get(模名)
+            if 模 is None:
+                try:
+                    模 = importlib.import_module(模名)
+                except Exception as e:                      # noqa: BLE001
+                    return {"ok": False, "错": "主进程没有模块 %s：%s" % (模名, e)}
+            if not hasattr(模, str(m.get("名"))):
+                return {"ok": False, "错": "%s 没有 %s" % (m.get("模块"), m.get("名"))}
+            值 = getattr(模, str(m.get("名")))
+            return {"ok": True, "值": 编引用(值, self.对象表, "", 值回=callable(值))}
+        if op in ("扩展.属性", "扩展.调用"):
+            return self._路由扩展(m)
+        if op == "api":
+            return self._调门面(连接, m)
+        属 = str(m.get("属") or "")
+        if 属:
+            项 = self.插件们.get(属)
+            if not 项 or 项.连接 is None:
+                return {"ok": False, "错": "插件 %s 不在线" % 属}
+            请求 = dict(m)
+            请求.pop("属", None)
+            return 项.连接.请求(请求, 调用超时)
+        return 处理对象请求(self.对象表, "", 连接, m)
+
+    def _调门面(self, 连接, m):
+        门面 = self.API
+        if 门面 is None:
+            return {"ok": False, "错": "没有插件 API 门面"}
+        方法 = str(m.get("方法") or "")
+        函 = getattr(门面, 方法, None)
+        if 函 is None:
+            return {"ok": False, "错": "插件 API 没有 %s" % 方法}
+        值 = 函(*[解(a, 连接) for a in m.get("参数") or []],
+               **{k: 解(v, 连接) for k, v in (m.get("关键字") or {}).items()})
+        return {"ok": True, "值": 编值或引用(值, self.对象表, "")}
+
+    def _路由扩展(self, m):
+        插件 = str(m.get("插件") or "")
+        项 = self.插件们.get(插件)
+        if not 项 or 项.状态 != "running" or 项.连接 is None:
+            return {"ok": False, "错": "扩展 %s 不在线" % 插件}
+        请求 = {"t": "rpc", "op": m.get("op"), "名": m.get("名")}
+        if m.get("op") == "扩展.调用":
+            请求["参数"] = m.get("参数")
+            请求["关键字"] = m.get("关键字")
+        return 项.连接.请求(请求, 调用超时)
+
+    # ------------------------------------------------------------ 外部插件
     def 载入外部(self, 目录) -> list:
-        """扫外部插件目录里每个 .py（含 plugin.json 的优先）。"""
+        """外部插件目录：每个 .py 也起一个宿主（同进程加载已删）。"""
         if not 目录 or not os.path.isdir(目录):
             return []
-        外部前缀 = "外部插件"
         已载 = []
-        待载 = []
         for 条目 in sorted(os.listdir(目录)):
             全 = os.path.join(目录, 条目)
             if 条目.startswith(("_", ".")):
                 continue
-            if os.path.isfile(全) and 条目.endswith(".py"):
-                待载.append((os.path.splitext(条目)[0], 全, os.path.dirname(全)))
-            elif os.path.isdir(全):
-                for 子 in sorted(os.listdir(全)):
-                    子路 = os.path.join(全, 子)
-                    if 子.startswith(("_", ".")) or not os.path.isfile(子路) or not 子.endswith(".py"):
-                        continue
-                    待载.append(("%s.%s" % (条目, os.path.splitext(子)[0]), 子路, 全))
-        for 显示名, 文件路, 插件目录 in 待载:
-            模块路径 = "%s.%s" % (外部前缀, 显示名.replace(os.sep, "."))
-            manifest = _读manifest(插件目录) or {}
-            try:
-                spec = importlib.util.spec_from_file_location(模块路径, 文件路)
-                if spec is None or spec.loader is None:
-                    continue
-                模 = importlib.util.module_from_spec(spec)
-                sys.modules[模块路径] = 模
-                with _能力表.注册上下文(显示名), _服务表.注册上下文(显示名):
-                    spec.loader.exec_module(模)
-                    self._实例化(模, 模块路径, manifest, 显示名)
-                已载.append(模块路径)
-            except Exception as e:
-                self._日志("外部插件 %s 加载失败：%s: %s" % (显示名, type(e).__name__, e), "错误")
-        self._排序()
+            if not (os.path.isfile(全) and 条目.endswith(".py")):
+                continue
+            显示名 = os.path.splitext(条目)[0]
+            manifest = {"名": 显示名, "入口": 显示名, "优先级": 80}
+            项 = 插件项(manifest, 显示名, os.path.dirname(全), "外部插件")
+            项.目录 = 全                       # 外部插件是单文件
+            self.插件们[显示名] = 项
+            if self._起(项):
+                已载.append(显示名)
         return 已载
 
-    # ------------------------------------------------------------ 实例化
-    def _日志(self, 文本, 级别="常规"):
-        if self.API:
-            try:
-                self.API.日志(文本, 级别)
-                return
-            except Exception:
-                pass
-        print("[插件] " + 文本, file=sys.stderr)
-
-    def _实例化(self, 模, 模块路径, manifest=None, 目录名=""):
-        """找模块里的 `插件` 子类，用 manifest 建元数据，实例化。"""
-        if manifest is None:
-            manifest = {}
-        状态 = getattr(self, "_启停", None)
-        if 状态 is None:
-            状态 = _读状态()
-            self._启停 = 状态
-
-        # 找插件子类（继承 插件 的、且不是插件 本身）
-        类们 = []
-        for 属名 in dir(模):
-            if 属名.startswith("_"):
-                continue
-            对象 = getattr(模, 属名, None)
-            if (isinstance(对象, type) and issubclass(对象, 插件)
-                    and 对象 is not 插件):
-                类们.append(对象)
-
-        for 类 in 类们:
-            元 = _建元数据(manifest, 模块路径, 目录名)
-            try:
-                实例 = 类()
-            except Exception as e:
-                self._日志("%s 实例化失败：%s: %s" % (元.名, type(e).__name__, e), "错误")
-                continue
-            实例.元数据 = 元
-            实例.API = self.API
-            if 元.名 in 状态:
-                元.启用 = bool(状态[元.名])
-            try:
-                实例.当载入()
-            except Exception as e:
-                self._日志("%s.当载入() 出错：%s" % (元.名, e), "错误")
-            元.实例 = 实例
-            self.实例们.append({
-                "元": 元, "实例": 实例,
-                "钩子": 收钩子(实例), "优先级": 元.优先级,
-            })
-
-    def _排序(self):
-        self.实例们.sort(key=lambda x: x["优先级"])
-
     # ------------------------------------------------------------ 调度
-    def _跑(self, 测, ctx):
-        for 项 in self.实例们:
-            if not 项["元"].启用:
+    def _有序(self):
+        return sorted(self.插件们.values(), key=lambda x: (x.优先级, x.名))
+
+    def _调钩子(self, kind, ctx, cmd=None, kinds=None):
+        快照 = {"$ctx": 编值(_ctx快照(ctx))}
+        for 项 in self._有序():
+            if not 项.启用 or 项.状态 != "running" or 项.连接 is None:
                 continue
+            请求 = {"t": "call", "kind": kind, "ctx": 快照}
+            if cmd is not None:
+                请求["cmd"] = cmd
+            if kinds is not None:
+                请求["kinds"] = list(kinds)
             try:
-                回 = 测(项["钩子"], 项["实例"])
-            except Exception as e:
-                self._日志("%s 钩子出错：%s: %s" % (项["元"].名, type(e).__name__, e), "错误")
+                回复 = 项.连接.请求(请求, 调用超时)
+            except 宿主超时:
+                self._杀(项, "钩子调用超时（%.0fs）" % 调用超时)
                 continue
-            if isinstance(回, dict):
-                return 回
+            except 宿主已死:
+                self._杀(项, "宿主进程已退出")
+                continue
+            if not 回复.get("ok"):
+                self._日志("%s 钩子出错：%s" % (项.名, 回复.get("error") or 回复.get("错")),
+                          "错误")
+                continue
+            值 = 解(回复.get("值"))
+            if isinstance(值, dict):
+                return 值
         return None
 
     def 调消息(self, ctx):
-        def 测(钩, 实例):
-            for 函 in 钩["message"]:
-                回 = 函(ctx)
-                if isinstance(回, dict):
-                    return 回
-            return None
-        return self._跑(测, ctx)
+        return self._调钩子("message", ctx)
 
     def 调指令(self, 指令, ctx):
-        """调指令钩子。精确匹配优先，再前缀匹配。
-
-        敏感指令（@on_command(敏感=True)）在执行前过安全门。
-        """
-        def 测(钩, 实例):
-            def _跑前过闸(函):
-                if not getattr(函, "_插件敏感", False):
-                    return True, ""
-                from 核心.框架.敏感门 import 闸
-                return 闸(指令, ctx)
-            for 函 in 钩["command"].get(指令, []):
-                拦, 回 = _跑前过闸(函)
-                if 拦:
-                    return {"text": 回}
-                回 = 函(ctx)
-                if isinstance(回, dict):
-                    return 回
-            for 名, 函们 in 钩["command"].items():
-                if 名 and 指令.startswith(名):
-                    for 函 in 函们:
-                        拦, 回 = _跑前过闸(函)
-                        if 拦:
-                            return {"text": 回}
-                        回 = 函(ctx)
-                        if isinstance(回, dict):
-                            return 回
-            return None
-        return self._跑(测, ctx)
+        return self._调钩子("command", ctx, cmd=指令)
 
     def 调事件(self, 事件种们, ctx):
         if isinstance(事件种们, str):
             事件种们 = [事件种们]
-        def 测(钩, 实例):
-            桶 = 钩["event"]
-            顺序 = list(事件种们) + ["*"]
-            for 种 in 顺序:
-                for 函 in 桶.get(种, []):
-                    回 = 函(ctx)
-                    if isinstance(回, dict):
-                        return 回
-            return None
-        return self._跑(测, ctx)
+        return self._调钩子("event", ctx, kinds=事件种们)
+
+    def 指令名们(self):
+        名们 = set()
+        for 项 in self.插件们.values():
+            名们.update(项.指令)
+        return 名们
+
+    # ------------------------------------------------------------ 扩展接口（主进程侧）
+    def 扩展调用(self, 插件, 名, 参数, 关键字):
+        项 = self.插件们.get(str(插件))
+        if not 项 or 项.状态 != "running" or 项.连接 is None:
+            raise 远程异常("扩展 %s 不在线" % 插件)
+        请求 = {"t": "rpc", "op": "扩展.调用", "名": str(名),
+               "参数": [编引用(a, self.对象表, "") for a in 参数],
+               "关键字": {k: 编引用(v, self.对象表, "") for k, v in 关键字.items()}}
+        回复 = 项.连接.请求(请求, 调用超时)
+        if not 回复.get("ok"):
+            raise 远程异常(str(回复.get("错") or "扩展调用失败"))
+        return 解(回复.get("值"), 项.连接)
+
+    def 扩展属性(self, 插件, 名):
+        项 = self.插件们.get(str(插件))
+        if not 项 or 项.状态 != "running" or 项.连接 is None:
+            raise 远程异常("扩展 %s 不在线" % 插件)
+        回复 = 项.连接.请求({"t": "rpc", "op": "扩展.属性", "名": str(名)}, 调用超时)
+        if not 回复.get("ok"):
+            raise 远程异常(str(回复.get("错") or "扩展属性失败"))
+        return 解(回复.get("值"), 项.连接)
 
     # ------------------------------------------------------------ 管理
     def 插件表(self):
-        return [{"名": x["元"].名, "简介": x["元"].简介, "版本": x["元"].版本,
-                 "优先级": x["元"].优先级, "启用": x["元"].启用,
-                 "模块": x["元"].模块路径} for x in self.实例们]
+        return [项.摘要() for 项 in self._有序()]
 
     def 停用(self, 名):
-        """停用一个插件：钩子实例、能力、服务、扩展导出一起关门。
-
-        只有模块级注册（没有插件子类实例）的插件也要能停，
-        所以按 manifest 名字兜底，不能只认实例。
-        """
-        命中 = False
-        for x in self.实例们:
-            if x["元"].名 == 名:
-                x["元"].启用 = False
-                命中 = True
-        if not 命中 and str(名) not in getattr(self, "_插件入口", {}):
+        项 = self.插件们.get(str(名))
+        if 项 is None:
             return False
-        self._同步启停(名, False)
-        _服务表.停用插件(名)
-        self._存启停(名, False)
+        项.启用 = False
+        if 项.连接 is not None:
+            try:
+                项.连接.发({"t": "disable"})
+            except Exception:                               # noqa: BLE001
+                pass
+        self._同步启停(项.名, False)
+        _服务表.停用插件(项.名)
+        self._存启停(项.名, False)
         return True
 
-    def 卸下(self, 名):
-        """把插件从进程里整个摘掉（不重新载）：实例/能力/服务/导出/模块缓存全清。
-
-        用于「删插件」后立刻生效 —— 只摘这一个，不重排、不动别的插件。
-        """
-        名 = str(名)
-        路们 = list(dict.fromkeys(
-            x["元"].模块路径 for x in self.实例们 if x["元"].名 == 名))
-        命中 = bool(路们)
-        for p in 路们:
-            self._卸载模块(p)
-        入口 = getattr(self, "_插件入口", {})
-        if 名 in 入口:
-            命中 = True
-            入口.pop(名, None)
-        self._同步启停(名, False)
-        self._存启停(名, False)
-        return 命中
-
     def 启用(self, 名):
-        命中 = next((x for x in self.实例们 if x["元"].名 == 名), None)
-        if 命中:
-            self._存启停(名, True)
-            return self.重载(名)
-        插件项 = getattr(self, "_插件入口", {}).get(str(名))
-        if not 插件项:
+        项 = self.插件们.get(str(名))
+        if 项 is None:
             return False
-        self._存启停(名, True)
-        manifest, 子, 子路, 包前缀 = 插件项
-        好 = self._载入插件(manifest, 子, 子路, 包前缀)
-        if not 好:
-            self._日志("%s 启用失败：模块载入出错" % 名, "错误")
+        self._存启停(项.名, True)
+        项.启用 = True
+        self._同步启停(项.名, True)
+        if 项.状态 == "running" and 项.连接 is not None:
+            try:
+                项.连接.发({"t": "enable"})
+            except Exception:                               # noqa: BLE001
+                pass
+            return True
+        return self._起(项)
+
+    def 卸下(self, 名):
+        项 = self.插件们.pop(str(名), None)
+        if 项 is None:
             return False
-        self._同步启停(名, True)
-        self._排序()
-        _服务表.拉起全部()
+        if 项.连接 is not None:
+            try:
+                项.连接.关(超时=停止超时)
+            except Exception:                               # noqa: BLE001
+                pass
+            项.连接 = None
+        self._同步启停(项.名, False)
+        _能力表.注销插件(项.名)
+        _服务表.停用插件(项.名)
+        _扩展接口.注销(项.名)
+        self._存启停(项.名, False)
         return True
 
     def _同步启停(self, 名, 开):
-        """统一能力/服务/扩展接口的插件启用位。"""
         _能力表.插件状态(名, bool(开))
         _服务表.插件状态(名, bool(开))
         _扩展接口.设置启用(名, bool(开))
@@ -482,84 +545,30 @@ class 插件加载器:
         self._启停 = 书
 
     # ------------------------------------------------------------ 热重载
-    def _清模块(self, 插件名):
-        for 路径 in list(sys.modules):
-            if 路径.startswith("核心.插件.%s." % 插件名) or 路径 == "核心.插件.%s" % 插件名:
-                sys.modules.pop(路径, None)
-        _扩展接口.注销(插件名)
-
-    def _卸载模块(self, 模块路径):
-        摘 = []
-        for x in list(self.实例们):
-            if x["元"].模块路径 != 模块路径:
-                continue
-            名 = x["元"].名
-            try:
-                x["实例"].当卸载()
-            except Exception as e:
-                self._日志("%s.当卸载() 出错：%s" % (名, e), "错误")
-            self.实例们.remove(x)
-            摘.append(x["元"])
-            _服务表.停用插件(名)
-            _能力表.注销插件(名)
-            _扩展接口.注销(名)
-            self._清模块(名)
-        if 模块路径 in self.已载:
-            self.已载.remove(模块路径)
-        return 摘
-
     def 重载(self, 名) -> bool:
-        """整插件热重载：卸干净（实例/能力/服务/导出/模块缓存）再按 manifest 重新载入。"""
-        self._启停 = None
-        插件名, 模块路径 = str(名), None
-        for x in self.实例们:
-            if x["元"].名 == 名 or x["元"].模块路径 == 名:
-                插件名 = x["元"].名
-                模块路径 = x["元"].模块路径
-                break
-        插件项 = getattr(self, "_插件入口", {}).get(插件名)
-        if not 插件项 and not 模块路径:
-            模块路径 = 名 if str(名).startswith(("核心.插件.", "外部插件.")) else None
-        if not 插件项 and not 模块路径:
+        """整插件热重载 = 杀掉旧宿主、起一个新进程（自然拾取子模块改动）。"""
+        项 = self.插件们.get(str(名))
+        if 项 is None:
             return False
-        # 卸掉该插件的所有实例模块（命令插件可能有多个实现文件）
-        路径们 = []
-        for x in list(self.实例们):
-            if x["元"].名 == 插件名 and x["元"].模块路径 not in 路径们:
-                路径们.append(x["元"].模块路径)
-        if not 路径们 and 模块路径:
-            路径们 = [模块路径]
-        for p in 路径们:
-            self._卸载模块(p)
-        try:
-            if 插件项:
-                manifest, 子, 子路, 包前缀 = 插件项
-                好 = self._载入插件(manifest, 子, 子路, 包前缀)
-                if not 好:
-                    raise RuntimeError("模块载入出错")
-            else:
-                with _能力表.注册上下文(插件名), _服务表.注册上下文(插件名):
-                    模 = sys.modules.get(模块路径)
-                    if 模 is not None:
-                        模 = importlib.reload(模)
-                    else:
-                        模 = importlib.import_module(模块路径)
-                    self._实例化(模, 模块路径, {"名": 插件名}, "")
-                if 模块路径 not in self.已载:
-                    self.已载.append(模块路径)
-            开 = bool(_读状态().get(插件名, True))
-            self._同步启停(插件名, 开)
-            if 开:
-                _服务表.拉起全部()
-            self._排序()
-            return True
-        except Exception as e:
-            self._日志("%s 热重载失败：%s: %s" % (插件名, type(e).__name__, e), "错误")
-            return False
+        if 项.连接 is not None:
+            try:
+                项.连接.关(超时=停止超时)
+            except Exception:                               # noqa: BLE001
+                pass
+            项.连接 = None
+        _能力表.注销插件(项.名)
+        _服务表.停用插件(项.名)
+        _扩展接口.注销(项.名)
+        项.状态 = "stopped"
+        项.错误 = ""
+        self._同步启停(项.名, 项.启用)
+        好 = self._起(项)
+        if 好 and 项.启用:
+            self._同步启停(项.名, True)
+        return 好
 
     def 重载全部(self) -> int:
-        模块们 = list(self.已载)
-        return sum(1 for m in 模块们 if self.重载(m))
+        return sum(1 for 名 in list(self.插件们) if self.重载(名))
 
 
 # ---------------------------------------------------------------- 全局单例
