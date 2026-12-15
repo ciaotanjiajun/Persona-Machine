@@ -1,4 +1,4 @@
-"""好友申请：自动同意 + 陌生申请轮询。
+"""好友申请：自动同意。
 
 为什么单开一块：QQ/NTQQ 那一侧会把「有人加你好友」报成两条东西——
 
@@ -229,54 +229,9 @@ def handle_request(event):
         log("[好友] 未处理的请求类型：%s" % rtype)
 
 
-def poll_once():
-    """捞一遍「可疑好友申请」并同意掉。
-
-    有些账号的申请不会推 request 事件（只在客户端里躺着），所以再定时问一次，
-    当兜底。接口拿到的是陌生人申请，flag 用返回项里的 uid。
-    """
-    if not _auto_ok():
-        return
-    resp = onebot_api("get_doubt_friends_add_request", count=20)
-    items = ((resp or {}).get("data") or []) if isinstance(resp, dict) else []
-    if not items:
-        return
-    for it in items:
-        if not isinstance(it, dict):
-            continue
-        flag = str(it.get("uid") or it.get("uin") or "")
-        if not flag:
-            continue
-        why = _blocked(flag)
-        if why:
-            log("[好友] 陌生申请 QQ%s 跳过（%s）" % (flag, why))
-            continue
-        r = onebot_api("set_doubt_friends_add_request", flag=flag, approve=True)
-        who = str(it.get("nickname") or it.get("name") or "")
-        if _resp_ok(r):
-            log("[好友] 轮询同意 QQ%s 的申请（%s）" % (flag, who or "无昵称"))
-            _notify_owner("漏网的好友申请：QQ%s（%s）——已经补同意了。"
-                          % (flag, who or "无昵称"))
-        else:
-            log("[好友] 轮询同意 QQ%s 失败：%s" % (flag, r))
-
-
-def request_loop():
-    from 核心.框架.服务 import 继续运行, 等待
-    while 继续运行():
-        try:
-            if not 等待(float(cfg_get("好友关系.申请轮询秒"))):
-                break
-            poll_once()
-        except Exception as e:                        # noqa: BLE001
-            log("[好友] 轮询出错: %s" % e)
-            if not 等待(60):
-                break
-
-
 # ================================================================
 # 能力自注册 —— 把好友申请的「对话能力」登记进框架能力表，对话流程按名取，
-# 不再 import 本模块（彻底解耦，可插拔/拆仓）。运行时服务（request_loop）另行。
+# 不再 import 本模块（彻底解耦，可插拔/拆仓）。
 # ================================================================
 def _注册能力():
     try:
@@ -289,14 +244,3 @@ def _注册能力():
 
 
 _注册能力()
-
-
-def _注册服务():
-    try:
-        from 核心.框架.服务 import 注册服务
-        注册服务("好友.request", request_loop, 线程名="friend-requests")
-    except Exception:            # noqa: BLE001
-        pass
-
-
-_注册服务()

@@ -166,8 +166,8 @@ def merge(layers, secrets, network):
     if img_key:
         cfg.setdefault("image_gen", {})["api_key"] = str(img_key)
 
-    # 官方搜索/抓取 key：对话走中转站时可以先不填；填了搜索就优先走
-    # api.deepseek.com 的 /v1/tools/search，失败再回落自建抓取。
+    # 官方搜索/抓取 key：对话走中转站时可以不填；填了搜索就只走
+    # api.deepseek.com 的 /v1/tools/search 与 /v1/tools/fetch。
     search_key = sec.get("search_key") or ""
     if search_key:
         cfg["search_key"] = str(search_key).strip()
