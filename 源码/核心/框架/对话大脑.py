@@ -118,8 +118,21 @@ def _ocr_images(images):
 
 
 def human_pause(reply, incoming=""):
-    f = _取能力("情绪.human_pause")
-    return f(reply, incoming) if f else None
+    """让主进程睡：秒数问宿主（情绪.reply_delay），睡在主进程做。
+
+    以前睡在情绪引擎宿主里——任务83 进程隔离后，一睡超过 30s 就撞主进程 RPC 超时，
+    整条回复被当「宿主超时」丢掉（12-16 14:08/14:11 两次抖音私聊）。
+    """
+    f = _取能力("情绪.reply_delay")
+    if not f:
+        return None
+    try:
+        sec = float(f(reply, incoming) or 0.0)
+    except Exception:                             # noqa: BLE001
+        return None
+    if sec > 0:
+        time.sleep(sec)
+    return sec
 
 
 def situation():
