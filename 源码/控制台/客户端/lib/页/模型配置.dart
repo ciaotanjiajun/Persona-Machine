@@ -56,8 +56,24 @@ class _ModelPageState extends State<ModelPage> {
   String _initCtx = '';
   String _initThink = 'auto';
 
-  // 模型下拉候选（GET /api/model/models）
+  // 模型下拉候选（GET /api/model/models，点「拉取」才去拉）
   List<String> _models = [];
+
+  // ---- 生图：另一个服务商（网络梗库.yaml 的 image_gen）----
+  // 大脑和生图在中转站里常是两个分组、两把 key、两个地址，模型表也各拉各的。
+  // 所以这一块单独放状态，绝不跟上面那几个字段混。
+  final _imgAddrCtrl = TextEditingController();
+  String _imgModel = '';
+  String _imgSize = '';
+  String _imgAddrKey = '网络梗库.image_gen.base_url';
+  String _imgModelKey = '网络梗库.image_gen.model';
+  String _initImgAddr = '';
+  String _initImgModel = '';
+  bool _imgHasKey = false;
+  bool _imgHasFile = false;
+  List<String> _imgModels = [];
+  bool _fetching = false;
+  bool _imgFetching = false;
 
   // ---- 密钥设置（/api/model 的 表[1]：密钥配置.yaml，机器级，各人格共用）----
   List<Map<String, dynamic>> _keyFields = [];
@@ -79,6 +95,7 @@ class _ModelPageState extends State<ModelPage> {
   void dispose() {
     _timer?.cancel();
     _addrCtrl.dispose();
+    _imgAddrCtrl.dispose();
     _maxCtrl.dispose();
     _ctxCtrl.dispose();
     for (final c in _keyCtrls.values) {
@@ -94,13 +111,10 @@ class _ModelPageState extends State<ModelPage> {
       if (_data == null) setState(() => _err = '${d['message'] ?? '拉不到'}');
       return;
     }
-    final m = await ConsoleApi.modelModels(_persona);
-    if (!mounted) return;
     setState(() {
       _err = '';
-      if (m['ok'] == true) {
-        _models = [for (final x in (m['模型'] as List? ?? [])) '$x'];
-      }
+      // 模型表不在这里自动拉了：每 5 秒打一次服务商的 /models 既慢又费额度，
+      // 拉表改成页面上的「拉取」按钮（2026-12-16 用户：要一个拉取按钮）。
       final names =
           ((d['人格们'] as List?) ?? const []).map((e) => e.toString()).toList();
       if (names.isNotEmpty) _personas = names;
@@ -119,6 +133,7 @@ class _ModelPageState extends State<ModelPage> {
       _data = null;
       _err = '';
       _models = [];
+      _imgModels = [];
       _testText = '';
       _testLevel = '';
       for (final c in _keyCtrls.values) {
@@ -178,6 +193,19 @@ class _ModelPageState extends State<ModelPage> {
       final c = _keyCtrls.putIfAbsent(p, () => TextEditingController());
       _setText(c, '');
     }
+    // 生图服务商：跟大脑各一份，地址/模型/密钥状态都从 网络梗库.yaml + image_key 来
+    final img = ((d['生图'] ?? const {}) as Map).cast<String, dynamic>();
+    _imgAddrKey = '${img['地址键'] ?? _imgAddrKey}';
+    _imgModelKey = '${img['模型键'] ?? _imgModelKey}';
+    _imgSize = '${img['尺寸'] ?? ''}';
+    _imgHasKey = img['密钥'] == true;
+    _imgHasFile = img['有文件'] == true;
+    final iAddr = '${img['地址'] ?? ''}';
+    final iModel = '${img['模型'] ?? ''}';
+    _setText(_imgAddrCtrl, iAddr);
+    _imgModel = iModel;
+    _initImgAddr = iAddr;
+    _initImgModel = iModel;
     _dirty = false;
   }
 
@@ -273,6 +301,8 @@ class _ModelPageState extends State<ModelPage> {
             ),
           ],
         ),
+        const SizedBox(height: 12),
+        _imageCard(s),
         const SizedBox(height: 12),
         _keyCard(s),
         const SizedBox(height: 12),
@@ -400,25 +430,154 @@ class _ModelPageState extends State<ModelPage> {
     return '留空＝不改（$mask）';
   }
 
-  /// 模型名：有候选给下拉，一个都拉不到就退回文本框（别拿编的名单糊弄）
-  Widget _modelField() {
-    final items = <String>{if (_model.isNotEmpty) _model, ..._models}.toList();
-    if (items.isEmpty) {
-      return TextField(
-        decoration: const InputDecoration(labelText: '模型', hintText: '拉不到模型表，手填试试'),
-        onChanged: (v) => _edit(() => _model = v.trim()),
-      );
-    }
-    return DropdownButtonFormField<String>(
-      initialValue: items.contains(_model) ? _model : null,
-      decoration: const InputDecoration(labelText: '模型'),
-      items: [
-        for (final m in items)
-          DropdownMenuItem(value: m, child: Text(m, overflow: TextOverflow.ellipsis))
+  /// 模型名：有候选给下拉，一个都拉不到就退回文本框（别拿编的名单糊弄）。
+  /// 右边那颗「拉取」按当前地址 + 当前那把密钥去问服务商要它自己的模型表：
+  /// 大脑用 brain_key、生图用 image_key，两边地址也可能不是同一个服务商。
+  Widget _modelField({bool isImage = false}) {
+    final model = isImage ? _imgModel : _model;
+    final models = isImage ? _imgModels : _models;
+    final busy = isImage ? _imgFetching : _fetching;
+    final items = <String>{if (model.isNotEmpty) model, ...models}.toList();
+    final Widget field = items.isEmpty
+        ? TextField(
+            decoration: const InputDecoration(labelText: '模型', hintText: '点「拉取」拿模型表，拉不到就手填'),
+            onChanged: (v) {
+              final t = v.trim();
+              _edit(() {
+                if (isImage) {
+                  _imgModel = t;
+                } else {
+                  _model = t;
+                }
+              });
+            },
+          )
+        : DropdownButtonFormField<String>(
+            initialValue: items.contains(model) ? model : null,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: '模型'),
+            items: [
+              for (final m in items)
+                DropdownMenuItem(value: m, child: Text(m, overflow: TextOverflow.ellipsis))
+            ],
+            onChanged: (v) {
+              if (v == null) return;
+              _edit(() {
+                if (isImage) {
+                  _imgModel = v;
+                } else {
+                  _model = v;
+                }
+              });
+            },
+          );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(child: field),
+        const SizedBox(width: 8),
+        SizedBox(
+          height: 56,
+          child: OutlinedButton.icon(
+            onPressed: busy ? null : () => _fetchModels(isImage),
+            icon: busy
+                ? const SizedBox(
+                    width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.cloud_download_outlined, size: 18),
+            label: Text(busy ? '拉取中' : '拉取'),
+          ),
+        ),
       ],
-      onChanged: (v) {
-        if (v != null) _edit(() => _model = v);
-      },
+    );
+  }
+
+  /// 拉这个用途自己的模型表：地址用框里现在的（没保存也算），密钥用同一块里刚填的，
+  /// 没填就交给后端读对应那一把（大脑=brain_key、生图=image_key）。
+  Future<void> _fetchModels(bool isImage) async {
+    final addr = (isImage ? _imgAddrCtrl.text : _addrCtrl.text).trim();
+    if (addr.isEmpty) {
+      _snack('先把地址填上，再拉模型表', false);
+      return;
+    }
+    final key = (_keyCtrls[isImage ? 'image_key' : 'brain_key']?.text ?? '').trim();
+    setState(() {
+      if (isImage) {
+        _imgFetching = true;
+      } else {
+        _fetching = true;
+      }
+    });
+    final r = await ConsoleApi.modelModels(_persona,
+        kind: isImage ? '生图' : '大脑', addr: addr, key: key);
+    if (!mounted) return;
+    setState(() {
+      if (isImage) {
+        _imgFetching = false;
+      } else {
+        _fetching = false;
+      }
+      if (r['ok'] == true) {
+        final list = [for (final x in (r['模型'] as List? ?? [])) '$x'];
+        if (isImage) {
+          _imgModels = list;
+        } else {
+          _models = list;
+        }
+      }
+    });
+    if (r['ok'] == true) {
+      final n = r['数'] ?? ((r['模型'] as List?)?.length ?? 0);
+      _snack('从 ${r['拉的'] ?? addr} 拉到 $n 个模型', true);
+    } else {
+      _snack('${r['message'] ?? '拉不到模型表'}', false);
+    }
+  }
+
+  /// 生图那张卡：另一个服务商。地址/模型在 网络梗库.yaml 的 image_gen 里，
+  /// 密钥是 image_key。尺寸、开关仍在「插件扩展」页，这里只提一句别做成两个入口。
+  Widget _imageCard(ColorScheme s) {
+    return CardBox(
+      title: '生图',
+      children: [
+        Text('画图是另一路：地址、模型、密钥都可能跟对话不是同一个服务商。',
+            style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _imgAddrCtrl,
+          decoration: const InputDecoration(labelText: '地址', hintText: 'https://…/v1'),
+          onChanged: (_) => _edit(() {}),
+        ),
+        const SizedBox(height: 12),
+        _modelField(isImage: true),
+        const SizedBox(height: 12),
+        ListRow(label: '协议', value: 'OpenAI 兼容（images）'),
+        if (_imgSize.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          ListRow(label: '出图尺寸', value: _imgSize),
+        ],
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          decoration: BoxDecoration(
+            color: s.surfaceContainer,
+            borderRadius: BorderRadius.circular(Shape.md),
+          ),
+          child: Row(
+            children: [
+              Text('密钥', style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+              const Spacer(),
+              StatusPill(_imgHasKey ? '已配置' : '未配置',
+                  level: _imgHasKey ? 'on' : 'err'),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+            _imgHasFile
+                ? '密钥在下面「密钥设置」里改（image_key）；尺寸和开关在「插件扩展」页。'
+                : '这个人格还没有 网络梗库.yaml，生图配置存不了。',
+            style: TextStyle(fontSize: 12, height: 1.5, color: s.onSurfaceVariant)),
+      ],
     );
   }
 
@@ -457,6 +616,12 @@ class _ModelPageState extends State<ModelPage> {
     if (ctxS.isNotEmpty && ctxS != _initCtx) changed[_ctxPath] = ctxS;
     if (_thinking != _initThink) changed[_thinkPath] = _thinking;
 
+    // 生图那份改动：写回 网络梗库.yaml（跟大脑不是一个文件、也不是一个服务商）
+    final imgChanged = <String, dynamic>{};
+    final imgAddr = _imgAddrCtrl.text.trim();
+    if (imgAddr != _initImgAddr) imgChanged[_imgAddrKey] = imgAddr;
+    if (_imgModel != _initImgModel) imgChanged[_imgModelKey] = _imgModel;
+
     // 密钥：框里留空＝不改（后端不回真值，只有掩码）；填了才算改动
     final keyChanged = <String, dynamic>{};
     for (final f in _keyFields) {
@@ -466,7 +631,7 @@ class _ModelPageState extends State<ModelPage> {
       if (v.isNotEmpty) keyChanged[p] = v;
     }
 
-    if (changed.isEmpty && keyChanged.isEmpty) {
+    if (changed.isEmpty && imgChanged.isEmpty && keyChanged.isEmpty) {
       setState(() => _dirty = false);
       return;
     }
@@ -485,6 +650,19 @@ class _ModelPageState extends State<ModelPage> {
       parts.add(r['ok'] == true
           ? '${r['输出'] ?? '存好了'}'
           : '保存失败：${r['message'] ?? ''}');
+    }
+    if (imgChanged.isNotEmpty) {
+      final r = await ConsoleApi.saveParams({
+        '档': '人格',
+        '文件': '网络梗库.yaml',
+        '人格': _persona,
+        '改动': imgChanged,
+      });
+      if (!mounted) return;
+      ok = ok && r['ok'] == true;
+      parts.add(r['ok'] == true
+          ? '生图${r['输出'] ?? '存好了'}'
+          : '生图保存失败：${r['message'] ?? ''}');
     }
     if (keyChanged.isNotEmpty) {
       final r = await ConsoleApi.saveParams({
