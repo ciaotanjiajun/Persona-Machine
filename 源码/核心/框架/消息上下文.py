@@ -29,7 +29,9 @@ class 消息上下文:
     self_id: str = ""                             # 机器人自己
     gid: str = ""                                 # group_id（群才有）
     target_id: str = ""                           # 私聊对象/群
-    quote_id: str = ""                            # 引用消息 id
+    quote_id: str = ""                            # 引用消息 id（msgId，PbReserve 用）
+    quote_seq: str = ""                           # 引用消息群序号（reply 段 #1 要用它，不是 id）
+    quote_uid: str = ""                           # 引用消息发送者 uid（PbReserve 6）
     nickname: str = ""                            # 发言者名片/昵称
     is_owner: bool = False                        # 是否主人
     is_admin: bool = False                        # 是否管理员
@@ -101,6 +103,8 @@ class 消息上下文:
         ctx.gid = str(事件.get("group_id") or "")
         ctx.target_id = str(事件.get("target_id") or "")
         ctx.quote_id = str(事件.get("message_id") or "")
+        ctx.quote_seq = str(事件.get("message_seq") or "")
+        ctx.quote_uid = str((事件.get("sender") or {}).get("uid") or "")
         ctx.nickname = ((事件.get("sender") or {}).get("card")
                         or (事件.get("sender") or {}).get("nickname") or "")
         # 主人判定必须从 owners 名单来（2026-11-30 用户：「我发菜单说我没权限」——

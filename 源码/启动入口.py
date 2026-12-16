@@ -69,6 +69,10 @@ def main():
                 kind = "group" if (gid and mtype == "group") else "private"
                 text = 回复 if isinstance(回复, str) else (回复 or {}).get("text", "")
                 quote = getattr(ctx, "quote_id", None)
+                if quote:
+                    # 引用要带群序号/发送者 uid（协议端 reply 段要 seq，不是 id）
+                    quote = {"id": quote, "seq": getattr(ctx, "quote_seq", "") or "",
+                             "uid": getattr(ctx, "quote_uid", "") or ""}
                 send_text(kind, target, text, reply_to=quote)
 
             def _日志(级别, 文本):

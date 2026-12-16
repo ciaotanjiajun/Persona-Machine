@@ -107,7 +107,13 @@ class 插件API门面:
         """回一条文字。自动从 ctx 认群/私聊。"""
         from 通道.消息通道 import send_text
         kind, target, quote = self._定位(ctx)
-        return send_text(kind, target, 文本, reply_to=回复引用 if 回复引用 is not None else quote,
+        if 回复引用 is not None:
+            quote = 回复引用
+        elif quote:
+            # 引用要带群序号/发送者 uid（协议端 reply 段要 seq，不是 id）
+            quote = {"id": quote, "seq": getattr(ctx, "quote_seq", "") or "",
+                     "uid": getattr(ctx, "quote_uid", "") or ""}
+        return send_text(kind, target, 文本, reply_to=quote,
                          at_qq=艾特, split=分片)
 
     def 发通知(self, ctx, 文本):

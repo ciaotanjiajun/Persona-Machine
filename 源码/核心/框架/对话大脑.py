@@ -417,6 +417,24 @@ def llm_balance():
             "granted": b.get("granted_balance"),
             "topped": b.get("topped_up_balance")}, None
 
+# 接口把「风控/拒答」当正文回给你，或者它自己的报错句子被当成回复 —— 都不是她的话。
+# 2026-12-16 17:40 群里就冒出过一条 "The request was rejected because it was considered
+# high risk"（中转站风控原文，当正文发进了群）。这类文本在出口挡死，不许当聊天内容发。
+_拒答_RE = re.compile(
+    r"(?i)(the request was rejected|considered high risk|content[_ ]?filter|"
+    r"violat\w* .{0,20}polic|"
+    r"i(?:'| a)?m sorry,? (?:but )?i can(?:'|no)t (?:help|assist)|"
+    r"模型接口报错|还没配置模型接口|暂时没问到模型接口|模型接口账户余额不足)")
+
+
+def 是系统报错(文本):
+    """这句是不是「不是她说的话」（接口风控原文 / 接口报错占位句）。"""
+    t = str(文本 or "").strip()
+    if not t or len(t) > 300:
+        return False
+    return bool(_拒答_RE.search(t))
+
+
 def llm_chat(messages, max_tokens=None):
     messages = [({"role": "system", "content": _name_fixed(m.get("content") or "")}
                  if m.get("role") == "system" else m) for m in messages]

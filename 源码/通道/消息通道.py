@@ -858,7 +858,26 @@ def _want_quote(kind, reply_to):
     """要不要引用对方那条消息：群里引用能指明回谁；私聊默认不引用，免得每条都挂着。"""
     if not reply_to:
         return False
+    if isinstance(reply_to, dict) and not (str(reply_to.get("seq") or "").strip()
+                                          or str(reply_to.get("id") or "").strip()):
+        return False
     return bool(cfg_get("出话.quote_%s" % kind))
+
+
+def _引用段(reply_to):
+    """引用段：reply_to 可以是消息 id 字符串，也可以是 {"id","seq","uid"} 字典。
+
+    协议端 reply(Elem45) 的 #1 要**群序号 seq**（小号），message_id 只能进 PbReserve
+    的 sourceMsgId —— 只给 id 时引用块会显示成「自己 · 1970/01/01 08:00」。
+    """
+    if isinstance(reply_to, dict):
+        数 = {"id": str(reply_to.get("id") or "")}
+        if reply_to.get("seq"):
+            数["seq"] = str(reply_to["seq"])
+        if reply_to.get("uid"):
+            数["uid"] = str(reply_to["uid"])
+        return {"type": "reply", "data": 数}
+    return {"type": "reply", "data": {"id": str(reply_to or "")}}
 
 
 def _成员名(gid, qq):
@@ -991,6 +1010,15 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
         text = _scrub_qq(text)
     except Exception:                    # noqa: BLE001
         pass
+    # 出口最后一道：接口风控原文 / 接口报错句不是她的话，宁可这条不发
+    # （2026-12-16 17:40 群里冒出一条 "The request was rejected because it was considered high risk"）
+    try:
+        from 核心.框架.对话大脑 import 是系统报错 as _是系统报错
+        if _是系统报错(text):
+            log("[发送] 这是接口风控/报错原文，不当她的话发：%s" % str(text)[:80])
+            return False
+    except Exception as e:                # noqa: BLE001
+        log("[发送] 风控原文检查跳过: %s" % e)
     action = "send_private_msg" if kind == "private" else "send_group_msg"
     key = "user_id" if kind == "private" else "group_id"
     all_ok = True
@@ -1067,11 +1095,11 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
                            {"type": "text", "data": {"text": chunk}}]
                 _mark_quote(kind, target_id)
             elif _want_quote(kind, reply_to):
-                message = [{"type": "reply", "data": {"id": str(reply_to)}},
+                message = [_引用段(reply_to),
                            {"type": "text", "data": {"text": chunk}}]
                 _mark_quote(kind, target_id)
         elif first_in_streak and _want_quote(kind, reply_to):
-            message = [{"type": "reply", "data": {"id": str(reply_to)}},
+            message = [_引用段(reply_to),
                        {"type": "text", "data": {"text": chunk}}]
             _mark_quote(kind, target_id)
         resp = onebot_api(action, **{key: target_id, "message": message})
