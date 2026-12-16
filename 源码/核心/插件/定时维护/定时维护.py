@@ -1179,7 +1179,8 @@ def _pending_reply(item):
     # 引用要带群序号/发送者 uid（协议端 reply 段 #1 是 seq，不是 message_id）
     _引用 = {"id": str(item.get("msg_id") or ""),
              "seq": str(item.get("msg_seq") or ""),
-             "uid": str(item.get("uid") or "")}
+             # item["uid"] 是 QQ 号（@ 用），原消息发送者的 uid 串是 sender_uid
+             "uid": str(item.get("sender_uid") or "")}
     if not (_引用["id"] or _引用["seq"]):
         _引用 = None
     if 私聊:
