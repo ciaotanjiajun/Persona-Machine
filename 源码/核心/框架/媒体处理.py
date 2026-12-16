@@ -431,6 +431,53 @@ def describe_video(path, want_ocr=True, max_chars=160):
     return "%s（%s）" % (head, "，".join(bits))
 
 
+#### 语音（收到的） ####
+
+def _silk毫秒(path):
+    """SILK 帧数 → 毫秒（每帧 20ms）。不是 SILK / 读不了回 0。
+
+    QQ 收到的语音其实是 SILK（后缀 .amr 是骗人的，头是 0x02 + "#!SILK_V3"）。
+    这边不去引 pilk 的编译物，按同样的帧长表自己数一遍。
+    """
+    try:
+        with open(path, "rb") as f:
+            data = f.read(10)
+            带标 = data.startswith(b"\x02")          # QQ 的 SILK 头前多一个 0x02
+            魔 = data[1:] if 带标 else data
+            if not 魔.startswith(b"#!SILK"):
+                return 0
+            f.seek(10 if 带标 else 9)
+            帧 = 0
+            while True:
+                长 = f.read(2)
+                if len(长) != 2:
+                    break
+                帧 += 1
+                f.seek(f.tell() + 长[0] + 长[1] * 256)
+            return 帧 * 20
+    except OSError:
+        return 0
+
+
+def describe_voice(paths):
+    """收到的语音 → 一句话人话（时长 + 存哪了），供提示词用。
+
+    以前 对话流程 一直在 import 这个函数，但 媒体处理 里从来没写过 —— 真收到
+    record 段也是 ImportError 被 except 吞掉。本机没有语音转文字，内容听不到就直说，
+    不猜她/他讲了什么。
+    """
+    句们 = []
+    for 路 in (paths or []):
+        毫秒 = _silk毫秒(路)
+        if 毫秒:
+            句们.append("收到一条 %.0f 秒的语音，已存到本机：%s" % (毫秒 / 1000.0, 路))
+        else:
+            句们.append("收到一条语音（读不出时长），已存到本机：%s" % 路)
+    if not 句们:
+        return ""
+    return "；".join(句们) + "（这边没有语音转文字，听不到说的什么）"
+
+
 #### 看 B 站链接（走「连接」的哔哩哔哩协议端） ####
 
 # 只留「认出这是不是 B 站链接」这一件事，取内容一律交给 通道/哔哩哔哩.py。
