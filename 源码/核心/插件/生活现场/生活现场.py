@@ -224,7 +224,8 @@ def _pending_save():
         log("[待回复] 落盘失败: %s" % e)
 
 
-def pending_add(gid, nickname, text, msg_id="", uid="", why="", kind="group"):
+def pending_add(gid, nickname, text, msg_id="", uid="", why="", kind="group",
+                 msg_seq=""):
     """读空气判定「该接」的那句话，她当时在忙或睡着，先记下来等闲了再回。
 
     why 记下她那会儿在干什么（睡觉、忙着、准备睡），补回时拿它当情境让她自己交代，
@@ -236,7 +237,8 @@ def pending_add(gid, nickname, text, msg_id="", uid="", why="", kind="group"):
     rows = _pending()
     rows.append({"gid": str(gid), "who": str(nickname or ""),
                  "uid": str(uid or ""), "text": text,
-                 "msg_id": str(msg_id or ""), "why": str(why or ""),
+                 "msg_id": str(msg_id or ""), "msg_seq": str(msg_seq or ""),
+                 "why": str(why or ""),
                  "kind": str(kind or "group"),      # group / private：补回时发到哪儿
                  "ts": time.time()})
     # 只留最近 40 条：睡一整夜攒下的闲聊，补的时候也不可能条条都回

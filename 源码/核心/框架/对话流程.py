@@ -614,7 +614,8 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
                     from 核心.框架.能力 import 取能力
                     _pend_at = 取能力("生活.pending_add", lambda *a, **k: None)
                     _pend_at(gid, nickname, text, event.get("message_id"),
-                             event.get("user_id"), why="睡觉")
+                             event.get("user_id"), why="睡觉",
+                             msg_seq=event.get("message_seq"))
                     log("[待回复] 睡着时被点名，记一笔，醒了再回：%s" % (text or "")[:24])
                 except Exception as e:            # noqa: BLE001
                     log("[待回复] 记账失败: %s" % e)
@@ -745,13 +746,15 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
                         else ("忙着" if _ph == "busy" else "洗漱准备睡"))
                 if _ph == "sleep":
                     _pend_add(gid, nickname, text, event.get("message_id"),
-                              event.get("user_id"), why=_why)
+                              event.get("user_id"), why=_why,
+                              msg_seq=event.get("message_seq"))
                     log("[待回复] 读空气判了该接，先记下，睡醒再回：%s" % (text or "")[:24])
                     return False
                 if _urgent:
                     if not _pressure(_urgent):
                         _pend_add(gid, nickname, text, event.get("message_id"),
-                                  event.get("user_id"), why=_why)
+                                  event.get("user_id"), why=_why,
+                                  msg_seq=event.get("message_seq"))
                         log("[待回复] 被点名，她在%s，等闲了再回" % _why)
                         return False
                     log("[紧急] 点名攒够了，现在就接")
@@ -788,7 +791,8 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
                 _pend_pv = 取能力("生活.pending_add", lambda *a, **k: None)
                 _pend_pv(str(uid), nickname or str(uid), text,
                          event.get("message_id"), str(uid or ""),
-                         why="睡觉", kind="private")
+                         why="睡觉", kind="private",
+                         msg_seq=event.get("message_seq"))
                 log("[待回复] 睡着时来私信，记一笔，醒了再回：%s" % (text or "")[:24])
             except Exception as e:   # noqa: BLE001
                 log("[待回复] 记账失败: %s" % e)
