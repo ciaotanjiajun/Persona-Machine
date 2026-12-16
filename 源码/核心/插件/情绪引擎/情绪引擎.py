@@ -294,22 +294,32 @@ def _mood_save():
     yaml_dump(MOOD_PATH, doc)
 
 
-def mood_now():
-    """当前心情；到期的情绪自然回落，不做「每天重置」。
+_JUDGE = {"at": 0.0, "mood": "", "busy": False, "gen": 0}   # 模型判断的心情缓存
+_JUDGE_LOCK = threading.Lock()
 
-    「预设」档：按 凉得快慢/疲惫恢复/开口基线 那几个数字算（可预测、省一次调用）。
-    「模型判断」档：问模型「现在心情怎样」（更像人，但要花调用）。
+
+def _judge_clear():
+    """心情被显式改写（set_mood / cheer_up / 到期回落）时，作废模型判断缓存，
+    下一次 mood_now 立刻按新的 _MOOD 重新问，别让旧判断压住「被哄立刻回 normal」。
+    同时把代次 +1：清缓存前已经在路上的那次模型问话，结果回来也不算数。"""
+    with _JUDGE_LOCK:
+        _JUDGE["at"] = 0.0
+        _JUDGE["mood"] = ""
+        _JUDGE["gen"] = int(_JUDGE.get("gen") or 0) + 1
+
+
+def _心情判断扫(代):
+    """后台问一次模型「现在心情怎样」，结果写进 _JUDGE 缓存。
+
+    模型判断是热路径（situation/说话系数/想说 每条消息都要读）——
+    以前在这里同步问模型，中转站抖一下一个请求能挂 60 秒，主进程等 30 秒就
+    宿主超时，整条消息的「判断接否」阶段直接崩掉（2026-12-16 15:13 那一串）。
+    现在热路径只读缓存，缓存过期才在后台问一次。
     """
-    if _MOOD.get("mood") != "normal" and time.time() > (_MOOD.get("until") or 0.0):
-        _MOOD.update(mood="normal", reason="", until=0.0)
-        _mood_save()
-    现在 = _MOOD.get("mood") or "normal"
     try:
-        from 核心.框架.运行状态 import 插件模式
-        if 插件模式("情绪引擎") != "模型判断":
-            return 现在
         from 核心.框架.模型判断 import _query
         情 = feels()
+        现在 = _MOOD.get("mood") or "normal"
         data = _query(
             "你现在的心情是「%s」（%s），各情绪量表：%s。此刻感觉怎样？"
             % (现在, _MOOD.get("reason") or "无特别原因",
@@ -317,7 +327,52 @@ def mood_now():
             '{"mood": "normal|angry|ignored", "reason": "一句话"}',
             max_tokens=60)
         if isinstance(data, dict) and data.get("mood") in ("normal", "angry", "ignored"):
-            return str(data["mood"])
+            用 = False
+            with _JUDGE_LOCK:
+                if _JUDGE["gen"] == 代:
+                    _JUDGE["mood"] = str(data["mood"])
+                    用 = True
+            if 用:
+                log("[情绪] 模型判断心情：%s（%s）"
+                    % (data["mood"], data.get("reason") or "没写原因"))
+    except Exception as e:                        # noqa: BLE001
+        log("[情绪] 模型判断心情失败: %s" % e)
+    finally:
+        with _JUDGE_LOCK:
+            if _JUDGE["gen"] == 代:
+                _JUDGE["at"] = time.time()      # 失败也记时间：一个间隔只问一次，别刷屏
+            _JUDGE["busy"] = False
+
+
+def mood_now():
+    """当前心情；到期的情绪自然回落，不做「每天重置」。
+
+    「预设」档：按 凉得快慢/疲惫恢复/开口基线 那几个数字算（可预测、省一次调用）。
+    「模型判断」档：问模型「现在心情怎样」，结果按 判断间隔分钟 缓存，
+    过期在后台刷新，热路径不等模型。
+    """
+    if _MOOD.get("mood") != "normal" and time.time() > (_MOOD.get("until") or 0.0):
+        _MOOD.update(mood="normal", reason="", until=0.0)
+        _mood_save()
+        _judge_clear()
+    现在 = _MOOD.get("mood") or "normal"
+    try:
+        from 核心.框架.运行状态 import 插件模式
+        if 插件模式("情绪引擎") != "模型判断":
+            return 现在
+        间隔 = float(cfg_get("情绪引擎.情绪.判断间隔分钟")) * 60.0
+        with _JUDGE_LOCK:
+            缓存 = _JUDGE.get("mood") or ""
+            代 = int(_JUDGE.get("gen") or 0)
+            该问 = ((time.time() - float(_JUDGE.get("at") or 0.0)) >= 间隔
+                    and not _JUDGE.get("busy"))
+            if 该问:
+                _JUDGE["busy"] = True
+        if 该问:
+            threading.Thread(target=_心情判断扫, args=(代,), daemon=True,
+                             name="mood-judge").start()
+        if 缓存:
+            return 缓存
     except Exception:                             # noqa: BLE001
         pass
     return 现在
@@ -328,6 +383,7 @@ def set_mood(mood, minutes=120, reason=""):
     now = time.time()
     _MOOD.update(mood=mood, reason=reason, since=now, until=now + minutes * 60)
     _mood_save()
+    _judge_clear()
     log("[情绪] %s（%s），预计 %.0f 分钟后自然平复"
         % (mood, reason or "无特别原因", minutes))
 
@@ -338,6 +394,7 @@ def cheer_up(why="老主顾来了"):
         return False
     _MOOD.update(mood="normal", reason="", until=0.0)
     _mood_save()
+    _judge_clear()
     log("[情绪] %s，情绪恢复正常" % why)
     return True
 
