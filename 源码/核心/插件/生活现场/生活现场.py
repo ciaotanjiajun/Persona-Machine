@@ -225,7 +225,7 @@ def _pending_save():
 
 
 def pending_add(gid, nickname, text, msg_id="", uid="", why="", kind="group",
-                 msg_seq=""):
+                 msg_seq="", sender_uid=""):
     """读空气判定「该接」的那句话，她当时在忙或睡着，先记下来等闲了再回。
 
     why 记下她那会儿在干什么（睡觉、忙着、准备睡），补回时拿它当情境让她自己交代，
@@ -238,6 +238,7 @@ def pending_add(gid, nickname, text, msg_id="", uid="", why="", kind="group",
     rows.append({"gid": str(gid), "who": str(nickname or ""),
                  "uid": str(uid or ""), "text": text,
                  "msg_id": str(msg_id or ""), "msg_seq": str(msg_seq or ""),
+                 "sender_uid": str(sender_uid or ""),
                  "why": str(why or ""),
                  "kind": str(kind or "group"),      # group / private：补回时发到哪儿
                  "ts": time.time()})
