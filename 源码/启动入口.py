@@ -168,8 +168,9 @@ def main():
     try:
         from 核心.框架.服务 import 拉起全部 as _拉服务, 服务清单
         _n = _拉服务()
+        _已起 = [s for s in 服务清单() if s["已起"]]
         log("插件服务已拉起 %d 个：%s" % (
-            _n, "、".join(s["线程名"] for s in 服务清单() if s["已起"])))
+            len(_已起), "、".join(s["线程名"] for s in _已起)))
     except Exception as e:     # noqa: BLE001
         log("拉起插件服务失败: %s" % e)
 
