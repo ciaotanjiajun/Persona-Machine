@@ -2239,42 +2239,25 @@ def learning_prompt(scope=""):
     return "\n".join(parts)
 
 
-def _注册能力():
-    try:
-        from 核心.框架.能力 import 注册能力
-        注册能力("记忆.MEMORY", MEMORY)
-        注册能力("记忆.DIARY", DIARY)
-        注册能力("记忆.DIARY_LAST", DIARY_LAST)
-        注册能力("记忆.DIARY_LOCK", DIARY_LOCK)
-        注册能力("记忆.add_memory", add_memory)
-        注册能力("记忆.forget_memory", forget_memory)
-        注册能力("记忆.memory_prompt", memory_prompt)
-        注册能力("记忆.save_diary", save_diary)
-        注册能力("记忆._diary_sig", _diary_sig)
-        注册能力("记忆.clip", clip)
-        注册能力("记忆.clip_lines", clip_lines)
-        注册能力("记忆.budget_chars", budget_chars)
-        注册能力("记忆.warn_ratio", warn_ratio)
-        注册能力("记忆.context_usage", context_usage)
-        注册能力("记忆.enforce_cap", enforce_cap)
-        注册能力("记忆.record_prompt", record_prompt)
-        注册能力("记忆.latest_self_line", latest_self_line)
-        注册能力("学习.record", record)
-        注册能力("学习.record_expectation", record_expectation)
-        注册能力("学习.load_lessons", load_lessons)
-        注册能力("学习.load_lesson_rows", load_lesson_rows)
-        注册能力("学习.open_questions", open_questions)
-        注册能力("学习.open_project", open_project)
-        注册能力("学习.add_lesson", add_lesson)
-        注册能力("学习.drop_lesson", drop_lesson)
-        注册能力("学习.with_lessons", with_lessons)
-        注册能力("学习.learning_prompt", learning_prompt)
-        注册能力("学习.learning_loop", learning_loop)
-    except Exception:            # noqa: BLE001
-        pass
+def _注册学习能力():
+    """学习引擎的能力：函数都在文件后半，等定义完才能注册（跟 _注册能力 同一次导入里跑）。
 
-
-_注册能力()
+    以前这里又写了一个同名 `_注册能力`（少了 ui_schema），把前面那份覆盖掉了——
+    记忆.* 改由后半这份注册、ui_schema 直接丢；现在只有前面一个 `_注册能力`，
+    学习.* 在这里单独登记，互不覆盖。
+    """
+    from 核心.框架.能力 import 注册能力
+    注册能力("学习.record", record)
+    注册能力("学习.record_expectation", record_expectation)
+    注册能力("学习.load_lessons", load_lessons)
+    注册能力("学习.load_lesson_rows", load_lesson_rows)
+    注册能力("学习.open_questions", open_questions)
+    注册能力("学习.open_project", open_project)
+    注册能力("学习.add_lesson", add_lesson)
+    注册能力("学习.drop_lesson", drop_lesson)
+    注册能力("学习.with_lessons", with_lessons)
+    注册能力("学习.learning_prompt", learning_prompt)
+    注册能力("学习.learning_loop", learning_loop)
 
 
 def _注册服务():
@@ -2285,5 +2268,6 @@ def _注册服务():
         pass
 
 
+_注册学习能力()
 _注册服务()
 

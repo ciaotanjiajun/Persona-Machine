@@ -220,7 +220,7 @@ def forward_text(raw, limit_msgs=None, limit_chars=None):
     return text
 
 
-_抖音昵称 = {"名": "", "号": "", "ts": 0.0, "失败": 0.0}
+_抖音昵称 = {"名": "", "号": "", "ts": 0.0, "失败": 0.0, "查中": False, "锁": threading.Lock()}
 
 
 def _她的抖音昵称(号):
@@ -228,25 +228,37 @@ def _她的抖音昵称(号):
 
     get_login_info 要起无头浏览器查登录态，十几秒起步，timeout 给 15 秒。
     失败后 5 分钟内不重试（抖音那个接口不是喊一嗓子就应的）。
+    同一时刻只放一个线程去查（「查中」）——几条群消息同时到会各起一次 15 秒超时，
+    日志里就是三连 `get_login_info 失败: timed out` 且白占三条处理线程。
     """
     号 = str(号 or "")
-    if _抖音昵称["名"] and _抖音昵称["号"] == 号 and time.time() - _抖音昵称["ts"] < 600:
-        return _抖音昵称["名"]
-    if time.time() - _抖音昵称.get("失败", 0.0) < 300:
-        return ""
-    旧 = 设当前号(号)
+    锁 = _抖音昵称["锁"]
+    with 锁:
+        if _抖音昵称["名"] and _抖音昵称["号"] == 号 and time.time() - _抖音昵称["ts"] < 600:
+            return _抖音昵称["名"]
+        if time.time() - _抖音昵称.get("失败", 0.0) < 300:
+            return ""
+        if _抖音昵称["查中"]:
+            return ""
+        _抖音昵称["查中"] = True
     try:
-        回 = onebot_api("get_login_info", timeout=15) or {}
-        名 = str(((回.get("data") or {}) or {}).get("nickname") or "")
-    except Exception:                       # noqa: BLE001
-        名 = ""
+        旧 = 设当前号(号)
+        try:
+            回 = onebot_api("get_login_info", timeout=15) or {}
+            名 = str(((回.get("data") or {}) or {}).get("nickname") or "")
+        except Exception:                   # noqa: BLE001
+            名 = ""
+        finally:
+            设当前号(旧)
+        with 锁:
+            if 名:
+                _抖音昵称.update(名=名, 号=号, ts=time.time(), 失败=0.0)
+            else:
+                _抖音昵称["失败"] = time.time()
+        return 名
     finally:
-        设当前号(旧)
-    if 名:
-        _抖音昵称.update(名=名, 号=号, ts=time.time(), 失败=0.0)
-    else:
-        _抖音昵称["失败"] = time.time()
-    return 名
+        with 锁:
+            _抖音昵称["查中"] = False
 
 
 def _抖音群的点名(event):

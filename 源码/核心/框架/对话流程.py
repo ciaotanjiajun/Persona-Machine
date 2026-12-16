@@ -716,17 +716,20 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
                 except Exception:                     # noqa: BLE001
                     pass
             if not _want:
-                # 同群 5 秒内不重复调读空气（日志里同一条消息被调两次，白等 5 秒）
+                # 同群 5 秒内不重复调读空气（日志里同一条消息被调两次，白等 5 秒）。
+                # 主人本人的消息不跳过——别让别人的一条消息把主人的话吞成「冷却中」。
                 _irt_cd = _IRT_COOLDOWN.get(str(gid), 0)
-                if time.time() - _irt_cd < 5.0:
+                if not addressed and time.time() - _irt_cd < 5.0:
                     log("[读空气] 同群 %s 冷却中（%.0f 秒前刚判过），跳过"
                         % (gid, time.time() - _irt_cd))
                     SKIP_STAT["n"] += 1
                     return False
                 _IRT_COOLDOWN[str(gid)] = time.time()
+                # addressed=主人：老主顾本人说话不走插话频率硬闸（一小时内上限/刚说完先听着），
+                # 仍交给读空气判断要不要应。以前写死 False，主人不是 @ 的群消息会被硬闸静默丢掉。
                 _want = should_interject(
                     gid, nickname, text, at_follow=at_follow,
-                    quote_hint=quote_me, addressed=False, hint=_hint,
+                    quote_hint=quote_me, addressed=addressed, hint=_hint,
                     msg_id=event.get("message_id"))
             if not _want:
                 SKIP_STAT["n"] += 1
