@@ -344,7 +344,7 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
                     log("[仲裁] 私聊不回、群里活跃 → 群里当众抓包")
                     from 核心.框架.运行状态 import reply_like_human as _rlh1
                     if _rlh1("group", _gid_j, jealous, text,
-                             at_qq=event.get("user_id")):
+                             at_qq=event.get("user_id"), at_name=nickname):
                         note_group_message(_gid_j, "我", jealous)
                         LAST_GROUP_REPLY[_gid_j] = time.time()
                         LAST_REPLY_TARGET[_gid_j] = str(event.get("user_id"))
@@ -1724,7 +1724,8 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                 # 跟正常回复一样：只有冲她来的才 @ 人，顺手插一句不 @
                 _at = event.get("user_id") if to_me else None
                 from 核心.框架.运行状态 import reply_like_human as _rlh
-                if _rlh(mtype, target_id, line, text, reply_to=quote_id, at_qq=_at):
+                if _rlh(mtype, target_id, line, text, reply_to=quote_id, at_qq=_at,
+                        at_name=(nickname if _at else None)):
                     note_group_message(event.get("group_id"), "我", line)
                     LAST_GROUP_REPLY[_gid] = time.time()
                     LAST_REPLY_TARGET[_gid] = str(event.get("user_id"))
@@ -1867,7 +1868,8 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             # 另一个人的话，却 @ 了刚 @ 别人的那位，群里看着就是「认错人」。
             if mtype == "group" and to_me:
                 at_qq = event.get("user_id")
-            if send_text(mtype, target_id, reply, reply_to=quote_id, at_qq=at_qq) and mtype == "group":
+            if send_text(mtype, target_id, reply, reply_to=quote_id, at_qq=at_qq,
+                         at_name=(nickname if at_qq else None)) and mtype == "group":
                 gid_done = str(event.get("group_id"))
                 note_group_message(event.get("group_id"), "我", reply)
                 LAST_GROUP_REPLY[gid_done] = time.time()
