@@ -1095,6 +1095,36 @@ def _just_spoke(gid):
 
 GROUP_MEMBERS = {}    # gid -> {uid: 昵称}：只认协议端 get_group_member_list
 GROUP_MEMBERS_TS = {}  # gid -> 上次拉名单的时间
+_QQ_GROUPS = {"ids": set(), "ts": 0.0, "失败": 0.0}
+
+
+def qq_group_ids():
+    """QQ 端当前的群号表（get_group_list，6 小时缓存）。
+
+    群成员名单只有 QQ 端有（B 站粉丝群、抖音群的协议端都没这个接口）；
+    群近况（GROUP_RECENT）里混着抖音群的群号，拿去问 QQ 只会每个白等 30 秒超时。
+    """
+    now = time.time()
+    if _QQ_GROUPS["ids"] and now - _QQ_GROUPS["ts"] < 6 * 3600:
+        return _QQ_GROUPS["ids"]
+    if now - _QQ_GROUPS["失败"] < 300:
+        return set()
+    from 通道.消息通道 import onebot_api
+    try:
+        gl = onebot_api("get_group_list")
+        rows = (gl or {}).get("data")
+        ids = {str(g.get("group_id")) for g in (rows or [])
+               if isinstance(g, dict) and g.get("group_id")}
+    except Exception as e:                          # noqa: BLE001
+        ids = set()
+        log("[群聊] 拉 QQ 群列表失败: %s" % e)
+    if not ids:
+        _QQ_GROUPS["失败"] = now
+        log("[群聊] 拿不到 QQ 群列表，群成员名单这轮不刷")
+        return set()
+    _QQ_GROUPS["ids"] = ids
+    _QQ_GROUPS["ts"] = now
+    return ids
 
 
 def note_group_message(gid, nickname, text, uid=""):
@@ -1166,6 +1196,13 @@ def refresh_group_members(gid, force=False):
     stamp = GROUP_MEMBERS_TS.get(key) or 0.0
     if not force and now - stamp < 6 * 3600 and GROUP_MEMBERS.get(key):
         return GROUP_MEMBERS.get(key) or {}       # 六小时刷一次就够
+    # 只问 QQ 群：别的平台本来就没 get_group_member_list，问了也是白等超时
+    _ids = qq_group_ids()
+    if not _ids:
+        return None                             # qq_group_ids 已经记过日志
+    if key not in _ids:
+        log("[群聊] 群 %s 不在 QQ 群列表里（非 QQ 群 / 已不在群里），不拉成员名单" % key)
+        return None
     try:
         from 通道.消息通道 import onebot_api
         resp = onebot_api("get_group_member_list", group_id=int(gid))
