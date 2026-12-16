@@ -1911,7 +1911,7 @@ def clear_jealous_asked():
 
 
 def reply_like_human(kind, target_id, text, incoming="", reply_to=None,
-                     at_qq=None, force_ref=False):
+                     at_qq=None, force_ref=False, at_name=None):
     """像真人一样回一句：先亮"正在输入"，再"打"一会儿，然后才发出去。
 
     主聊天走的本来就是这套；忙时、睡时的快捷回复以前直接 send_text，
@@ -1929,7 +1929,7 @@ def reply_like_human(kind, target_id, text, incoming="", reply_to=None,
     except Exception as e:                                 # noqa: BLE001
         log("[节奏] 打字停顿时长算不出来: %s" % e)
     return send_text(kind, target_id, text, reply_to=reply_to, at_qq=at_qq,
-                     trim=True, force_ref=force_ref)
+                     trim=True, force_ref=force_ref, at_name=at_name)
 
 
 def busy_line(sit, text, key=None):

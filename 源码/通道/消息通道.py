@@ -861,6 +861,15 @@ def _want_quote(kind, reply_to):
     return bool(cfg_get("出话.quote_%s" % kind))
 
 
+def _成员名(gid, qq):
+    """群 <gid> 里 QQ<qq> 的显示名（群名片优先）。取不到回 ""，调用方改走引用。"""
+    try:
+        from 核心.框架.运行状态 import GROUP_MEMBERS
+        return str((GROUP_MEMBERS.get(str(gid)) or {}).get(str(qq)) or "").strip()
+    except Exception:                        # noqa: BLE001
+        return ""
+
+
 # 群聊里「同一段对话只在第一句引用/@」：记每个群上次带引用发出消息的时间
 GROUP_QUOTE_LAST = {}
 
@@ -962,7 +971,7 @@ def input_status(user_id, on):
 
 
 def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
-              trim=False, force_ref=False):
+              trim=False, force_ref=False, at_name=None):
     # trim 仅用于聊天回复：主对话、忙时与睡时代回、主动开口、分享文案。
     # 菜单、指令回执、命令输出、维护报告原样发送，不做长度处理。
     # 目标号可能是名单里的「号@平台」：出口统一剥成裸号，
@@ -997,6 +1006,22 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
     else:
         items = [{"text": str(text).strip(), "gap": 0.0}]
     items = [it for it in items if str(it.get("text", "")).strip()]
+    # 占位符不是话：模型有时候把「[图片]/[表情包]/[视频]」当字写进正文发出来。
+    # 以前只在「整条全是占位符」时才拦，正文里混一个就漏（17:11 群里那条「[图片]」
+    # 就是这么发出去的，对方看到的是一条文字叫「[图片]」）。出口一律剥，剥空那条不发。
+    _净 = []
+    for it in items:
+        _话, _占 = strip_placeholders(it.get("text"))
+        if _占:
+            log("[发送] 剥掉占位符：%s" % "、".join(_占))
+        _话 = str(_话).strip()
+        # 拆条偶尔把同一句吐两遍，相邻重复的直接丢（群里连发两条一样的话像抽风）
+        if _话 and _净 and _话 == _净[-1]["text"]:
+            log("[发送] 相邻重复分片抹掉：%s" % _话[:30])
+            continue
+        if _话:
+            _净.append({"text": _话, "gap": float(it.get("gap", 0.0) or 0.0)})
+    items = _净
     chunks = [str(it["text"]).strip() for it in items]
     gaps = [float(it.get("gap", 0.0)) for it in items]
     if not chunks:
@@ -1033,9 +1058,18 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
         first_in_streak = index == 0 and (force_ref
                                           or not _quote_streak(kind, target_id))
         if first_in_streak and at_qq:
-            message = [{"type": "at", "data": {"qq": str(at_qq)}},
-                       {"type": "text", "data": {"text": " " + chunk}}]
-            _mark_quote(kind, target_id)
+            # @ 得带上显示名：协议端不认「@1234567」这种，只会当普通文字发出去
+            # （2026-12-16 群里就是这么把人家 QQ 号报出来的）。名字取不到就不 @，
+            # 改走引用——引用同样能指明回的是谁。
+            _名 = str(at_name or "").strip() or _成员名(target_id, at_qq)
+            if _名:
+                message = [{"type": "at", "data": {"qq": str(at_qq), "name": _名}},
+                           {"type": "text", "data": {"text": chunk}}]
+                _mark_quote(kind, target_id)
+            elif _want_quote(kind, reply_to):
+                message = [{"type": "reply", "data": {"id": str(reply_to)}},
+                           {"type": "text", "data": {"text": chunk}}]
+                _mark_quote(kind, target_id)
         elif first_in_streak and _want_quote(kind, reply_to):
             message = [{"type": "reply", "data": {"id": str(reply_to)}},
                        {"type": "text", "data": {"text": chunk}}]
