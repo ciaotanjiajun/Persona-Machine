@@ -842,6 +842,9 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
     videos = ctx.videos
     sticker_urls = ctx.sticker_urls
     quote_id = ctx.quote_id
+    # 引用要带群序号（seq）和发送者 uid：协议端 reply 段的 #1 是 seq，
+    # 不是 message_id（只给 id 会显示成「自己 · 1970/01/01 08:00」）
+    quote_ref = {"id": quote_id, "seq": ctx.quote_seq, "uid": ctx.quote_uid}
     _strip_my_mentions = 脑._strip_my_mentions
     send_notice = 脑.send_notice
     send_text = 脑.send_text
@@ -921,7 +924,7 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
         handled, out = handle_shell(cmd, key, mtype, target_id)
         if handled:
             # 指令回执/命令输出是内容，不是口气：整条原样发，不拆条也不截
-            send_text(mtype, target_id, out, reply_to=quote_id, split=False)
+            send_text(mtype, target_id, out, reply_to=quote_ref, split=False)
             return False
 
     try:
@@ -1048,6 +1051,9 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
     key = ctx.key or ("%s:%s" % (mtype, gid or uid))
     target_id = ctx.target_id or (gid or uid)
     quote_id = ctx.quote_id
+    # 引用要带群序号（seq）和发送者 uid：协议端 reply 段的 #1 是 seq，
+    # 不是 message_id（只给 id 会显示成「自己 · 1970/01/01 08:00」）
+    quote_ref = {"id": quote_id, "seq": ctx.quote_seq, "uid": ctx.quote_uid}
     pre_key = "%s:%s" % (mtype, gid or uid)
     is_owner = ctx.is_owner
     at_blank = ctx.at_blank
@@ -1724,7 +1730,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                 # 跟正常回复一样：只有冲她来的才 @ 人，顺手插一句不 @
                 _at = event.get("user_id") if to_me else None
                 from 核心.框架.运行状态 import reply_like_human as _rlh
-                if _rlh(mtype, target_id, line, text, reply_to=quote_id, at_qq=_at,
+                if _rlh(mtype, target_id, line, text, reply_to=quote_ref, at_qq=_at,
                         at_name=(nickname if _at else None)):
                     note_group_message(event.get("group_id"), "我", line)
                     LAST_GROUP_REPLY[_gid] = time.time()
@@ -1744,6 +1750,13 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         reply, need_confirm = (agent_turn(messages, key, mtype, target_id,
                                           event.get("user_id"), goal=text) if use_agent
                                else (light_turn(messages, event.get("user_id")), False))
+        try:                     # 接口风控原文/报错句不是她的话，当没答上来（重生成再走软话）
+            from 核心.框架.对话大脑 import 是系统报错 as _是系统报错
+            if _是系统报错(reply):
+                log("[生成] 接口回的是风控/报错原文，不当她的话发：「%s」" % str(reply)[:80])
+                reply = ""
+        except Exception as e:                # noqa: BLE001
+            log("[生成] 风控原文检查跳过: %s" % e)
         if not str(reply or "").strip():
             # 空回复先别放弃：要一次极短的（思考模型偶尔把 token 全花在推理上）
             log("[生成] 没拿到正文，再要一次短的")
@@ -1753,6 +1766,10 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                 reply = _compose("刚才那句说空了。用一句话回他，short，"
                                  "别提任何过程，直接说。", max_tokens=60,
                                  context=messages[1:])
+                from 核心.框架.对话大脑 import 是系统报错 as _是系统报错2
+                if _是系统报错2(reply):
+                    log("[生成] 补的那句还是风控/报错原文：「%s」" % str(reply)[:80])
+                    reply = ""
             except Exception as e:               # noqa: BLE001
                 log("[生成] 补一句失败: %s" % e)
                 reply = ""
@@ -1868,7 +1885,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             # 另一个人的话，却 @ 了刚 @ 别人的那位，群里看着就是「认错人」。
             if mtype == "group" and to_me:
                 at_qq = event.get("user_id")
-            if send_text(mtype, target_id, reply, reply_to=quote_id, at_qq=at_qq,
+            if send_text(mtype, target_id, reply, reply_to=quote_ref, at_qq=at_qq,
                          at_name=(nickname if at_qq else None)) and mtype == "group":
                 gid_done = str(event.get("group_id"))
                 note_group_message(event.get("group_id"), "我", reply)
