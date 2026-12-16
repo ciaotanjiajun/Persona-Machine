@@ -1887,9 +1887,8 @@ def reply_like_human(kind, target_id, text, incoming="", reply_to=None,
         except Exception:                                  # noqa: BLE001
             pass
     try:
-        from 核心.框架.能力 import 取能力
-        human_pause = 取能力("情绪.human_pause", lambda *a, **k: None)
-        human_pause(text, incoming)
+        from 核心.框架.对话大脑 import human_pause as _human_pause
+        _human_pause(text, incoming)
     except Exception as e:                                 # noqa: BLE001
         log("[节奏] 打字停顿时长算不出来: %s" % e)
     return send_text(kind, target_id, text, reply_to=reply_to, at_qq=at_qq,

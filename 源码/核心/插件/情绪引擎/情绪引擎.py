@@ -429,6 +429,16 @@ def reply_delay_seconds(reply, incoming=""):
     return delay_seconds(reply, incoming, cap=cap or 90.0)
 
 
+def reply_delay(reply, incoming=""):
+    """返回该停顿的秒数（不睡——睡由主进程做，避免占着宿主 RPC 超过 30s 超时）。"""
+    if not cfg_get("出话.delay.enable"):
+        return 0.0
+    try:
+        return float(reply_delay_seconds(reply, incoming) or 0.0)
+    except Exception:                             # noqa: BLE001
+        return 0.0
+
+
 def human_pause(reply, incoming=""):
     """真的 sleep 一会儿，模拟打字。
 
@@ -547,6 +557,7 @@ def _注册能力():
     try:
         from 核心.框架.能力 import 注册能力
         注册能力("情绪.human_pause", human_pause)
+        注册能力("情绪.reply_delay", reply_delay)
         注册能力("情绪.situation", situation)
         注册能力("情绪.说话系数", 说话系数)
         注册能力("情绪.compose", compose)

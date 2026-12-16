@@ -229,6 +229,12 @@ def main():
     上限 = hello.get("内存上限MB")
     if 上限:
         _限内存(上限)
+    try:
+        # 线程池线程一多，默认 8MB/线程的栈把地址空间吃光（12-16 记忆学习宿主 523MB 顶到 512MB 上限，
+        # can't start new thread → 读线程崩 → 宿主退出码 0）。压到 4MB 留余量。
+        threading.stack_size(4 * 1024 * 1024)
+    except Exception:                                       # noqa: BLE001
+        pass
 
     连接 = 父连接(主人=str(hello.get("插件") or ""))
     宿 = 宿主(hello, 连接)
