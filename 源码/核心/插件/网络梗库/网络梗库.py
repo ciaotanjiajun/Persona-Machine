@@ -950,6 +950,19 @@ def _group_member_feeds(limit=4, probe=8):
     return out
 
 
+def _有主(f):
+    """这条说说有没有真实主人（uin 为正 QQ 号）。
+
+    好友动态里混着广告位（tid=advertisement_outlink_…、uin=0、内容像推广）：
+    2026-12-16 20:24 自动评论把它选进候选，拿 target_uin=0 去评论被拒（「target_uin
+    要是正的 QQ 号：0」）。评论/点赞都要主人 uin，没有主人的条目直接不进候选。
+    """
+    try:
+        return int(str(f.get("uin") or "").strip()) > 0
+    except ValueError:
+        return False
+
+
 def do_auto_qzone_comment():
     """刷动态时顺手评论一句，像路过随口搭话。"""
     _ok, _why = check_can_trigger("qzone_comment")
@@ -967,6 +980,7 @@ def do_auto_qzone_comment():
     # 自己的说说一律跳过（不再留开关：给自己点赞/评论没有意义）
     cand = [f for f in feeds
             if f.get("tid") and (f.get("content") or "")
+            and _有主(f)
             and str(f.get("uin")) != str(me)]
     if cfg["from_group_members"] and len(cand) < 2:
         extra = _group_member_feeds(limit=4, probe=int(cfg["member_probe"] or 8))
@@ -1031,6 +1045,7 @@ def do_auto_qzone_browse():
     # 自己的说说一律跳过（不再留开关）
     cand = [f for f in feeds
             if f.get("tid")
+            and _有主(f)
             and str(f.get("uin")) != str(me)
             and (friends is None or str(f.get("uin")) in friends)]
     if cfg["from_group_members"] and len(cand) < 3:
