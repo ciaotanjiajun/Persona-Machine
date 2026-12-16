@@ -904,17 +904,41 @@ def _模型段(深):
     return 段 if isinstance(段, dict) else {}
 
 
-def _模型接口(要求人格="", 址="", 模型="", 密钥=""):
+def _生图段(深):
+    """生图那段（网络梗库.yaml 的 网络梗库.image_gen）。
+
+    生图不跟大脑共用一个服务商：中转站里生图是一个单独的分组、单独的 key，
+    地址甚至不一定是同一个（2026-12-16 用户：「生图、大脑每个的服务商都可能有
+    可能不一样」）。所以这里单独认它的地址和模型。"""
+    if not isinstance(深, dict):
+        return {}
+    梗 = 深.get("网络梗库")
+    段 = 梗.get("image_gen") if isinstance(梗, dict) else None
+    return 段 if isinstance(段, dict) else {}
+
+
+def _模型接口(要求人格="", 址="", 模型="", 密钥="", 类="大脑"):
     """凑齐「用哪个地址、哪把钥匙、哪个模型」：页面传来的优先（还没保存也能先试），
-    没传就读这个人的配置。密钥只从 密钥配置.yaml 的 brain_key 读，不落页面。"""
+    没传就读这个人的配置。
+
+    类=大脑 → 模型配置.yaml 的 模型段 + 密钥配置.yaml 的 brain_key
+    类=生图 → 网络梗库.yaml 的 image_gen 段 + 密钥配置.yaml 的 image_key
+    两把钥匙不通用：某个服务商把生图单独分组时，拿对话那把去拉生图表只会回
+    401/403 或一张空表，拿生图那把去试对话同理。"""
     名们 = 人格们()
     看 = 选人格(要求人格, 名们)
-    深 = _模型段(读状态(_人格目录(看, "配置", "人工维护", "模型配置.yaml")))
+    是生图 = str(类 or "").strip() in ("生图", "绘图", "image", "image_gen")
+    if 是生图:
+        深 = _生图段(读状态(_人格目录(看, "配置", "人工维护", "网络梗库.yaml")))
+        密键 = "image_key"
+    else:
+        深 = _模型段(读状态(_人格目录(看, "配置", "人工维护", "模型配置.yaml")))
+        密键 = "brain_key"
     址 = str(址 or "").strip() or str(深.get("base_url") or "").strip()
     模 = str(模型 or "").strip() or str(深.get("model") or "").strip()
     if not 密钥:
         密 = 读状态(os.path.join(配置根, "密钥配置.yaml"))
-        密钥 = str((密 or {}).get("brain_key") or "") if isinstance(密, dict) else ""
+        密钥 = str((密 or {}).get(密键) or "") if isinstance(密, dict) else ""
     return 看, 址.rstrip("/"), 模, str(密钥 or "").strip()
 
 
@@ -931,24 +955,49 @@ def _接口错(错, 人话):
     return "%s：%s" % (人话, 错)
 
 
-def 模型候选(要求人格="", 址=""):
+def 模型候选(要求人格="", 址="", 类="大脑", 密钥=""):
     """拉这个接口自己的模型表（OpenAI 兼容的 `GET /models`）。
 
     为什么不是内置一份模型名单：名单会过期，而且中转站上的模型跟官方不一样。
     拉不到就说拉不到 —— 绝不拿一份编的名单让人挑。
+
+    两件事以前漏了，2026-12-16 用户点出来：
+    1. 地址可能填到 `/v1` 也可能只填到域名（「地址」那一格本来就两种都见过），
+       所以 `…/models` 回 404 时再试 `…/v1/models`，谁通就用谁，并在回包里说清拉的是哪个。
+    2. 按钮在页面上，地址和密钥可能还没保存。这里一律以页面传来的 `址`/`密钥` 优先；
+       没传才按 `类` 读各自的配置（大脑=brain_key、生图=image_key），不混用。
     """
-    看, 址, _, 钥 = _模型接口(要求人格, 址)
+    是生图 = str(类 or "").strip() in ("生图", "绘图", "image", "image_gen")
+    看, 址, _, 钥 = _模型接口(要求人格, 址, 密钥=密钥, 类=类)
     if not 址:
         raise ValueError("还没填接口地址")
     头 = {"Accept": "application/json"}
     if 钥:
         头["Authorization"] = "Bearer " + 钥
+    基 = 址.rstrip("/")
+    候选 = [基 + "/models"]
+    if not re.search(r"/v\d+$", 基, re.I):
+        候选.append(基 + "/v1/models")
     import urllib.request as _rq
-    try:
-        with _rq.urlopen(_rq.Request(址 + "/models", headers=头), timeout=20) as r:
-            答 = json.loads(r.read().decode("utf-8", "replace") or "{}")
-    except Exception as e:                     # noqa: BLE001
-        raise RuntimeError(_接口错(e, "拉不到模型表"))
+    答 = None
+    拉的 = ""
+    最后 = None
+    for 路 in 候选:
+        try:
+            with _rq.urlopen(_rq.Request(路, headers=头), timeout=20) as r:
+                答 = json.loads(r.read().decode("utf-8", "replace") or "{}")
+            拉的 = 路
+            break
+        except urllib.error.HTTPError as e:       # noqa: PERF203
+            最后 = e
+            if e.code in (404, 405):
+                continue                           # 这个前缀下面没有 /models，换下一个
+            raise RuntimeError(_接口错(e, "拉不到模型表")) from e
+        except Exception as e:                     # noqa: BLE001
+            最后 = e
+            raise RuntimeError(_接口错(e, "拉不到模型表")) from e
+    if 答 is None:
+        raise RuntimeError(_接口错(最后, "拉不到模型表"))
     条们 = 答.get("data") if isinstance(答, dict) else None
     if not isinstance(条们, list):
         条们 = 答.get("models") if isinstance(答, dict) else None
@@ -960,8 +1009,9 @@ def 模型候选(要求人格="", 址=""):
             名 = str(条 or "").strip()
         if 名:
             名们.append(名)
-    return {"ok": True, "看的": 看, "址": 址, "模型": sorted(set(名们)),
-            "数": len(set(名们))}
+    return {"ok": True, "看的": 看, "类": "生图" if 是生图 else "大脑",
+            "址": 址, "拉的": 拉的, "有钥": bool(钥),
+            "模型": sorted(set(名们)), "数": len(set(名们))}
 
 
 def 模型试连(要求人格="", 址="", 模型="", 密钥=""):
@@ -1027,12 +1077,28 @@ def 模型页(要求人格=""):
             模键 = 路
     密态 = 读状态(密路)
     有钥 = bool(str(密态.get("brain_key") or "")) if isinstance(密态, dict) else False
+    有图钥 = bool(str((密态 or {}).get("image_key") or "")) if isinstance(密态, dict) else False
     服务商 = {"地址键": 址键, "模型键": 模键,
               "地址": str(深.get("base_url") or ""), "模型": str(深.get("model") or ""),
               "密钥": 有钥, "协议": "OpenAI 兼容"}
+    # 生图那一块：地址/模型在 网络梗库.yaml 的 image_gen 里，密钥是 image_key。
+    # 它跟大脑是两个服务商，页面上必须分开摆、分开拉表（2026-12-16 用户点出来的）。
+    梗路 = _人格目录(看, "配置", "人工维护", "网络梗库.yaml")
+    图深 = _生图段(读状态(梗路))
+    图字段 = 扫参数(梗路) if os.path.isfile(梗路) else []
+    图址键 = next((str(字.get("路径") or "") for 字 in 图字段
+                   if str(字.get("路径") or "").endswith("image_gen.base_url")),
+                  "网络梗库.image_gen.base_url")
+    图模键 = next((str(字.get("路径") or "") for 字 in 图字段
+                   if str(字.get("路径") or "").endswith("image_gen.model")),
+                  "网络梗库.image_gen.model")
+    生图 = {"文件": "网络梗库.yaml", "地址键": 图址键, "模型键": 图模键,
+            "地址": str(图深.get("base_url") or ""), "模型": str(图深.get("model") or ""),
+            "尺寸": str(图深.get("size") or ""), "密钥": 有图钥,
+            "有文件": os.path.isfile(梗路), "协议": "OpenAI 兼容（images）"}
     剩字段 = [字 for 字 in 全字段
               if str(字.get("路径") or "") not in (址键, 模键)]
-    return {"ok": True, "看的": 看, "人格们": 名们, "服务商": 服务商,
+    return {"ok": True, "看的": 看, "人格们": 名们, "服务商": 服务商, "生图": 生图,
             "摘要": {"模型": 深.get("model") or "", "地址": 深.get("base_url") or "",
                      "温度": 深.get("temperature"), "回复上限": 深.get("max_tokens"),
                      "上下文": 深.get("context_window_tokens"),
@@ -2850,7 +2916,10 @@ def 网页(端口=0, 地址="", 开浏览器=True):
                 return self._安全(lambda: 模型页(参.get("人格") or ""), "模型页拼不出来")
             if 路 == "/api/model/models":
                 return self._安全(lambda: 模型候选(参.get("人格") or "",
-                                                   参.get("址") or ""), "拉不到模型表")
+                                                   参.get("址") or "",
+                                                   参.get("类") or "大脑",
+                                                   参.get("密钥") or ""),
+                                  "拉不到模型表")
             if 路 == "/api/persona":
                 return self._安全(lambda: 人格页(参.get("人格") or ""), "人格页拼不出来")
             if 路 == "/api/memory":

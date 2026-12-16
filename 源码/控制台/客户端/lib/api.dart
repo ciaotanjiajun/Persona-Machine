@@ -105,8 +105,14 @@ class ConsoleApi {
       get('/api/mood', {'人格': name});
   static Future<Map<String, dynamic>> model(String name) =>
       get('/api/model', {'人格': name});
-  static Future<Map<String, dynamic>> modelModels(String name) =>
-      get('/api/model/models', {'人格': name});
+  static Future<Map<String, dynamic>> modelModels(String name,
+          {String kind = '大脑', String addr = '', String key = ''}) =>
+      get('/api/model/models', {
+        '人格': name,
+        '类': kind,
+        if (addr.isNotEmpty) '址': addr,
+        if (key.isNotEmpty) '密钥': key,
+      });
   static Future<Map<String, dynamic>> ext(String name) =>
       get('/api/ext', {'人格': name});
   static Future<Map<String, dynamic>> plugins() => get('/api/plugins');
