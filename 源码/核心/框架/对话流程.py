@@ -1180,7 +1180,20 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                         log("[B站] 链接没抓到内容（风控/网络/没登录态）")
             except Exception as e:            # noqa: BLE001
                 log("[B站] 解析链接失败: %s" % e)
-        system_prompt = CFG.get("persona") + (
+        # 前缀缓存：最前面放「人设 + 行事规矩」这种每轮都不变的静态段，
+        # 历史紧跟在后面；时间、状态、记忆这些每轮都变的动态段挪到历史之后
+        # （见下面 messages 的组装）。这样上一轮发过的「静态段 + 历史」
+        # 在这一轮能整段命中缓存——以前时间戳卡在 persona 后面（约 250 token 处），
+        # 分钟一变后面十几万字全作废，命中率永远是 0。
+        # 通用禁令放一处：不分场合都成立的那些，永远都注入。
+        # 场合性的分寸不写死在这——那是经验层的事（数据/学习经验.yaml 的 lessons），
+        # 只在某种场面成立的判断，让她自己从样本里攒、自己改。
+        _rule_keys = list(GENERAL_RULE_KEYS)
+        if mtype == "group":
+            _rule_keys += list(GROUP_RULE_KEYS)
+        static_prompt = CFG.get("persona") + rules_prompt(*_rule_keys)
+        # system_prompt 从这里开始只装「动态段」，最后放在历史之后
+        system_prompt = (
             "\n\n现在是%s，星期%s（%s）。"
             "涉及时间的问题就按这行说，别自己推算或编造；"
             "也别把钟点说错档：0 点以前的深夜不算凌晨；"
@@ -1189,13 +1202,6 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             "**没事别主动报几点几分**——真人不会每句话都带时间，他问钟点才说。"
             % (clock_note(_now), "一二三四五六日"[_now.tm_wday],
                time.strftime("%Y-%m-%d", _now)))
-        # 通用禁令放一处：不分场合都成立的那些，永远都注入。
-        # 场合性的分寸不写死在这——那是经验层的事（数据/学习经验.yaml 的 lessons），
-        # 只在某种场面成立的判断，让她自己从样本里攒、自己改。
-        _rule_keys = list(GENERAL_RULE_KEYS)
-        if mtype == "group":
-            _rule_keys += list(GROUP_RULE_KEYS)
-        system_prompt += rules_prompt(*_rule_keys)
         # 他这句话里带梗就先把词条查好塞进来：让它接得住，而不是硬猜
         if text:
             try:
@@ -1316,7 +1322,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                 # 把已经占掉的（历史 + 当前提示词）扣掉，剩下多少全给群近况——
                 # 不再有"最多占两成"这种额外上限。
                 _lines = _群近况.splitlines()
-                _room = _私聊剩余额度(key, system_prompt)
+                _room = _私聊剩余额度(key, static_prompt + system_prompt)
                 _ck = (str(event.get("group_id")), len(_lines), _room)
                 _cache = GROUP_CLIP_CACHE.get(str(event.get("group_id")))
                 if _cache and _cache[0] == _ck:
@@ -1375,7 +1381,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             # 这两段以前是裸奔的：谁说话多、她说得多，就一直涨（有一天单人是 8 万字，
             # 加上她自己 3 万字，光提示词就 11 万）。现在跟群近况一个待遇 ——
             # 按「预算 × 压缩线 - 历史 - 已经拼进去的提示词」把剩下的额度分给它们。
-            _额度 = _私聊剩余额度(key, system_prompt)
+            _额度 = _私聊剩余额度(key, static_prompt + system_prompt)
             if _pl:
                 system_prompt += ("\n\n【他最近在群里／别处说过的话】"
                                   "同一个人，不一定是跟你说的：\n"
@@ -1601,8 +1607,13 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             "今天做过的事只认【你今天的日子】里标着「已经发生」的，"
             "清单外的（日记场景、后面的安排、路上见闻）一个字都不许说成今天刚做的。"
             % clock_note(_now))
-        messages = [{"role": "system", "content": system_prompt}]
+        # 静态 system 在最前 → 历史 → 每轮都变的动态 system → 本轮 user。
+        # 上游接受对话中间的 system 消息；这样「静态段 + 历史」才是稳定前缀，
+        # 上一轮的缓存这轮能整段复用（动态段只影响尾巴那一小截）。
+        messages = [{"role": "system", "content": static_prompt}]
         messages += _hist
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
         user_content = text
         if mtype == "group" and nickname:
             # 身份只认 QQ 号：昵称会重名、会改、也可能取不到，号码是唯一的
@@ -1723,7 +1734,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             from 核心.框架.能力 import 取能力
             _rp = 取能力("记忆.record_prompt")
             if _rp:
-                _rp(key, system_prompt, messages)
+                _rp(key, static_prompt + system_prompt, messages)
         except Exception:                     # noqa: BLE001
             pass
         # 日程说她在忙：群里也一句打发，跟私聊同一处口径
