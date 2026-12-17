@@ -372,17 +372,10 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
     _uid_now = str(event.get("user_id") or "")
     from 核心.框架.运行状态 import 谁在回 as _谁在回
     _owner = _谁在回(_ep_key)
-    # 主人说话必须能打断她正在回的路人 —— 2026-12-05 用户：「我发消息都不回复」，
-    # 抖音那条被记成「别人（7607058137280283697）说话，不打断她正在回 …」直接丢掉，
-    # 而那个号明明在 owners 名单里（参数配置.yaml）。主人不是「别人」。
-    _说话的是主人 = False
-    try:
-        _说话的是主人 = ctx.is_owner
-    except Exception:                         # noqa: BLE001
-        pass
+    # 群聊一视同仁：主人也按普通群友处理，不抢别人的回复
+    # （2026-12-17 用户：「群聊不搞特殊，回复都是一样的」）。
     if _has_words:
-        if (mtype != "group" or not _owner or _owner == _uid_now
-                or _说话的是主人):
+        if (mtype != "group" or not _owner or _owner == _uid_now):
             my_epoch = bump_epoch(_ep_key, _uid_now)   # 认领：这条回复正替谁说
         else:
             my_epoch = send_epoch(_ep_key)
@@ -615,8 +608,6 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
         _ph = _st.get("phase")
         _is_cmd = _is_owner_command(_strip_my_mentions(text, self_id),
                                     ctx.is_owner)
-        # 主人（owners 名单）点名/叫她：不掷骰子（2026-12-05「我发消息都不回复」）
-        _is_owner_cmd_or_owner = bool(_is_cmd or ctx.is_owner)
         _busy_now = bool(not _is_cmd
                          and (_ph in ("sleep", "busy") or _st.get("wind_down")))
         at_follow = False
@@ -658,10 +649,9 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
                 _点名类 = "group_at"
             else:
                 _点名类 = "group_at_soft"
-            # 主人点名不掷骰子 —— chance=0.4 时 60% 的 @ 被「没轮到」丢掉，
-            # 2026-12-05 用户：「我发消息都不回复」。主人叫她就得应。
+            # 群聊一视同仁：主人点名也走同一道概率闸（指令除外）。
             from 核心.框架.运行状态 import 过闸 as _过闸_点名
-            _闸_点名 = None if _is_owner_cmd_or_owner else _过闸_点名(_点名类)
+            _闸_点名 = None if _is_cmd else _过闸_点名(_点名类)
             if _闸_点名 is False:
                 return False
             # @ 她 / 引用她 = 冲她来的，跳过读空气直接回。
@@ -754,16 +744,9 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
                 log("[指令] 主人发的指令，跳过读空气")
             if quote_me:
                 log("[引用] 有人引用了她的话，交给读空气判断")
-            addressed = bool(ctx.is_owner)
+            # 群聊不搞特殊：主人也按普通群友判断，只有 @ / 引用才算「冲她来的」。
+            addressed = False
             _hint = ""
-            _words = re.sub(r"\[(图片|表情包|视频|语音|@)\]", "",
-                            _strip_my_mentions(text, self_id)).strip()
-            if addressed and images and not _words:
-                _hint = ("\n又及：这张图是管理员本人单独发来的，没说别的——"
-                         "她就是在拿图跟你搭话，这种一般要接一句。\n")
-            if addressed:
-                _hint += ("\n又及：这条是老主顾本人说的。是不是在跟你说话、"
-                          "这会儿要不要应，你自己掂量。\n")
             if re.search(r"(死了|不理我|在吗|怎么不说话|为什么不接|说话啊|还活着|装死)",
                          str(text or "")):
                 _hint += ("\n又及：这句是在催你回话（等你应一声），别装死——"
@@ -786,17 +769,14 @@ def 阶段_判断接否(ctx: 消息上下文) -> bool:
                 except Exception:                     # noqa: BLE001
                     pass
             if not _want:
-                # 同群 5 秒内不重复调读空气（日志里同一条消息被调两次，白等 5 秒）。
-                # 主人本人的消息不跳过——别让别人的一条消息把主人的话吞成「冷却中」。
+                # 同群 5 秒内不重复调读空气（一视同仁，主人也不跳过）。
                 _irt_cd = _IRT_COOLDOWN.get(str(gid), 0)
-                if not addressed and time.time() - _irt_cd < 5.0:
+                if time.time() - _irt_cd < 5.0:
                     log("[读空气] 同群 %s 冷却中（%.0f 秒前刚判过），跳过"
                         % (gid, time.time() - _irt_cd))
                     SKIP_STAT["n"] += 1
                     return False
                 _IRT_COOLDOWN[str(gid)] = time.time()
-                # addressed=主人：老主顾本人说话不走插话频率硬闸（一小时内上限/刚说完先听着），
-                # 仍交给读空气判断要不要应。以前写死 False，主人不是 @ 的群消息会被硬闸静默丢掉。
                 _want = should_interject(
                     gid, nickname, text, at_follow=at_follow,
                     quote_hint=quote_me, addressed=addressed, hint=_hint,
