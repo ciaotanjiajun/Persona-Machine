@@ -156,6 +156,31 @@ def _截行(rows, budget):
 
 
 _GROUP_NOTE_CACHE = {}          # gid -> {"n": 已收行数, "text": 快照正文}
+_PREFIX_FP = {}                 # key -> [(hash, 前60字)] 上一次请求的消息指纹
+
+
+def _记前缀(key, messages):
+    """记一次请求的消息指纹，和同一会话上一次比：前几条相同、第几条开始不同。"""
+    import hashlib
+    now = []
+    for m in messages:
+        c = str(m.get("content") or "")
+        h = hashlib.sha1(("%s\x00%s" % (m.get("role"), c)).encode("utf-8", "replace")).hexdigest()[:12]
+        now.append((h, c[:60].replace("\n", " ")))
+    old = _PREFIX_FP.get(key)
+    _PREFIX_FP[key] = now
+    if not old:
+        return
+    n = min(len(old), len(now))
+    i = 0
+    while i < n and old[i][0] == now[i][0]:
+        i += 1
+    if i < n:
+        _脑().log("[指纹] %s 前 %d 条相同；第 %d 条不同：旧「%s」→ 新「%s」"
+                  % (key, i, i, old[i][1], now[i][1]))
+    elif len(old) != len(now):
+        _脑().log("[指纹] %s 前 %d 条全部相同（旧 %d 条 / 新 %d 条）"
+                  % (key, n, len(old), len(now)))
 
 
 def _群近况快照(gid, rows, budget):
@@ -1654,6 +1679,10 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         messages += _hist
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})
+        try:
+            _记前缀(key, messages)
+        except Exception:                     # noqa: BLE001
+            pass
         user_content = text
         if mtype == "group" and nickname:
             # 身份只认 QQ 号：昵称会重名、会改、也可能取不到，号码是唯一的
