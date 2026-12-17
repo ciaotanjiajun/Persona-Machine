@@ -543,6 +543,7 @@ def llm_quick(prompt, max_tokens=8, temperature=0.2):
         try:
             data = http_json(url, payload, key,
                              timeout=float(cfg_get("框架.超时.接口长请求")))
+            _记用量(data, "快")     # 短判定的缓存也要看得见，不然面板一堆 0% 查不到出处
             return (data["choices"][0]["message"].get("content") or "").strip()
         except Exception as e:
             last = str(e)
