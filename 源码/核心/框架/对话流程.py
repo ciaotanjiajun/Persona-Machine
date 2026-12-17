@@ -165,6 +165,7 @@ def _群近况快照(gid, rows, budget):
     大块只要变一个字节，整块都不算命中。所以大块冻结，最新几句单独放
     动态段（历史之后）；新行攒到 300 条或快照超过半小时才重建一次。
     """
+    import time
     gid = str(gid)
     budget = max(500, int(budget))
     rows = [str(x) for x in (rows or []) if str(x).strip()]
