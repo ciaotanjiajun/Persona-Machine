@@ -17,23 +17,17 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from ruamel.yaml import YAML
 
 # 机器人根在哪：启动时自己往上找「机器/」那一层，不靠数 dirname 层数
-# 读空气的提示词。6 个 %s 位按「现场 → 自己刚说了什么 → 节奏 → 重点提醒 → 语气/梗规则」排：
-#   1. busy_note    —— 忙不忙
-#   2. ctx          —— 最近群聊（已带「@某人」标注）
-#   3. self_note    —— 她自己刚在群里说过什么（不是 pace，是"上下文里没有我：那段"）
-#   4. pace_note    —— 说多不多、刚说完没有
-#   5. focus_note   —— 重点提醒（@ 谁、引用了谁、是不是在催她）—— 单列一档
-#   6. rules        —— group_tone / unknown_slang 规则
-# 以前所有 hint 全堆在最后一位里，语义搅在一起，模型看到"@ 别人"也会被"管理员发来的"
-# 这种口吻盖过去。现在分开摆，模型照着现场一条条掂量。
-ASK_INTERJECT = (
-    "这是 QQ 群的最近聊天，你在群里，叫伊蕾娜。%s\n"
-    "\n"
-    "%s\n"
+# 读空气的提示词。**静态在前、动态在后**：
+#   HEAD —— 说明、规矩（group_tone / unknown_slang），再接「学习经验」块，固定前缀；
+#   TAIL —— 群聊（快照+新行）、忙不忙、自己刚说过什么、节奏、重点提醒，每轮会变，全放最后。
+# 2026-12-17 用户报「很多无缓」：读空气一小时 172 次、每次 ~4,600 token，
+# 旧模板第 2 个 %s 就是群聊、经验又追加在末尾，前缀每次都不一样 → 命中率永远 0%。
+# 改序后同样的文字，前缀稳定，中转站的前缀缓存才吃得到。
+#   TAIL 的 %s 位：1. ctx（群聊快照） 2. busy_note 3. self_note 4. pace_note 5. focus_note
+ASK_INTERJECT_HEAD = (
+    "这是 QQ 群的最近聊天，你在群里，叫伊蕾娜。\n"
     "\n"
     "现在轮到你决定要不要说话。\n"
-    "%s"
-    "%s"
     "你是那种嘴上不让人、好奇心重、爱钱、爱吐槽的人：有人聊游戏、吃的、钱、旅途见闻，有人吹牛、有人被怼、有人问事、有人说傻话，你会想接一句。\n"
     "但群里是大家聊天，不是你在答话：绝大多数时候你都在听；别人互相聊得正欢，你插一句反而打扰。\n"
     "判断要不要开口**之前先看清楚：这条是谁说的、@ 的是谁、引用的是谁的话**——\n"
@@ -43,11 +37,40 @@ ASK_INTERJECT = (
     "看不懂的梗、黑话、谐音、表情代称（「福利机」「🐔」「符离集」这种），别硬接也别猜，回「不接」最省事。\n"
     "真想插一句就说得随意点，别端着，也别长篇大论。\n"
     "\n"
+    "%s\n"
+)
+ASK_INTERJECT_TAIL = (
+    "\n"
+    "%s\n"
+    "\n"
     "现场提示：\n"
+    "%s"
+    "%s"
     "%s"
     "%s\n"
     "想说话就回「接」，不想说就回「不接」。只回两个字。"
 )
+
+# 读空气/话题判断用的群聊上下文：冻结一截 + 只往后追加新行。
+# 每轮重截「最近 80 行」时，群里来一条消息整段前缀就往前滑一行 → 缓存对不上。
+# 跟群近况快照同一思路：攒够 40 行或过了 30 分钟才重截一次，期间前缀一直稳定。
+_IRT_CTX = {}                 # gid -> {"snap": [...], "n": 冻结时 GROUP_RECENT 行数, "ts": 冻结时间}
+_IRT_CTX_REBUILD_LINES = 40
+_IRT_CTX_TTL = 1800.0
+
+def _群聊快照(gid, keep=80):
+    """给读空气的群聊上下文：返回「冻结快照 + 之后的新行」。"""
+    key = str(gid)
+    cur = list(GROUP_RECENT.get(key, []))
+    st = _IRT_CTX.get(key)
+    now = time.time()
+    if st and st["snap"] and len(cur) >= st["n"] and cur[st["n"] - 1] == st["snap"][-1]:
+        fresh = cur[st["n"]:]
+        if len(fresh) < _IRT_CTX_REBUILD_LINES and now - st["ts"] < _IRT_CTX_TTL:
+            return st["snap"] + fresh
+    snap = cur[-keep:]
+    _IRT_CTX[key] = {"snap": snap, "n": len(cur), "ts": now}
+    return snap
 
 ASK_JEALOUS = (
     "老主顾在私聊里晾了你%s没回音，你却在群里看到他还在说话（他上次在群里说话是%s）。\n"
@@ -1344,26 +1367,27 @@ def is_reply_to_me(gid, nickname, text, hint=""):
     加一个 hint 参数（调用方塞 @ 谁、引用了谁的现场）——以前模型只看到
     「昵称：文本」，谁 @ 谁都看不见，只能瞎猜"是不是冲我来的"，于是张冠李戴。
     """
-    # 只取最近 80 行：判「接不接」用不着全群历史，全量灌进去 prompt 65 万字全靠 clip 砍
-    ctx = "\n".join(list(GROUP_RECENT.get(str(gid), []))[-80:])
-    prompt = (
+    # 用同一份冻结快照：每轮重截「最近 80 行」的话，群里来一条前缀就滑一行，缓存全废
+    ctx = "\n".join(_群聊快照(gid))
+    # 静态说明在前、动态（群聊、新消息、现场）在后 —— 跟读空气同一个道理
+    _head = (
         "这是 QQ 群的最近聊天。带「我：」的是你自己（伊蕾娜）刚刚说的话。\n"
-        "带「@某人」的是 @ 那个人——不是 @ 你的话就不是在叫你。\n\n%s\n\n"
-        "新消息：%s：%s\n%s\n"
+        "带「@某人」的是 @ 那个人——不是 @ 你的话就不是在叫你。\n"
         "判断：这条新消息是不是在接**你**的话、或者顺着**你**在聊的话题往下说？\n"
         "（比如回答你、反问你、吐槽你刚才说的、接着你开的头往下说；"
         "如果是 @ 别人、和别人聊、自顾自开新话题，就都不算）\n"
-        "只回答一个字：接 或者 不接。别解释。"
-        % (ctx or "（暂无）", nickname or "群友", (text or ""),
-           (("\n现场：%s" % hint.strip()) if hint else ""))
+        "只回答一个字：接 或者 不接。别解释。\n"
     )
     try:                                       # 接不接也照她自己攒的经验来
         from 核心.框架.能力 import 取能力
         _wl = 取能力("学习.with_lessons")
         if _wl:
-            prompt = _wl(prompt)
+            _head = _wl(_head)
     except Exception:                          # noqa: BLE001
         pass
+    prompt = (_head + "\n%s\n\n新消息：%s：%s\n%s\n"
+              % (ctx or "（暂无）", nickname or "群友", (text or ""),
+                 (("\n现场：%s" % hint.strip()) if hint else "")))
     from 核心.框架.对话大脑 import llm_quick          # 延迟导入，避免循环依赖
     ans = llm_quick(prompt, max_tokens=4, temperature=0.2)
     if not ans:
@@ -1493,8 +1517,8 @@ def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
         if _too:
             pace_note = ("你在这个群刚说过话（%s），要不要接这句你自己掂量。\n" % _why)
     # ---- 上下文 ----
-    # 只取最近 80 行：判「接不接」用不着全群历史，全量灌进去 prompt 65 万字全靠 clip 砍
-    ctx = "\n".join(list(GROUP_RECENT.get(str(gid), []))[-80:])
+    # 判「接不接」用不着全群历史；用冻结快照+新行，前缀稳定，缓存才吃得到
+    ctx = "\n".join(_群聊快照(gid))
     busy_note = ""          # 忙的时候根本走不到这儿（上面已经一刀切拦了）
     # 她自己刚说了什么（提示词第 3 位）：避免"同一句你刚说过"还反复说
     self_note = ""
@@ -1514,16 +1538,18 @@ def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
         focus_note += str(hint).strip() + "\n"
     focus_note += ("再强调一遍：先看清这条是谁说的、@ 的是谁、引用的是谁——"
                    "@ 别人不是在叫你；别人互相聊得好好的你更别插。\n")
-    prompt = ASK_INTERJECT % (busy_note, ctx or "（暂无）", self_note,
-                              pace_note, focus_note,
-                              rules_prompt("group_tone", "unknown_slang"))
+    # 静态块（说明+规矩+经验）固定在前，动态块（群聊快照、现场提示）全放在后：
+    # 中转站按前缀缓存，这样每轮只有尾部在变，命中率才上得去
+    _static = ASK_INTERJECT_HEAD % rules_prompt("group_tone", "unknown_slang")
     try:                                       # 接不接也照她自己攒的经验来
         from 核心.框架.能力 import 取能力
         _wl = 取能力("学习.with_lessons")
         if _wl:
-            prompt = _wl(prompt)
+            _static = _wl(_static)
     except Exception:                          # noqa: BLE001
         pass
+    prompt = _static + (ASK_INTERJECT_TAIL % (ctx or "（暂无）", busy_note,
+                                              self_note, pace_note, focus_note))
     from 核心.框架.对话大脑 import llm_quick          # 延迟导入，避免循环依赖
     ans = llm_quick(prompt, max_tokens=4, temperature=0.2)
     if not ans:

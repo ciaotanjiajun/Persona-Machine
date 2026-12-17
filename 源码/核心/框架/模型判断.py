@@ -38,11 +38,13 @@ def _query(instruction, format_hint, max_tokens=120):
 
     prompt = ("%s\n\n只输出一个 JSON 对象，不要解释、不要代码块。\n格式：%s"
               % (instruction, format_hint))
-    try:                                    # 判断也要照她自己攒的经验来
+    try:                                    # 判断也要照她自己攒的经验来；经验块放最前，前缀缓存才吃得到
         from 核心.框架.能力 import 取能力
-        _wl = 取能力("学习.with_lessons")
-        if _wl:
-            prompt = _wl(prompt)
+        _lp = 取能力("学习.learning_prompt")
+        if _lp:
+            _lessons = _lp() or ""
+            if _lessons:
+                prompt = _lessons + "\n" + prompt
     except Exception:                       # noqa: BLE001
         pass
     try:

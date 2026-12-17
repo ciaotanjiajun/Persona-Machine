@@ -581,10 +581,11 @@ def compose(instruction, max_tokens=60, temperature=0.9, avoid_repeat=True,
 
     def ask(extra=""):
         try:
-            try:                                  # 说话照她自己攒的经验来
+            try:                                  # 说话照她自己攒的经验来；经验块放最前，前缀缓存才吃得到
                 from 核心.框架.扩展接口 import 模块 as _扩展模块_538
-                _wl = getattr(_扩展模块_538('记忆学习'), 'with_lessons')
-                _p = _wl(prompt + extra)
+                _lp = getattr(_扩展模块_538('记忆学习'), 'learning_prompt')
+                _lessons = (_lp() or "") if _lp else ""
+                _p = (_lessons + "\n" if _lessons else "") + prompt + extra
             except Exception:                     # noqa: BLE001
                 _p = prompt + extra
             text = llm_quick(_p, max_tokens=max_tokens,
