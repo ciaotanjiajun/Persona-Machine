@@ -454,6 +454,7 @@ def llm_chat(messages, max_tokens=None):
         payload["thinking"] = _th
     try:
         data = http_json(url, payload, key, timeout=CFG["模型"]["timeout"])
+        _记用量(data, "chat")
         return data["choices"][0]["message"]["content"].strip()
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")
@@ -1491,6 +1492,25 @@ def _调模型带重试(url, payload, key, 尝试=4):
     return None
 
 
+def _记用量(data, 标签="主"):
+    """把 prompt_tokens / 缓存命中写进日志：核对前缀缓存有没有真的生效。"""
+    try:
+        u = (data or {}).get("usage") or {}
+        p = int(u.get("prompt_tokens") or 0)
+        if p <= 0:
+            return
+        det = u.get("prompt_tokens_details") or {}
+        c = det.get("cached_tokens")
+        if c is None:
+            c = u.get("prompt_cache_hit_tokens")
+        if c is None:
+            c = u.get("cached_tokens")
+        c = int(c or 0)
+        log("[缓存] %s 输入 %d / 命中 %d（%.1f%%）" % (标签, p, c, c * 100.0 / p))
+    except Exception:                             # noqa: BLE001
+        pass
+
+
 def llm_raw(messages, tools=None):
     messages = [({"role": "system", "content": _name_fixed(m.get("content") or "")}
                  if m.get("role") == "system" else m) for m in messages]
@@ -1513,6 +1533,7 @@ def llm_raw(messages, tools=None):
         payload["tool_choice"] = "auto"
     try:
         data = _调模型带重试(url, payload, key)
+        _记用量(data)
         return data["choices"][0]["message"] if data else None
     except urllib.error.HTTPError as e:
         body = e.read().decode("utf-8", "replace")
