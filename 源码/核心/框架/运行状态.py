@@ -68,8 +68,13 @@ def _群聊快照(gid, keep=80):
         fresh = cur[st["n"]:]
         if len(fresh) < _IRT_CTX_REBUILD_LINES and now - st["ts"] < _IRT_CTX_TTL:
             return st["snap"] + fresh
+        _why = "新行 %d" % len(fresh) if len(fresh) >= _IRT_CTX_REBUILD_LINES else "超时 %.0fs" % (now - st["ts"])
+    else:
+        _why = "对不上(len=%d n=%s)" % (len(cur), st["n"] if st else "无")
     snap = cur[-keep:]
     _IRT_CTX[key] = {"snap": snap, "n": len(cur), "ts": now}
+    if st:
+        log("[快照] %s 重建：%s" % (key, _why))
     return snap
 
 ASK_JEALOUS = (
