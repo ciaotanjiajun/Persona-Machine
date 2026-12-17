@@ -459,13 +459,35 @@ def _silk毫秒(path):
         return 0
 
 
-def describe_voice(paths):
-    """收到的语音 → 一句话人话（时长 + 存哪了），供提示词用。
+def _语音转文字(message_id, 超时=20):
+    """让 QQ 那边把这条语音转成字（pttTrans）。拿不到就回空串，不猜内容。
+
+    转写是服务端异步推回来的（0x210/61），协议端 fetch_ptt_text 里在等，
+    这边给足超时（默认 20 秒，客户端那头等 8 秒）；失败/没这动作都当没听到。
+    """
+    if not message_id:
+        return ""
+    try:
+        from 通道.消息通道 import onebot_api
+        回 = onebot_api("fetch_ptt_text", timeout=int(超时), message_id=int(message_id))
+    except Exception as e:                        # noqa: BLE001
+        log("[语音] 转文字失败: %s" % e)
+        return ""
+    if not isinstance(回, dict) or 回.get("status") != "ok":
+        说明 = (回 or {}).get("message") if isinstance(回, dict) else ""
+        log("[语音] 转文字没成: %s" % (说明 or "协议端没给文字"))
+        return ""
+    return str((回.get("data") or {}).get("text") or "").strip()
+
+
+def describe_voice(paths, message_id=None):
+    """收到的语音 → 一句话人话（时长 + 存哪了 + 说了什么），供提示词用。
 
     以前 对话流程 一直在 import 这个函数，但 媒体处理 里从来没写过 —— 真收到
-    record 段也是 ImportError 被 except 吞掉。本机没有语音转文字，内容听不到就直说，
-    不猜她/他讲了什么。
+    record 段也是 ImportError 被 except 吞掉。后来补了时长；现在（2026-12-17）
+    语音转文字接通了：拿得到文字就原话给她看，拿不到就直说听不出内容，绝不瞎猜。
     """
+    文本 = _语音转文字(message_id) if message_id else ""
     句们 = []
     for 路 in (paths or []):
         毫秒 = _silk毫秒(路)
@@ -475,7 +497,8 @@ def describe_voice(paths):
             句们.append("收到一条语音（读不出时长），已存到本机：%s" % 路)
     if not 句们:
         return ""
-    return "；".join(句们) + "（这边没有语音转文字，听不到说的什么）"
+    尾 = ("；说的内容：%s" % 文本) if 文本 else "（转不成文字，听不出说的什么）"
+    return "；".join(句们) + 尾
 
 
 #### 看 B 站链接（走「连接」的哔哩哔哩协议端） ####

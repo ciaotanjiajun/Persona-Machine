@@ -384,7 +384,10 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
         saved_records = save_incoming_records(pre_key, collect_records(event.get("message")))
         if saved_records:
             from 核心.框架.媒体处理 import describe_voice
-            voice_note = describe_voice(saved_records)
+            # 转文字只有 QQ 协议端有（pttTrans）；别的平台别去调，省一次必然失败的请求
+            voice_note = describe_voice(
+                saved_records,
+                message_id=event.get("message_id") if str(event.get("平台") or "QQ") == "QQ" else None)
     except Exception as e:                        # noqa: BLE001
         log("[语音] 处理失败: %s" % e)
     # 记住"他刚发了条带图的"：很多人是先发图、再 @ 一下问她这是什么。
