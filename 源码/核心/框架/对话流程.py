@@ -155,6 +155,45 @@ def _截行(rows, budget):
     return "\n".join(rows[cut:])
 
 
+_GROUP_NOTE_CACHE = {}          # gid -> {"n": 已收行数, "text": 快照正文}
+
+
+def _群近况快照(gid, rows, budget):
+    """群近况做成「冻结快照」：大块只读，新消息另放小块。
+
+    为什么不把新行接在大块末尾：中转站/上游按「整条消息」缓存，
+    大块只要变一个字节，整块都不算命中。所以大块冻结，最新几句单独放
+    动态段（历史之后）；新行攒到 300 条或快照超过半小时才重建一次。
+    """
+    gid = str(gid)
+    budget = max(500, int(budget))
+    rows = [str(x) for x in (rows or []) if str(x).strip()]
+    snap = _GROUP_NOTE_CACHE.get(gid)
+    if snap is not None and snap["n"] > len(rows):
+        snap = None                                   # 行数变少（重启/重建），快照作废
+
+    def _take_recent():
+        used, cut = 0, len(rows)
+        for i in range(len(rows) - 1, -1, -1):
+            used += len(rows[i]) + 1
+            if used > budget:
+                cut = i + 1
+                break
+            cut = i
+        cut = max(0, cut)
+        return {"n": len(rows), "text": "\n".join(rows[cut:]), "ts": time.time()}
+
+    if snap is None:
+        snap = _take_recent()
+        _GROUP_NOTE_CACHE[gid] = snap
+    fresh = rows[snap["n"]:]
+    if len(fresh) >= 300 or (fresh and time.time() - snap["ts"] > 1800):
+        snap = _take_recent()                          # 重建这一轮会冷一下，之后重新暖
+        _GROUP_NOTE_CACHE[gid] = snap
+        fresh = []
+    return snap["text"], fresh
+
+
 def raw_有艾特(r):
     """原始消息里有没有 @（不管 @ 的是谁）——判断接否的两处提示都要用。
 
@@ -1193,6 +1232,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             _rule_keys += list(GROUP_RULE_KEYS)
         static_prompt = CFG.get("persona") + rules_prompt(*_rule_keys)
         # system_prompt 从这里开始只装「动态段」，最后放在历史之后
+        group_block = ""      # 群聊近况：单独放在历史之前，做成稳定前缀（见下）
         system_prompt = (
             "\n\n现在是%s，星期%s（%s）。"
             "涉及时间的问题就按这行说，别自己推算或编造；"
@@ -1318,20 +1358,17 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                                   "群里按大家在聊的说。")
             _群近况 = _ctx_text(event.get("group_id"))
             if _群近况:
-                # 群近况没有自己的配额：它和历史、和系统提示词**共用** 1M 的 80%。
-                # 把已经占掉的（历史 + 当前提示词）扣掉，剩下多少全给群近况——
-                # 不再有"最多占两成"这种额外上限。
+                # 群近况是整段提示词的大头（十几万字），不能每轮按「最近 N 行」重截：
+                # 开头每轮都往后滑，上一轮的前缀就整段作废。改成「冻结快照」，
+                # 新行另放动态段，并把大块并在静态 system 里（见 messages 组装），
+                # 这样上一轮发出去的整段群块能原样命中缓存。
                 _lines = _群近况.splitlines()
                 _room = _私聊剩余额度(key, static_prompt + system_prompt)
-                _ck = (str(event.get("group_id")), len(_lines), _room)
-                _cache = GROUP_CLIP_CACHE.get(str(event.get("group_id")))
-                if _cache and _cache[0] == _ck:
-                    _群近况 = _cache[1]                      # 同一批行数，直接复用
-                else:
-                    _群近况 = _截行(_lines, _room)
-                    GROUP_CLIP_CACHE[str(event.get("group_id"))] = (_ck, _群近况)
-                system_prompt += ("\n\n【群里最近在聊】先看懂这些再说话，别答非所问，也别重复别人说过的：\n"
-                                  + _群近况)
+                _群近况, _新行 = _群近况快照(event.get("group_id"), _lines, _room)
+                group_block = ("\n\n【群里最近在聊】先看懂这些再说话，别答非所问，也别重复别人说过的：\n"
+                               + _群近况)
+                if _新行:
+                    system_prompt += ("\n\n【群里刚刚又有人说】\n" + "\n".join(_新行))
             # 群聊里的分寸不写死：归学习层的 lessons 管（她从那边的样本里学）
             if at_blank:
                 system_prompt += (
@@ -1610,7 +1647,9 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         # 静态 system 在最前 → 历史 → 每轮都变的动态 system → 本轮 user。
         # 上游接受对话中间的 system 消息；这样「静态段 + 历史」才是稳定前缀，
         # 上一轮的缓存这轮能整段复用（动态段只影响尾巴那一小截）。
-        messages = [{"role": "system", "content": static_prompt}]
+        # 大块静态段 + 群近况冻结快照合成**同一条** system：上游按整条消息缓存，
+        # 分成两条连续 system 反而整块不命中。历史之后才是每轮变的动态段。
+        messages = [{"role": "system", "content": static_prompt + group_block}]
         messages += _hist
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})
@@ -1734,7 +1773,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             from 核心.框架.能力 import 取能力
             _rp = 取能力("记忆.record_prompt")
             if _rp:
-                _rp(key, static_prompt + system_prompt, messages)
+                _rp(key, static_prompt + group_block + system_prompt, messages)
         except Exception:                     # noqa: BLE001
             pass
         # 日程说她在忙：群里也一句打发，跟私聊同一处口径
