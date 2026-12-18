@@ -40,6 +40,29 @@ from . import 扩展接口 as _扩展接口
 停止超时 = 1.0
 内存上限MB = 1024
 
+# 「自己动手做一件事」的动作（刷空间顺手评论、发说说、自主冲浪）不是消息主链，
+# 等得起：一次里要 LLM 写一句 + 连发几条，中间还歇几秒，30 秒会半路认输、当成失败重排
+# （2026-12-18 17:55、19:55 的「宿主超时: 等回复 30.0s」都是 qzone_comment）。
+# 名单只放这类动作：读空气、取记忆这些主链上一个都不能放宽，卡住就得立刻报。
+活动动作 = frozenset((
+    "do_auto_qzone_comment", "do_auto_qzone", "do_auto_qzone_browse",
+    "do_auto_profile_like", "do_auto_bili", "do_auto_douyin", "do_auto_play",
+    "do_auto_greet",
+))
+
+
+def 调用时限(名):
+    """主进程等这一次插件调用最多多久（秒）。"""
+    if str(名) in 活动动作:
+        try:
+            from 核心.框架.运行状态 import CFG
+            v = float((CFG.get("框架") or {}).get("超时", {}).get("活动调用") or 0)
+            if v > 0:
+                return v
+        except Exception:                       # noqa: BLE001
+            pass
+    return 调用超时
+
 _宿主脚本 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "插件宿主.py")
 _源码根 = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -561,7 +584,7 @@ class 插件加载器:
         请求 = {"t": "rpc", "op": "扩展.调用", "名": str(名),
                "参数": [编引用(a, self.对象表, "") for a in 参数],
                "关键字": {k: 编引用(v, self.对象表, "") for k, v in 关键字.items()}}
-        回复 = 项.连接.请求(请求, 调用超时)
+        回复 = 项.连接.请求(请求, 调用时限(名))
         if not 回复.get("ok"):
             raise 远程异常(str(回复.get("错") or "扩展调用失败"))
         return 解(回复.get("值"), 项.连接)
