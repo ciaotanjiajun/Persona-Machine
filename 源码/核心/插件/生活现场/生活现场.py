@@ -314,8 +314,28 @@ def _goal_gid(text):
     return hashlib.md5(str(text).encode("utf-8")).hexdigest()
 
 
+def _素材上限():
+    """「目的提炼」一次摆给模型的素材上限（字）。
+
+    以前这里把 12 个群的全部近况（5.7 万行 / 158 万字）+ 全部记忆（8 万字）
+    原样塞成一条提示词：整包 180 万字，被 clip 硬砍到 27 万字才发出去。
+    每 45 分钟一次 = 一天 32 次 × 27 万字，又贵又容易撞上上游整包风控
+    （2026-12-18 查：116 次「判断」风控里 62 次就是这条大包）。
+    """
+    try:
+        return max(2000, int(cfg_get("生活现场.目的素材字数")))
+    except Exception as e:                             # noqa: BLE001
+        log("[目的] 读素材上限失败，按 30000 字走: %s" % e)
+        return 30000
+
+
 def _goal_materials():
-    """攒素材：只取现成的，不额外调用。"""
+    """攒素材：只取现成的，不额外调用。两路大料各按总上限的比例分，别整库倒。
+
+    - 记着的事：占四成，按条攒到上限为止；
+    - 群里刚在聊：占六成，**每群只取最近 20 行**（新的话才有用，旧的都是陈年流水）。
+    """
+    cap = _素材上限()
     bits = []
     try:
         life = (goal_block() or "").strip()
@@ -334,23 +354,32 @@ def _goal_materials():
     try:
         from 核心.框架.扩展接口 import 模块 as _扩展模块_329
         MEMORY = getattr(_扩展模块_329('记忆学习'), 'MEMORY')
-        rows = []
+        rows, used, m_cap = [], 0, int(cap * 0.4)
         for uid, items in list(MEMORY.items()):
             for it in (items or []):
                 t = str((it or {}).get("text") or "").strip()
-                if t:
-                    rows.append(t)
+                if not t:
+                    continue
+                if used + len(t) > m_cap:
+                    break
+                rows.append(t)
+                used += len(t) + 1
         if rows:
-            bits.append("记着的事：" + "；".join(rows[:]))
+            bits.append("记着的事：" + "；".join(rows))
     except Exception:                                  # noqa: BLE001
         pass
     try:
         from 核心.框架.运行状态 import GROUP_RECENT
-        tail = []
+        tail, used, g_cap = [], 0, int(cap * 0.6)
         for gid, lines in list(GROUP_RECENT.items()):
-            tail += [str(x) for x in list(lines)]
+            for x in list(lines)[-20:]:
+                s1 = str(x)
+                if used + len(s1) > g_cap:
+                    break
+                tail.append(s1)
+                used += len(s1) + 3
         if tail:
-            bits.append("群里刚在聊：" + " / ".join(tail[:]))
+            bits.append("群里刚在聊：" + " / ".join(tail))
     except Exception:                                  # noqa: BLE001
         pass
     return "\n".join("- " + b for b in bits)
