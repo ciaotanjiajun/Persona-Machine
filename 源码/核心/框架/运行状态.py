@@ -779,6 +779,11 @@ PARAMS_PATH = _machine_path("参数配置.yaml")   # 只剩基础节奏（线程
 # 网络配置**按人格分**（2026-11-23）：一个进程只伺候一个人格，端口/token/投递都是它自己的。
 NETWORK_PATH = _人格配置路径("网络配置.yaml")
 LOG_PATH = os.path.join(LOG_DIR, "bot.log")
+# 永久测试（`python3 核心/框架/测试*.py`）在同一个进程里直接调插件函数，插件里的
+# log() 会把测试故意造的假故障（「读素材上限失败」「读群近况上限失败」「探群友空间失败」…）
+# 写进生产 bot.log，看日志的人会当成线上出错。测试进程只打印、不落盘；
+# 线上进程（启动入口 / 插件宿主 / 控制台后端）argv[0] 不是测试脚本，照写不变。
+_是测试进程 = os.path.basename(sys.argv[0] or "").startswith("测试")
 
 from 核心.框架.配置加载 import (NETWORK_KEYS, 网络缺什么, Watcher, load as _load_cfg,
                           required_missing)
@@ -990,11 +995,12 @@ def log(msg):
     line = "%s %s" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg)
     _尾 = "〔%s%s〕" % (人格, ("｜" + 平台()) if 平台() else "")
     with _log_lock:
-        try:
-            with open(LOG_PATH, "a", encoding="utf-8") as f:
-                f.write(line + _尾 + "\n")
-        except Exception:
-            pass
+        if not _是测试进程:
+            try:
+                with open(LOG_PATH, "a", encoding="utf-8") as f:
+                    f.write(line + _尾 + "\n")
+            except Exception:
+                pass
         print(line + _尾, flush=True)
 
 # 配置缺项就地停住：宁可开不起来，也不要带着代码里的旧默认值悄悄跑。
