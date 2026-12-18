@@ -1092,6 +1092,32 @@ def 阶段_消息钩子(ctx: 消息上下文) -> bool:
     return True               # 没人接 → 继续走 LLM
 
 
+# 两次都没拿到正文时的兜底话术（硬编、不走模型 —— 接口挂了也得有回应）。
+# 2026-12-18：以前这里是一句死台词「唔……我刚卡了一下，你说的我记着呢。」，
+# bot.log 实锤 12-14 起念了 41 遍，群里时不时就冒一句「刚卡了一下」。
+# 改成从池子里挑一句最近没说过的；池子只放「没接住，请你再说一遍」这类话，
+# 不编「我记着呢」—— 风控时压根没读懂他刚才说啥，说记着是假的。
+兜底软话池 = (
+    "嗯？刚才那句我没接住，你再说一遍？",
+    "唔，我走神了一下，你刚说啥来着？",
+    "等等，我刚才没听清，再说一次？",
+    "哎，刚才那下脑子空了，你重说一遍？",
+    "啊……刚才那句我漏了，你再讲一次？",
+)
+
+
+def 兜底软话():
+    """挑一句最近没说过的兜底话；全撞车了（池子小）就随机来一句。"""
+    import random
+    try:
+        from 核心.框架.运行状态 import GLOBAL as _G
+        说过 = {str(x).strip() for x in (_G.get("said_recent") or [])}
+    except Exception:                            # noqa: BLE001
+        说过 = set()
+    候选 = [s for s in 兜底软话池 if s not in 说过] or list(兜底软话池)
+    return random.choice(候选)
+
+
 def 阶段_LLM回复(ctx: 消息上下文) -> bool:
     """LLM 回复：组装 system_prompt + 调 agent_turn + 分片发送。管线终点。"""
     脑 = _脑()
@@ -1821,11 +1847,13 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         reply, need_confirm = (agent_turn(messages, key, mtype, target_id,
                                           event.get("user_id"), goal=text) if use_agent
                                else (light_turn(messages, event.get("user_id")), False))
+        _被风控 = False
         try:                     # 接口风控原文/报错句不是她的话，当没答上来（重生成再走软话）
             from 核心.框架.对话大脑 import 是系统报错 as _是系统报错
             if _是系统报错(reply):
                 log("[生成] 接口回的是风控/报错原文，不当她的话发：「%s」" % str(reply)[:80])
                 reply = ""
+                _被风控 = True
         except Exception as e:                # noqa: BLE001
             log("[生成] 风控原文检查跳过: %s" % e)
         if not str(reply or "").strip():
@@ -1834,9 +1862,12 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             try:
                 from 核心.框架.能力 import 取能力
                 _compose = 取能力("情绪.compose", lambda *a, **k: '')
-                reply = _compose("刚才那句说空了。用一句话回他，short，"
-                                 "别提任何过程，直接说。", max_tokens=60,
-                                 context=messages[1:])
+                # 被风控挡的那次别让她复述刚才的话（复述多半再被挡一次）
+                _话 = ("刚才那句被接口挡了（不是你写的）。别复述上面的话，"
+                       "用一句很短的话随口接他。" if _被风控 else
+                       "刚才那句说空了。用一句话回他，short，"
+                       "别提任何过程，直接说。")
+                reply = _compose(_话, max_tokens=60, context=messages[1:])
                 from 核心.框架.对话大脑 import 是系统报错 as _是系统报错2
                 if _是系统报错2(reply):
                     log("[生成] 补的那句还是风控/报错原文：「%s」" % str(reply)[:80])
@@ -1848,8 +1879,9 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             # 还是空的：**也得说一句**。静默不回 = 他以为她压根不理人
             # （2026-12-01 私聊就是这么丢的：502 重试完还是空，整条咽回去）。
             # 这句是硬编的、不走模型 —— 接口挂了也得有回应。
-            log("[生成] 两次都没拿到正文，发一句软话收场（不静默）")
-            reply = "唔……我刚卡了一下，你说的我记着呢。"
+            # 2026-12-18：不再死念同一句（「我刚卡了一下」念了 41 遍），池子轮换。
+            reply = 兜底软话()
+            log("[生成] 两次都没拿到正文，发一句兜底软话收场（不静默）：%s" % reply)
         if not need_confirm:
             try:                 # 她有时候把「[图片]」当话写：那不是话，也发不出图
                 from 通道.消息通道 import strip_placeholders as _sp
