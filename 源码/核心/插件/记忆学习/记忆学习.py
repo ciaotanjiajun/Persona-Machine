@@ -445,8 +445,11 @@ def memory_prompt(qq, query=""):
     ranked = sorted(((i, sc * _src_w(items[i])) for i, sc in ranked),
                     key=lambda x: -x[1])
 
-    _cap = int(cfg_get("记忆学习.memory_max_chars") or 0)
-    cap = _cap if _cap > 0 else 10 ** 9        # 0 = 不限
+    # `memory_max_chars` 以前读进来就没人用了（0 = 不限），检索命中多少带多少，
+    # 每轮整包重发。现在当真正的总预算用：热层先占，剩下的按相关度一个个放进来，
+    # 放不下就停 —— 别让「想起十条」变成「十条全文」。
+    cap = int(cfg_get("记忆学习.memory_max_chars") or 0)      # 0 = 不限（老行为）
+    used = sum(len(str(p)) + 4 for p in parts)
     picked = []
     floor = float(cfg_get("记忆学习.记忆.相关阈值"))
     picked_items = []
@@ -456,9 +459,14 @@ def memory_prompt(qq, query=""):
         it = items[idx]
         if it["text"] in hot:                     # 热层里已经有了，别重复
             continue
+        _n = len(str(it.get("text") or "")) + 4
+        _dip = 0.3 if set(it.get("tags") or []) & {"owner", "permanent"} else 0.0
+        if cap > 0 and used + _n > cap + cap * _dip:
+            break                                 # 预算到了：相关度已排好，后面的更差
         touch(it)                                 # 退回原文 + 续命
         picked_items.append(it)
         picked.append(it)
+        used += _n
     # 日记叙事层：把检索到的条目编成叙事摘要，替代原文 bullet
     narrative = diary_layer([{"text": _slim(it.get("text"))} for it in picked_items])
     if narrative:
@@ -622,6 +630,11 @@ def hot_layer(memories, uid, days=None):
     每轮都注入这一段，保证她「一直记得这个人是谁、最近发生过什么」。
     """
     cap = int(cfg_get("记忆学习.记忆.热层字数")) or 10 ** 9        # 0 = 不限
+    # 总预算（记忆.max_chars，0 = 不限）：热层先吃六成，给下面的检索留四成。
+    # 以前只认热层字数这一档，热层配成 0（不限）就等于「所有记忆全量注入」。
+    _all = int(cfg_get("记忆学习.memory_max_chars") or 0)
+    if _all > 0:
+        cap = min(cap, max(500, int(_all * 0.6)))
     span = float(days if days is not None else cfg_get("记忆学习.记忆.摘要天数")) * 86400
     now = time.time()
     items = list(memories.get(str(uid)) or [])
