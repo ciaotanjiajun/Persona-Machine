@@ -507,16 +507,47 @@ def collect_records(message):
     return items
 
 
+def _是裸文件名(文):
+    """不是可直取地址（http/https/file/base64/绝对路径）的，就是裸文件名。"""
+    文 = str(文 or "")
+    return bool(文) and not 文.startswith(("http://", "https://", "file://", "base64://", "/"))
+
+
+def 补语音地址(名):
+    """裸文件名（<md5>.amr）→ 向协议端要 QQ 本机缓存路径。
+
+    QQ 客户端把语音写进本机缓存比消息事件晚约 1 秒（12-19 01:51:14 事件、
+    01:51:15.07 才落盘；12-18 20:32 那次也晚 0.9 秒），收消息那刻协议端
+    `_本机缓存地址` 查不到 → CQ 里只有裸文件名。事件当场拿不到，这里回头问
+    协议端 get_record_file（它自己短轮询等落盘，最多约 3 秒）。
+    """
+    回 = onebot_api("get_record_file", timeout=8, file=str(名))
+    数据 = 回.get("data") if isinstance(回, dict) else None
+    if isinstance(回, dict) and 回.get("status") == "ok" and isinstance(数据, dict):
+        址 = str(数据.get("url") or "")
+        if not 址 and 数据.get("path"):
+            址 = "file://" + str(数据["path"])
+        return 址
+    return ""
+
+
 def save_incoming_records(key, items):
     """语音落盘，返回本地路径列表。
 
     - `url=file://…` → QQ 已经存在本地了，直接用，不复制（省事又不占空间）
     - http 直链 → 下下来存到 media/<QQ>/Voices
-    - 裸文件名不是可取地址，直接报错跳过，不再向协议端反查
+    - 裸文件名（<md5>.amr）→ 向协议端 get_record_file 要本机缓存路径（等落盘），
+      真取不到只打一行「语音取不到」，不再刷「取媒体失败」
     """
     out = []
     for i, item in enumerate(items or [], 1):
         real = str(item.get("url") or item.get("file") or "")
+        if _是裸文件名(real):
+            址 = 补语音地址(real)
+            if not 址:
+                log("[媒体] 语音取不到：%s（本机缓存里也没有）" % real)
+                continue
+            real = 址
         if real.startswith("file://"):
             local = real[7:]
             if os.path.exists(local):
