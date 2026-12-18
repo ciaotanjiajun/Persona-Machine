@@ -12,7 +12,6 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../main.dart' show Look;
 import '../件.dart';
-import '../主题.dart';
 
 class ModelPage extends StatefulWidget {
   const ModelPage({super.key, required this.look});
@@ -283,22 +282,9 @@ class _ModelPageState extends State<ModelPage> {
             _modelField(),
             const SizedBox(height: 12),
             ListRow(label: '协议', value: '${prov['协议'] ?? 'OpenAI 兼容'}'),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                color: s.surfaceContainer,
-                borderRadius: BorderRadius.circular(Shape.md),
-              ),
-              child: Row(
-                children: [
-                  Text('密钥',
-                      style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
-                  const Spacer(),
-                  StatusPill(hasKey ? '已配置' : '未配置', level: hasKey ? 'on' : 'err'),
-                ],
-              ),
-            ),
+            const SizedBox(height: 12),
+            // 这把 key 是大脑自己的：跟地址、模型放一块，别让人去下面另一张卡里找
+            _inlineKey(key: 'brain_key', has: hasKey, s: s),
           ],
         ),
         const SizedBox(height: 12),
@@ -397,29 +383,66 @@ class _ModelPageState extends State<ModelPage> {
     );
   }
 
-  /// 密钥设置卡：/api/model 的 表[1]（密钥配置.yaml，机器级，各人格共用一份）。
+  /// 剩下的密钥卡：大脑/生图两把已经并进各自的服务商卡，这里只留搜索这类。
   /// 后端只回掩码（值字段已清空）——输入框留空＝不改，填了才往 /api/params 写。
   Widget _keyCard(ColorScheme s) {
+    const moved = {'brain_key', 'image_key'};
+    final rest = [
+      for (final f in _keyFields)
+        if (!moved.contains('${f['键'] ?? ''}')) f,
+    ];
+    if (rest.isEmpty) return const SizedBox.shrink();
+    final onlySearch = rest.length == 1 && '${rest.first['键'] ?? ''}' == 'search_key';
     return CardBox(
-      title: '密钥设置',
+      title: onlySearch ? '搜索密钥' : '其他密钥',
       children: [
-        Text('密钥是机器级的，各人格共用一份。留空＝不改；只写填过的字段。',
+        Text(
+            onlySearch
+                ? '官方搜索/抓取用的 key，机器级、各人格共用；对话走中转站时可以先不填。留空＝不改。'
+                : '密钥是机器级的，各人格共用一份。留空＝不改；只写填过的字段。',
             style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
         const SizedBox(height: 10),
-        if (_keyFields.isEmpty)
-          const EmptyState('没有密钥字段')
-        else
-          for (final f in _keyFields) ...[
-            TextField(
-              controller: _keyCtrls['${f['路径'] ?? ''}'],
-              onChanged: (_) => _edit(() {}),
-              decoration: InputDecoration(
-                labelText: '${f['名'] ?? f['键'] ?? f['路径'] ?? ''}',
-                hintText: _keyHint(f),
-              ),
+        for (final f in rest) ...[
+          TextField(
+            controller: _keyCtrls['${f['路径'] ?? ''}'],
+            onChanged: (_) => _edit(() {}),
+            decoration: InputDecoration(
+              labelText: '${f['名'] ?? f['键'] ?? f['路径'] ?? ''}',
+              hintText: _keyHint(f),
             ),
-            const SizedBox(height: 12),
-          ],
+          ),
+          const SizedBox(height: 12),
+        ],
+      ],
+    );
+  }
+
+  /// 某把机器级密钥的输入框，直接放进它对应的服务商卡里
+  /// （大脑=brain_key / 生图=image_key）。留空＝不改，后端只给掩码、不回真值。
+  Widget _inlineKey({required String key, required bool has, required ColorScheme s}) {
+    Map<String, dynamic>? hit;
+    for (final f in _keyFields) {
+      if ('${f['键'] ?? ''}' == key) {
+        hit = f;
+        break;
+      }
+    }
+    final f = hit;
+    if (f == null) {
+      return Text('密钥字段没拿到（$key）',
+          style: TextStyle(fontSize: 12, color: s.onSurfaceVariant));
+    }
+    return Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: _keyCtrls['${f['路径'] ?? ''}'],
+            onChanged: (_) => _edit(() {}),
+            decoration: InputDecoration(labelText: '密钥', hintText: _keyHint(f)),
+          ),
+        ),
+        const SizedBox(width: 8),
+        StatusPill(has ? '已配置' : '未配置', level: has ? 'on' : 'err'),
       ],
     );
   }
@@ -555,26 +578,13 @@ class _ModelPageState extends State<ModelPage> {
           const SizedBox(height: 8),
           ListRow(label: '出图尺寸', value: _imgSize),
         ],
-        const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-          decoration: BoxDecoration(
-            color: s.surfaceContainer,
-            borderRadius: BorderRadius.circular(Shape.md),
-          ),
-          child: Row(
-            children: [
-              Text('密钥', style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
-              const Spacer(),
-              StatusPill(_imgHasKey ? '已配置' : '未配置',
-                  level: _imgHasKey ? 'on' : 'err'),
-            ],
-          ),
-        ),
+        const SizedBox(height: 12),
+        // 生图自己的 key（image_key）也归这张卡：地址、模型、密钥一眼凑齐
+        _inlineKey(key: 'image_key', has: _imgHasKey, s: s),
         const SizedBox(height: 8),
         Text(
             _imgHasFile
-                ? '密钥在下面「密钥设置」里改（image_key）；尺寸和开关在「插件扩展」页。'
+                ? '尺寸和开关在「插件扩展」页；上面这把就是生图用的 image_key。'
                 : '这个人格还没有 网络梗库.yaml，生图配置存不了。',
             style: TextStyle(fontSize: 12, height: 1.5, color: s.onSurfaceVariant)),
       ],
