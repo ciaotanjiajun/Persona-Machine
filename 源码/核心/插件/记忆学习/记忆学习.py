@@ -2055,6 +2055,128 @@ def _apply_reflection(doc, rows, data):
     return done
 
 
+def _修未转义引号(s):
+    """JSON 字符串里直接写 ASCII 双引号（如 （如"睡觉叫得吃"））会把 JSON 截断。
+
+    逐字符扫：字符串内看到 `"`，看它后面跟着的是不是合法的 JSON 结构——
+    闭合引号后面只能是 `:` / `,` / `}` / `]` / 结尾，且 `:`/`,` 后面还要接得上
+    合法的 JSON 下一个 token；否则就是正文里的引号，转义成 `\\"`。
+    """
+    out = []
+    in_str = False
+    esc = False
+    i, n = 0, len(s)
+
+    def 下一非空(k):
+        while k < n and s[k] in " \t\r\n":
+            k += 1
+        return k
+
+    while i < n:
+        ch = s[i]
+        if not in_str:
+            out.append(ch)
+            if ch == '"':
+                in_str = True
+            i += 1
+            continue
+        if esc:
+            out.append(ch)
+            esc = False
+            i += 1
+            continue
+        if ch == "\\":
+            out.append(ch)
+            esc = True
+            i += 1
+            continue
+        if ch == '"':
+            j = 下一非空(i + 1)
+            nxt = s[j] if j < n else ""
+            闭合 = False
+            if nxt == "":
+                闭合 = True
+            elif nxt == ":":
+                k = 下一非空(j + 1)
+                闭合 = k < n and s[k] in '"{}[-0123456789tfn'
+            elif nxt == ",":
+                k = 下一非空(j + 1)
+                闭合 = k >= n or s[k] in '"{}[]-0123456789tfn'
+            elif nxt in "}]":
+                闭合 = True
+            if 闭合:
+                out.append(ch)
+                in_str = False
+            else:
+                out.append('\\"')
+            i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _去尾逗号(s):
+    """去掉对象/数组末尾多余的逗号（`{"a":1,}` / `[1,2,]`），字符串里的不动。"""
+    out = []
+    in_str = False
+    esc = False
+    i, n = 0, len(s)
+    while i < n:
+        ch = s[i]
+        if in_str:
+            out.append(ch)
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            i += 1
+            continue
+        if ch == '"':
+            in_str = True
+            out.append(ch)
+            i += 1
+            continue
+        if ch == ",":
+            j = i + 1
+            while j < n and s[j] in " \t\r\n":
+                j += 1
+            if j < n and s[j] in "}]":
+                i += 1
+                continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _解析总结JSON(raw):
+    """解析学习总结回的 JSON；只修「未转义引号 / 尾逗号 / JSON 后附说明」三类噪声。
+
+    真实失败样（12-18 22:37 /tmp/learn_raw.txt）：
+      "knowledge": ["得吃=发生性关系的网络黑话（如"睡觉叫得吃"）"]
+    模型把中文里的引号直接写成 ASCII `"`，标准 json 报 Expecting ',' delimiter；
+    有的回合还会在 JSON 后面追加一段「> **meta note**…」。不听模型解释格式，
+    但也不因一个引号把整轮经验都丢掉。解析不了返回 None。
+    """
+    text = str(raw or "").strip()
+    if not text:
+        return None
+    start = text.find("{")
+    if start < 0:
+        return None
+    body = text[start:]
+    for 候选 in (body, _修未转义引号(body), _去尾逗号(_修未转义引号(body))):
+        try:
+            obj, _ = json.JSONDecoder(strict=False).raw_decode(候选)
+        except Exception:                       # noqa: BLE001
+            continue
+        if isinstance(obj, dict):
+            return obj
+    return None
+
+
 def summarize(force=False):
     """让模型读最近的样本，写成经验。返回新经验条数。"""
     if not enabled():
@@ -2145,24 +2267,23 @@ def summarize(force=False):
         '"drop": [{"idx": 6, "why": "被什么推翻"}], '
         '"add": [{"text": "新学到的一条", "纠正": true}, '
         '{"text": "普通观察来的新经验", "纠正": false}], '
-        '"knowledge": ["词=意思"]}')
+        '"knowledge": ["词=意思"]}'
+        "\n（字符串里要引用原话请用「」；输出完 JSON 立刻停，不要再写 meta note 之类的说明。）")
 
     try:
         # 300 个 token 装不下 revise/merge 的 JSON，会被截断在那里解析失败——
         # 以前就是静默 return 0，样本堆了 200 多条一条经验都没更新。
-        raw = llm_quick(prompt, max_tokens=2000, temperature=0.6) or ""
+        # 2000 也可能装不下多字段的 revise/merge（16:53 那次 1530 字仍截断），给足 4000。
+        raw = llm_quick(prompt, max_tokens=4000, temperature=0.6) or ""
     except Exception as e:                        # noqa: BLE001
         log("[学习] 总结失败: %s" % e)
         return 0
 
-    import re
-    match = re.search(r"\{.*\}", raw, re.S)
-    if not match:
+    if "{" not in raw:
         log("[学习] 总结输出不是 JSON: %s" % raw[:200])
         return 0
-    try:
-        data = json.loads(match.group(0))
-    except Exception:
+    data = _解析总结JSON(raw)
+    if data is None:
         # 解析不了就把原样记下来：以前这里静默 return 0，样本一直堆着没人知道为什么
         try:
             open("/tmp/learn_raw.txt", "w", encoding="utf-8").write(raw)
