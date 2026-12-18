@@ -135,6 +135,27 @@ def _私聊剩余额度(key, system_prompt):
         return 4000
 
 
+def _群近况上限(剩余):
+    """群近况自己的上限（字）。
+
+    群近况是整段提示词的大头（十几万字、六成），而它又是**每次请求都全量
+    重发**的一块；上游按整条消息做内容审核，包越大越容易被整包挡下来
+    （12-15 起主回复包涨到 16-20 万 token，风控率从 15% 翻到 30-40%）。
+    所以给它单独一道闸：配了 `context_group_chars` 就按它，
+    没配就退回老行为（只用剩余额度，等于不额外限制）。
+    """
+    try:
+        from 核心.框架.能力 import 取能力
+        _g = 取能力("记忆.group_chars")
+        if _g:
+            _v = int(_g()) if callable(_g) else int(_g)
+            if _v > 0:                            # 0 / 留空 = 不额外限制
+                return min(max(2000, _v), max(2000, int(剩余)))
+    except Exception as e:                        # noqa: BLE001
+        _脑().log("[上下文] 读群近况上限失败，按剩余额度 %s 走: %s" % (剩余, e))
+    return 剩余
+
+
 def _截行(rows, budget):
     """把一串行截到预算内，只留最近的那一截（自己算，不指望能力装没装）。"""
     rows = [str(x) for x in (rows or []) if str(x).strip()]
@@ -207,14 +228,45 @@ def _群近况快照(gid, rows, budget):
                 break
             cut = i
         cut = max(0, cut)
-        return {"n": len(rows), "text": "\n".join(rows[cut:]), "ts": time.time()}
+        if cut >= len(rows) and rows:
+            # 最后一行本身就超预算：至少要留这一行，交给 _按上限收 去截。
+            # （以前这里返回空串，_按上限收 见「没超」就放行 → 整块群近况变空）
+            cut = len(rows) - 1
+        return {"n": len(rows), "text": "\n".join(rows[cut:]), "ts": time.time(),
+                "budget": budget}
+
+    def _按上限收(text, n):
+        """按行截不住就按句截、再不行按字截 —— 上限是硬的。
+
+        一行可能就几万字（转发记录、长段复制），只按行截会出现「只留 1 行
+        还超上限」，上限形同虚设。这里保证结果一定不超过 budget：
+        先留尾巴（最新的话在最后），再往回退到断点。
+        """
+        if len(text) <= budget:
+            return {"n": n, "text": text, "ts": time.time(), "budget": budget}
+        tail = text[-budget:]
+        cut = max(tail.find("\n"), tail.find("。"), tail.find("！"), tail.find("？"))
+        if cut > budget // 2:
+            tail = tail[cut + 1:]
+        elif "\n" in tail:
+            tail = tail.split("\n", 1)[1]
+        elif cut >= 0:
+            tail = tail[cut + 1:]                     # 断句符后面接上
+        _脑().log("[上下文] 群近况整段超限（%d 字 / 上限 %d），留最新 %d 字"
+                  % (len(text), budget, len(tail)))
+        return {"n": n, "text": tail, "ts": time.time(), "budget": budget}
 
     if snap is None:
-        snap = _take_recent()
+        snap = _按上限收(_take_recent()["text"], len(rows))
         _GROUP_NOTE_CACHE[gid] = snap
+    elif snap.get("budget", budget) > budget:
+        # 上限调小了（改配置不用重启）：按新上限重来一遍
+        snap = _按上限收(_take_recent()["text"], len(rows))
+        _GROUP_NOTE_CACHE[gid] = snap
+        return snap["text"], []
     fresh = rows[snap["n"]:]
     if len(fresh) >= 300 or (fresh and time.time() - snap["ts"] > 1800):
-        snap = _take_recent()                          # 重建这一轮会冷一下，之后重新暖
+        snap = _按上限收(_take_recent()["text"], len(rows))   # 重建这一轮会冷一下，之后重新暖
         _GROUP_NOTE_CACHE[gid] = snap
         fresh = []
     return snap["text"], fresh
@@ -1395,7 +1447,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                 # 新行另放动态段，并把大块并在静态 system 里（见 messages 组装），
                 # 这样上一轮发出去的整段群块能原样命中缓存。
                 _lines = _群近况.splitlines()
-                _room = _私聊剩余额度(key, static_prompt + system_prompt)
+                _room = _群近况上限(_私聊剩余额度(key, static_prompt + system_prompt))
                 _群近况, _新行 = _群近况快照(event.get("group_id"), _lines, _room)
                 group_block = ("\n\n【群里最近在聊】先看懂这些再说话，别答非所问，也别重复别人说过的：\n"
                                + _群近况)
