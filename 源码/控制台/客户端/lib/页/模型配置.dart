@@ -35,6 +35,7 @@ class _ModelPageState extends State<ModelPage> {
   final _addrCtrl = TextEditingController();
   final _maxCtrl = TextEditingController();
   final _ctxCtrl = TextEditingController();
+  final _grpCtrl = TextEditingController();
   String _model = '';
   double _temp = 0.8;
   String _thinking = 'auto';
@@ -45,6 +46,7 @@ class _ModelPageState extends State<ModelPage> {
   String _tempPath = '模型.temperature';
   String _maxPath = '模型.max_tokens';
   String _ctxPath = 'context_window_tokens';
+  String _grpPath = 'context_group_chars';
   String _thinkPath = '模型.thinking';
 
   // 拉到手的原值：改没改跟它比，只把动过的发上去
@@ -53,6 +55,7 @@ class _ModelPageState extends State<ModelPage> {
   String _initTemp = '0.8';
   String _initMax = '';
   String _initCtx = '';
+  String _initGrp = '';
   String _initThink = 'auto';
 
   // 模型下拉候选（GET /api/model/models，点「拉取」才去拉）
@@ -97,6 +100,7 @@ class _ModelPageState extends State<ModelPage> {
     _imgAddrCtrl.dispose();
     _maxCtrl.dispose();
     _ctxCtrl.dispose();
+    _grpCtrl.dispose();
     for (final c in _keyCtrls.values) {
       c.dispose();
     }
@@ -162,6 +166,7 @@ class _ModelPageState extends State<ModelPage> {
     _tempPath = _findPath(fields, 'temperature', _tempPath);
     _maxPath = _findPath(fields, 'max_tokens', _maxPath);
     _ctxPath = _findPath(fields, 'context_window_tokens', _ctxPath);
+    _grpPath = _findPath(fields, 'context_group_chars', _grpPath);
     _thinkPath = _findPath(fields, 'thinking', _thinkPath);
 
     // 上下文那段在「模型」段外，摘要里是空的 —— 以字段表里的真值为准
@@ -171,10 +176,12 @@ class _ModelPageState extends State<ModelPage> {
     final maxS = _fieldVal(fields, _maxPath) ?? '${sum['回复上限'] ?? ''}';
     final ctxS = _fieldVal(fields, _ctxPath) ?? '${sum['上下文'] ?? ''}';
     final thinkS = _fieldVal(fields, _thinkPath) ?? '${sum['思考'] ?? ''}';
+    final grpS = _fieldVal(fields, _grpPath) ?? '';
 
     _setText(_addrCtrl, addr);
     _setText(_maxCtrl, maxS);
     _setText(_ctxCtrl, ctxS);
+    _setText(_grpCtrl, grpS);
     _model = model;
     _temp = double.tryParse(tempS) ?? 0.8;
     _thinking = _normThink(thinkS);
@@ -183,6 +190,7 @@ class _ModelPageState extends State<ModelPage> {
     _initTemp = _fmtTemp(_temp);
     _initMax = maxS.trim();
     _initCtx = ctxS.trim();
+    _initGrp = grpS.trim();
     _initThink = _normThink(thinkS);
     // 密钥字段：后端不回真值（只给掩码），框里从来是空 → 留空＝不改
     _keyFields = keyFields;
@@ -333,6 +341,15 @@ class _ModelPageState extends State<ModelPage> {
             TextField(
               controller: _ctxCtrl,
               decoration: const InputDecoration(labelText: '上下文', hintText: '留空不改'),
+              keyboardType: TextInputType.number,
+              onChanged: (_) => _edit(() {}),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _grpCtrl,
+              decoration: const InputDecoration(
+                  labelText: '群聊预算',
+                  hintText: '群近况最多多少字，留空不限'),
               keyboardType: TextInputType.number,
               onChanged: (_) => _edit(() {}),
             ),
@@ -625,6 +642,12 @@ class _ModelPageState extends State<ModelPage> {
     // 上下文清空 = 不改（空串进不了整数格），要清就去改文件
     if (ctxS.isNotEmpty && ctxS != _initCtx) changed[_ctxPath] = ctxS;
     if (_thinking != _initThink) changed[_thinkPath] = _thinking;
+    // 群聊预算：清空 = 不额外限制。空串得能写回去，所以跟别的字段不一样，
+    // 只在「原标题非空」时才发空值（从没填过的老配置不凭空加一行）
+    final grpS = _grpCtrl.text.trim();
+    if (grpS != _initGrp && (grpS.isNotEmpty || _initGrp.isNotEmpty)) {
+      changed[_grpPath] = grpS;
+    }
 
     // 生图那份改动：写回 网络梗库.yaml（跟大脑不是一个文件、也不是一个服务商）
     final imgChanged = <String, dynamic>{};

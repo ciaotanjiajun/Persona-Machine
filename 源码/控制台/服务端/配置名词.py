@@ -476,6 +476,8 @@ _四字名 = {
     "网络梗库.主动.proactive_gate": "主动开口",
     # 模型配置.yaml 的字符预算（记忆检索用；不填就按模型窗口算）
     "context_budget_chars": "字符预算",
+    # 群近况单独上限（任务112）；留空＝不额外限制
+    "context_group_chars": "群聊预算",
 }
 路径名.update(_四字名)
 
@@ -528,6 +530,7 @@ _四字名 = {
     "temperature": "采样温度", "thinking": "思考开关", "quick_thinking": "判定思考",
     "context_window_tokens": "窗口上限", "context_warn_ratio": "压缩阈值",
     "context_messages": "携带条数", "trigger_prefix": "触发前缀",
+    "context_group_chars": "群聊预算",
     # 平台专属（照 AstrBot 的 platform_specific）：某一家独有的事
     "平台专属.抖音.split": "抖音也分条",
     "auto_accept_friend": "自动同意好友", "cooldown_minutes": "冷却 分钟",
