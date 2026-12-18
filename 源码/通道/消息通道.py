@@ -914,34 +914,52 @@ def _mark_quote(kind, target_id):
 #   端点要是也把她的话上报回来，同一句话、同一个去处、一分钟内，认出来就不再记第二遍。
 _我发过 = collections.deque(maxlen=200)
 
+_CQ_RE = re.compile(r"\[CQ:[^\]]*\]")
+
+
+def _剥CQ(s):
+    """归一成「只留字」：去 CQ 码、空白、标点 —— 比「是不是同一句话」时别被
+    引用段、换行、逗号绊住（分片和整条常常只差标点）。"""
+    return re.sub(r"[^0-9A-Za-z\u4e00-\u9fff]+", "", _CQ_RE.sub("", str(s or "")))
+
 
 def 自己发过的(kind, chat, text):
     """这句话是不是刚由「发送」那一路记过档了（端点重复上报时用来去重）。
 
     **按号认**：两个号在同一个群里说同一句话，不能算「我已经记过了」。
+
+    2026-12-18：还要认「**分片**」。`_archive_mine` 记的是整条（「哈？ 谁跟你说的…」），
+    端点按气泡上报的是「哈？」「谁跟你说的…」两块 —— 以前逐字比对认不出来，
+    一条回复就进档三次，派生出的历史是「她说同一句话说了三遍」，
+    群近况里也全是这种复读，模型照着学，接话就前言不搭后语。
+    现在：气泡是整条的一部分（去 CQ、去空白后包含）也算记过了。
     """
-    文 = str(text or "")
+    文 = _剥CQ(text)
     if not 文:
         return False
     号 = 我的号()
     现在 = time.time()
-    while _我发过 and 现在 - _我发过[0][4] > 60:
+    while _我发过 and 现在 - _我发过[0][4] > 120:
         _我发过.popleft()
-    return any(项[0] == kind and 项[1] == str(chat) and 项[2] == 文
-               and 项[3] == 号 for 项 in _我发过)
+    for 项 in _我发过:
+        if 项[0] != kind or 项[1] != str(chat) or 项[3] != 号:
+            continue
+        if 文 == 项[2] or 文 in 项[2]:
+            return True
+    return False
 
 
 def _archive_mine(kind, target_id, text):
     """她自己发出去的话留一份档（整条记一次，不按分片记）。
 
     这里**总是**记：发送是唯一确定的一手。端点要是也上报一遍，
-    那边会拿 自己发过的() 认出来（同一句、同一去处、一分钟内），不记第二遍。
+    那边会拿 自己发过的() 认出来（同一句、同一去处、两分钟内），不记第二遍。
     """
     try:
         from 核心.框架.聊天档案 import record as _record
         _record(kind, "我", str(text), me=True, chat=str(target_id),
                 uid=str(target_id))
-        _我发过.append((kind, str(target_id), str(text), 我的号(), time.time()))
+        _我发过.append((kind, str(target_id), _剥CQ(text), 我的号(), time.time()))
     except Exception:                             # noqa: BLE001
         pass
 
