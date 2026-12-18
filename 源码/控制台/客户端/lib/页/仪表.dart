@@ -196,8 +196,11 @@ class _OverviewPageState extends State<OverviewPage> {
 
   /// 一个端点：名号 + 在线/通畅药丸 + 键值
   Widget _endpoint(Map<dynamic, dynamic> e) {
-    final online = e['在线'] == true;
+    final onlineRaw = e['在线'];
+    final online = onlineRaw == true;
+    final onlineKnown = onlineRaw != null;
     final healthy = e['健康'] == true;
+    final reply = '${e['回话'] ?? ''}'.trim();
     final cnt = (e['收包'] as Map?) ?? {};
     final platform = (e['平台'] ?? '').toString();
     final uin = (e['uin'] ?? '').toString();
@@ -227,13 +230,22 @@ class _OverviewPageState extends State<OverviewPage> {
                     style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
               ),
               const SizedBox(width: 8),
-              StatusPill(online ? '在线' : '离线', level: online ? 'on' : 'err'),
-              const SizedBox(width: 6),
-              if (healthy)
-                const StatusPill('通畅', level: 'on')
-              else
-                StatusPill('${e['回话'] ?? ''}'.isEmpty ? '没回话' : '${e['回话']}',
-                    level: 'warn'),
+              StatusPill(
+                  online ? '在线' : (onlineKnown ? '离线' : '在线未知'),
+                  level: online ? 'on' : (onlineKnown ? 'err' : '')),
+              // 在线才谈通畅；离线已经说明问题，别再挂一颗「异常」跟它打架。
+              if (online) ...[
+                const SizedBox(width: 6),
+                // 跟连接控制台（:8000 概览）同一套口径：只回 ok 不等于通道健康
+                // （B站/抖音是轮询，轮询断了但端点进程还活着），别把原始 ok 画成药丸。
+                if (healthy)
+                  const StatusPill('通畅', level: 'on')
+                else if (reply.isEmpty)
+                  const StatusPill('不健康', level: 'warn')
+                else
+                  StatusPill(reply.contains('没回话') ? '协议端没响应' : '异常',
+                      level: 'warn'),
+              ],
             ],
           ),
           KvGrid(pairs: [
@@ -246,6 +258,7 @@ class _OverviewPageState extends State<OverviewPage> {
             ['收流', fmtSize(cnt['收到字节'])],
             ['发流', fmtSize(cnt['发出字节'])],
             ['上收', e['距上次收包'] == null ? '—' : '${_dur(e['距上次收包'])}前'],
+            if (!healthy && reply.isNotEmpty && reply != 'ok') ['回话', reply],
           ]),
         ],
       ),
