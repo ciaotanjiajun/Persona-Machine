@@ -1175,10 +1175,27 @@ def note_group_message(gid, nickname, text, uid=""):
     # 群近况不单独落盘：它是 对话/群聊全档 按群聚合的视图，开机重建即可
 
 
+def _平文本(s):
+    """归一成「只留字」：去 CQ 码、空白、标点 —— 判断两行是不是同一句用（分片 vs 整条）。
+
+    标点也得去掉：分片是「这我哪知道」「你直接问胡萝卜牢猫去」，
+    整条是「这我哪知道，你直接问胡萝卜牢猫去，我又没盯着那猫。」——
+    留着逗号就认不出是同一句，历史里会重复三遍。
+    """
+    import re as _re
+    _t = _re.sub(r"\[CQ:[^\]]*\]", "", str(s or ""))
+    return _re.sub(r"[^0-9A-Za-z\u4e00-\u9fff]+", "", _t)
+
+
 def load_group_recent():
     """开机把群近况重建出来：**只从 对话/群聊全档 这一份存档来**。
 
     群近况本来是从群消息切出来的视图，不再单独存一份（避免两个真相）。
+
+    2026-12-18：一条回复以前会被记三遍（引用气泡 / 第二个气泡 / 整条），
+    群近况里就出现「我：哈？」「我：谁跟你说的…」「我：哈？ 谁跟你说的…」，
+    模型读到自己复读三遍，接话也跟着前言不搭后语。这里把同一串
+    （她连发、间隔 ≤120s）里被整条包含的分片去掉，只留最长的那条。
     """
     size = GROUP_KEEP
     try:
@@ -1190,18 +1207,45 @@ def load_group_recent():
     if not rows:
         return
     GROUP_RECENT.clear()
+    _收 = {}                                      # gid -> [(行, 平文, 时间, 是我说的)]
+    _丢 = {}                                      # gid -> 丢掉的分片条数
     for it in rows:
         gid = str(it.get("chat") or "")
         if not gid:
             continue
         uid = str(it.get("uid") or "")
-        who = "我" if it.get("me") else (("QQ%s" % uid) if uid else "一位群友")
-        d = GROUP_RECENT.get(gid)
-        if d is None or d.maxlen != size:
-            d = GROUP_RECENT[gid] = deque(list(d or []), maxlen=size)
-        d.append("%s：%s" % (who, str(it.get("text") or "")))
+        me = bool(it.get("me"))
+        who = "我" if me else (("QQ%s" % uid) if uid else "一位群友")
+        _text = str(it.get("text") or "")
+        try:
+            _ts = float(it.get("ts") or 0)
+        except (TypeError, ValueError):
+            _ts = 0.0
+        _平 = _平文本(_text)
+        _列 = _收.setdefault(gid, [])
+        if me and _列 and _列[-1][3]:
+            # 往回找同一串：她连着发、每两行间隔不超过 120 秒
+            j = len(_列)
+            while j > 0 and _列[j - 1][3] and abs(_ts - _列[j - 1][2]) <= 120:
+                j -= 1
+            _串 = _列[j:]
+            if _平 and any(_平 and _平 in x[1] for x in _串):
+                _丢[gid] = _丢.get(gid, 0) + 1
+                continue                          # 分片已经被整条盖过了
+            if any(x[1] and x[1] in _平 for x in _串):
+                del _列[j:]                       # 整条到了：把那几个分片换掉
+                _丢[gid] = _丢.get(gid, 0) + len(_串)
+        _列.append(("%s：%s" % (who, _text), _平, _ts, me))
+    for gid, 列 in _收.items():
+        _行 = [x[0] for x in 列]
+        if size:
+            _行 = _行[-size:]
+        GROUP_RECENT[gid] = deque(_行, maxlen=size)
     log("[群聊] 从群聊全档重建 %d 个群的近况（共 %d 行）"
         % (len(GROUP_RECENT), sum(len(v) for v in GROUP_RECENT.values())))
+    _共丢 = sum(_丢.values())
+    if _共丢:
+        log("[群聊] 自有回复的重复分片去掉 %d 条（一条回复以前记三遍）" % _共丢)
     # 名单以协议端为准（get_group_member_list，含群名片）；全档里的昵称只是垫底。
     # 不能同步拉：协议端超时时每群 30s，12 个群能把启动拖 6 分钟（8080 期间不监听）。
     def _补群成员():
@@ -1666,7 +1710,19 @@ def rebuild_sessions():
             last_ts = LAST_ME_TS.get(key) or 0.0
             if (hist and hist[-1].get("role") == "assistant"
                     and last_ts and (ts - last_ts) <= 120):
-                hist[-1]["content"] = str(hist[-1].get("content") or "") + "\n" + text
+                # 同一条回复以前会被记三遍（引用气泡 / 第二个气泡 / 整条）：
+                # 并进来之前先看这句是不是已经在那条里了 —— 不是的话她会
+                # 「一句话说三遍」，模型照着这个上下文接话就前言不搭后语。
+                _旧 = str(hist[-1].get("content") or "")
+                _平新, _平旧 = _平文本(text), _平文本(_旧)
+                if _平新 and _平新 in _平旧:
+                    LAST_ME_TS[key] = ts
+                    continue
+                if _平旧 and _平旧 in _平新:
+                    hist[-1]["content"] = text        # 整条到了，把刚才那几个分片换掉
+                    LAST_ME_TS[key] = ts
+                    continue
+                hist[-1]["content"] = _旧 + "\n" + text
             else:
                 hist.append({"role": "assistant", "content": text})
             LAST_ME_TS[key] = ts
