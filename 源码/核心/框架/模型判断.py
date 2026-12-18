@@ -6,8 +6,7 @@
   - 所有判断都写日志，方便回溯她「为什么这么做」。
 """
 
-import json
-
+from 核心.框架.宽松JSON import 解析JSON对象
 from 核心.框架.运行状态 import log, persona_name
 
 ASK_WANT_PIC = (
@@ -19,17 +18,16 @@ ASK_WANT_PIC = (
 )
 
 def _extract_json(text):
-    """模型按约定只回一个 JSON 对象；不是 JSON 就当它没答——不替它补、不替它找。"""
-    if not text:
-        return None
-    try:
-        data = json.loads(str(text).strip())
-    except Exception:
-        return None
-    return data if isinstance(data, dict) else None
+    """模型按约定只回一个 JSON 对象；不是对象就当它没答，不补字段、不改语义。
+
+    真实回包偶尔带格式噪声：```json 代码围栏（12-19 02:58 目的提炼整轮被丢）、
+    内嵌 ASCII 引号、尾逗号、JSON 后多一个 } / 反引号 / 说明——交给共享的
+    宽松JSON 只修这些噪声；被 max_tokens 截断的半截 JSON 修不了，仍返回 None。
+    """
+    return 解析JSON对象(text)
 
 
-def _query(instruction, format_hint, max_tokens=120):
+def _query(instruction, format_hint, max_tokens=300):
     """问模型要一个 JSON 结论；失败返回 None。"""
     try:
         from 核心.框架.对话大脑 import llm_quick          # 延迟导入，避免循环
@@ -60,8 +58,12 @@ def _query(instruction, format_hint, max_tokens=120):
     return data
 
 
-def ask(instruction, max_tokens=120):
-    """问模型一个"做不做"的问题；失败返回 None。"""
+def ask(instruction, max_tokens=300):
+    """问模型一个"做不做"的问题；失败返回 None。
+
+    max_tokens 300：do/reason/extra（配图画面的描述）常超过 120 token，
+    12-17～12-18 有 6 次写到一半被截断（半截 JSON 解析不了，整轮白丢）。
+    """
     return _query(instruction,
                   '{"do": true 或 false, "reason": "一句话", "extra": "可选"}',
                   max_tokens)
@@ -86,7 +88,7 @@ def should_reply(kind, sit, text, extra=""):
         % (persona_name(), scene, sit.get("mood"), sit.get("activity") or "发呆",
            where, str(text or "").replace("\n", " "), extra))
 
-    data = ask(instruction, max_tokens=120)
+    data = ask(instruction, max_tokens=300)
     if not data or "do" not in data:
         return None, "模型不可用"
     decision = bool(data.get("do"))
@@ -122,7 +124,7 @@ def pick_index(question, count, tag=""):
 
 def yes_no(instruction, tag=""):
     """是非判断：模型说做就做，说不做就不做；模型没答返回 None（这次不做）。"""
-    data = ask(instruction, max_tokens=90)
+    data = ask(instruction, max_tokens=240)
     if not data or "do" not in data:
         log("[判断] %s → 模型没答" % (tag or "是非"))
         return None
@@ -189,7 +191,7 @@ def 拆条(text, cap=6.0):
         "表情（😂）和问号感叹号保留。间隔别超过 %.0f 秒。\n"
         "要发的回复：「%s」" % (6, cap, raw),
         '{"msgs": [{"text": "这条内容", "gap": 到下一条的秒数}], "reason": "一句话"}',
-        max_tokens=400)
+        max_tokens=800)
 
     msgs = data.get("msgs") if isinstance(data, dict) else None
     if not isinstance(msgs, list) or not msgs:
