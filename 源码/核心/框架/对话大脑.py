@@ -232,6 +232,72 @@ def _ctx_text(gid):
         return ""
 
 
+def _条字数(m):
+    """一条消息占多少字（图片按 url/base64 实算，跟 记忆学习._len_of 同口径）。"""
+    content = (m or {}).get("content")
+    if isinstance(content, str):
+        return len(content)
+    if isinstance(content, list):
+        n = 0
+        for part in content:
+            if not isinstance(part, dict):
+                continue
+            if part.get("type") == "text":
+                n += len(str(part.get("text") or ""))
+            else:
+                n += len(str(((part.get("image_url") or {}).get("url")) or ""))
+        return n
+    return len(str(content or ""))
+
+
+
+def 截历史上限(hist, cap=None):
+    """把会话历史按字数上限从最老的开始丢，只留最近这一截。
+
+    以前历史只有「记忆.enforce_cap」那一刀，线是窗口 × 0.8 = 21.7 万字：
+    主群 922305427 涨到 1207 条 / 3.8 万字也不触发（那线是防爆上下文的，
+    不是防贵的）。可每轮都要把这一截整包重发，包越大越容易被上游整包风控。
+
+    - 上限取 `context_history_chars`（0/留空 = 不限，等于老行为）；
+    - **不切断一次问答**：落刀处若是 assistant，连它前面那条 user 一起丢，
+      不然历史会从「她回的话」开头，模型看着像在自言自语；
+    - 同一段历史一分钟只记一次日志，免得每轮刷屏。
+    """
+    hist = list(hist or [])
+    if not cap:
+        return hist
+    try:
+        cap = int(cap)
+    except (TypeError, ValueError):
+        return hist
+    if cap <= 0:
+        return hist
+    total = sum(_条字数(m) for m in hist)
+    if total <= cap:
+        return hist
+    used, cut = 0, len(hist)
+    for i in range(len(hist) - 1, -1, -1):
+        used += _条字数(hist[i])
+        if used > cap:
+            cut = i + 1
+            break
+        cut = i
+    if 0 < cut < len(hist) and str(hist[cut].get("role") or "") == "assistant":
+        cut += 1
+    # 最少留最后一条：它常常就是她刚说的话，丢了会像自言自语
+    cut = max(0, min(cut, len(hist) - 1))
+    if cut > 0:
+        # 这句打在主进程的 bot.log 里（不 print 到 stdout：那是虚拟终端，
+        # 每次主回复刷一行，`/tmp/qqX.log` 会被它吃掉）
+        try:
+            from 核心.框架.运行状态 import log as _log
+            _log("[上下文] 历史太长（%d 条 / %d 字，上限 %d），只留最近 %d 条"
+                 % (len(hist), total, cap, len(hist) - cut))
+        except Exception:                 # noqa: BLE001
+            pass
+    return hist[cut:]
+
+
 def collect_sticker_urls(message):
     """收表情包 URL。"""
     try:

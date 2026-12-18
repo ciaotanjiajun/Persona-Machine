@@ -1716,6 +1716,14 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         _enforce = 取能力("记忆.enforce_cap")
         if _enforce:
             _hist, _cap_note = _enforce(_hist, event.get("user_id"))
+        # enforce_cap 那条线是「别把上下文撑爆」（窗口 × 0.8 = 21.7 万字），
+        # 不是「别把包做大」：主群涨到一千多条也碰不到它。这里再加一道独立的
+        # 历史字数上限（context_history_chars，0/留空 = 不限），按最老的先丢。
+        try:
+            from 核心.框架.对话大脑 import 截历史上限 as _截历史
+            _hist = _截历史(_hist, CFG.get("context_history_chars"))
+        except Exception as e:                # noqa: BLE001
+            log("[上下文] 截历史失败: %s" % e)
         if _cap_note:
             system_prompt += _cap_note
         try:                       # 她自己在别处（别的群/私聊）刚说过什么
