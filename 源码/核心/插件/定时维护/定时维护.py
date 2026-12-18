@@ -820,7 +820,7 @@ def check_daily_greet():
             except Exception as e:                # noqa: BLE001
                 log("[问候] 写入会话历史失败: %s" % e)
         else:
-            log("[问候] 发送失败（可能掉线），下轮再说")
+            log("[问候] 发送失败（原因见上一条发送日志），下轮再说")
     if sent_to:
         _greet_picture(sent_to, text)          # 说的是今天的事，值不值得配一张，她定
     if sent:

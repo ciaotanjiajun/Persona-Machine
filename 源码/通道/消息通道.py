@@ -60,6 +60,30 @@ def http_json(url, payload=None, token=None, timeout=60):
             body = r.read().decode("utf-8", "replace")
     return json.loads(body) if body.strip() else {}
 
+# 上次为私聊 1404 重拉好友列表的时间戳（秒）。60 秒内只拉一次：同一条分片发送/多个
+# 坏目标同时打在 1404 上时，不能每片都去拉一遍好友列表。
+_好友uid补时 = [0.0]
+
+
+def 补好友uid(间隔=60.0):
+    """QQ 私聊 1404 后拉一次 get_friend_list，让协议端补上 uin→uid 映射。
+
+    协议端 `取uid` 先查内存再查运行目录里的 sqlite uid 表；表被清空（重启/重建
+    运行目录）后私聊发不出去。好友列表回包自带 uid，协议端 `取好友列表` 会逐条
+    `存uid`，所以拉成功就说明映射表补上了。返回这次是否真拉成（冷却中返回 False）。
+    """
+    现在 = time.time()
+    if 现在 - _好友uid补时[0] < 间隔:
+        return False
+    _好友uid补时[0] = 现在
+    回 = onebot_api("get_friend_list", timeout=15)
+    成 = isinstance(回, dict) and 回.get("status") == "ok"
+    if 成:
+        log("[发送] 私聊缺 uid（1404），已重拉协议端好友列表补映射")
+    else:
+        log("[发送] 私聊缺 uid（1404），重拉好友列表失败: %s" % (回,))
+    return 成
+
 def onebot_api(action, timeout=None, **params):
     # 端点适配：标准动作照发，扩展动作按对面的支持情况映射或者直接降级。
     # 以后换一个端点只改 协议适配 里的表，这里不用动。
@@ -97,6 +121,21 @@ def onebot_api(action, timeout=None, **params):
     except Exception as e:
         log("调用 OneBot 接口 %s 失败: %s" % (action, e))
         return None
+    # QQ 私聊 1404 = 协议端「不知道对方 uid」：uid 表在协议端运行目录的 sqlite 里，
+    # 桥接端重启/清运行目录后整张表就空了（2026-12-18 03:27 目录重建，07:20–12:54
+    # 连续 68 行 1404，她整个上午没法给主人发私聊）。好友列表回包带 uid，协议端
+    # 收到 get_friend_list 会顺手落表 —— 这里拉一次补上再重发同一条，能自愈。
+    if (isinstance(答, dict) and 答.get("status") == "failed"
+            and 答.get("retcode") == 1404
+            and action == "send_private_msg"
+            and params.get("user_id") and not params.get("group_id")
+            and str(条.get("平台") or "") == "QQ"):
+        if 补好友uid():
+            try:
+                答 = http_json(url, params, 条["token"] or None, timeout=时限)
+            except Exception as e:
+                log("调用 OneBot 接口 %s 失败: %s" % (action, e))
+                return None
     # 扩展动作答不上来 → 告诉适配层：这一端没有，之后别再试
     try:
         if isinstance(答, dict) and 答.get("status") not in ("ok", None) \
@@ -1124,6 +1163,13 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
         if not (resp and resp.get("status") == "ok"):
             log("[发送] %s %s 非 ok: %s" % (action, target_id, resp))
             all_ok = False
+            if (kind == "private" and isinstance(resp, dict)
+                    and resp.get("retcode") == 1404):
+                # 重拉好友列表后还是缺 uid（多半不是好友）：后面分片也发不出去，
+                # 别把同一句的每片都再打一遍 1404（以前 4 片 × 各 2 行日志）。
+                log("[发送] 私聊 %s 仍不知道对方 uid，剩余 %d 片不发了"
+                    % (target_id, len(chunks) - index - 1))
+                break
         mid = ((resp or {}).get("data") or {}).get("message_id")
         if _平台现在() == "QQ" and (not mid or str(mid) == "0"):
             log("[发送] QQ 回执 message_id 异常: %s" % resp)
