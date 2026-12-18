@@ -1009,6 +1009,19 @@ def warn_ratio():
     return float(CFG["context_warn_ratio"])
 
 
+def group_chars():
+    """群近况单独的上限（字）；没配就返回 0 = 不额外限制（按剩余额度走）。
+
+    群近况是每次请求都全量重发的最大一块，也是上游整包风控最容易命中的
+    原因（包越大越容易被挡）。所以给它一道独立闸，不牵动模型窗口和压缩线。
+    """
+    v = CFG.get("context_group_chars")
+    try:
+        return max(0, int(v))
+    except (TypeError, ValueError):
+        return 0
+
+
 PROMPT_STATS = {}          # 最近一次真正发给模型的用量
 
 
@@ -1152,6 +1165,7 @@ def _注册能力():
         注册能力("记忆.clip_lines", clip_lines)
         注册能力("记忆.budget_chars", budget_chars)
         注册能力("记忆.warn_ratio", warn_ratio)
+        注册能力("记忆.group_chars", group_chars)
         注册能力("记忆.context_usage", context_usage)
         注册能力("记忆.enforce_cap", enforce_cap)
         注册能力("记忆.record_prompt", record_prompt)
