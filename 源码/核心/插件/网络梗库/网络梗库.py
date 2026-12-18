@@ -912,11 +912,22 @@ ASK_LIKE = (
     "只输出 JSON：{\"tids\":[\"要点的说说 id\"]}"
 )
 
-def _group_member_feeds(limit=4, probe=8):
+_探群友_并发 = 4          # 同时问几个人的空间
+_探群友_单人时限 = 12.0   # 单个人一次 get_qzone_msg_list 最多等多久（秒）
+_探群友_总时限 = 20.0     # 整轮探人最多花多久（秒），到点没回来的不要了
+_探群友_收成员时限 = 15.0 # 翻群成员名单最多花多久（缓存热时几乎不花时间）
+
+
+def _group_member_feeds(limit=4, probe=8, timeout=None):
     """从群成员里挑几个陌生人，读他们最近的说说。
 
     空间「好友动态」只给好友的内容，群里的陌生人只能按 QQ 号一个个去读；
     对方设了仅好友可见或者压根没发，接口会直接返回失败，跳过就行。
+
+    以前是**串行**探 8 个人：每人一次 get_qzone_msg_list，协议端慢起来一次 30s，
+    整轮最坏 240s —— 活动动作放宽到 120s 也照样被它撑爆（2026-12-18 19:55 又超时一次）。
+    现在并发探（同时 4 个）+ 单人 12s / 整轮 20s 两道时限，最坏 20s 收工；
+    到点还没回来的那几个直接不要 —— 候选不够就不评，不拿假数据凑数。
     """
     me = get_self_qq()
     skip = {str(x) for x in cfg_get("群聊.blacklist")}
@@ -924,9 +935,14 @@ def _group_member_feeds(limit=4, probe=8):
     if not groups:
         gl = onebot_api("get_group_list")
         groups = [str(g.get("group_id")) for g in (gl or {}).get("data") or [] if g.get("group_id")]
-    from 核心.框架.运行状态 import refresh_group_members
+    from 核心.框架.运行状态 import refresh_group_members, 当前号, 设当前号
     people = []
-    for gid in groups:
+    _t0 = time.time()
+    for i, gid in enumerate(groups):
+        if people and time.time() - _t0 > _探群友_收成员时限:
+            log("[动态] 翻群成员名单花了 %.0fs，剩下 %d 个群不翻了（先探手上这些人）"
+                % (time.time() - _t0, len(groups) - i))
+            break
         members_map = refresh_group_members(gid) or {}
         for uid, nick in members_map.items():
             uid = str(uid)
@@ -934,20 +950,58 @@ def _group_member_feeds(limit=4, probe=8):
                 continue
             people.append((uid, str(nick or "")))
     random.shuffle(people)
-    out = []
-    for uid, nick in people[:max(1, probe)]:
-        r = onebot_api("get_qzone_msg_list", target_uin=int(uid), pos=0, num=3)
+    targets = people[:max(1, int(probe or 8))]
+    if not targets:
+        return []
+    号 = 当前号()
+
+    def _探一人(uid, nick):
+        try:
+            设当前号(号)                  # 新线程要自己带上「这条活替谁干」
+        except Exception:                # noqa: BLE001
+            pass
+        r = onebot_api("get_qzone_msg_list", target_uin=int(uid), pos=0, num=3,
+                       timeout=_探群友_单人时限)
         if not r or r.get("status") != "ok":
-            continue
+            return []
+        得 = []
         for m in ((r.get("data") or {}).get("msglist") or []):
             if m.get("is_private") or not m.get("tid"):
                 continue
-            out.append({"uin": uid, "nickname": nick or uid, "tid": m.get("tid"),
-                        "content": m.get("content") or "", "time": m.get("time") or 0,
-                        "from_group": True})
+            得.append({"uin": uid, "nickname": nick or uid, "tid": m.get("tid"),
+                       "content": m.get("content") or "", "time": m.get("time") or 0,
+                       "from_group": True})
+            if len(得) >= limit:
+                break
+        return 得
+
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    from concurrent.futures import TimeoutError as _FTimeout
+    总时限 = float(timeout or _探群友_总时限)
+    池 = ThreadPoolExecutor(max_workers=min(_探群友_并发, len(targets)),
+                            thread_name_prefix="探群友")
+    out, 探完 = [], 0
+    try:
+        活 = [池.submit(_探一人, uid, nick) for uid, nick in targets]
+        for f in as_completed(活, timeout=总时限):
+            探完 += 1
+            try:
+                out.extend(f.result() or [])
+            except Exception as e:        # noqa: BLE001
+                log("[动态] 探群友空间失败: %s" % e)
             if len(out) >= limit:
-                return out
-    return out
+                break
+    except _FTimeout:
+        log("[动态] 探群友空间到点（%.0fs 只探完 %d/%d 人），手上这 %d 条够用就用"
+            % (总时限, 探完, len(targets), len(out)))
+    except Exception as e:                # noqa: BLE001
+        log("[动态] 探群友空间出错: %s" % e)
+    finally:
+        try:
+            池.shutdown(wait=False, cancel_futures=True)
+        except TypeError:                 # 老 Python 没有 cancel_futures
+            池.shutdown(wait=False)
+    return out[:limit]
 
 
 def _有主(f):
