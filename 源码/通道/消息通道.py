@@ -1349,24 +1349,36 @@ def set_signature(text):
         return True, text
     return False, (resp or {}).get("message") or (resp or {}).get("wording") or "接口没回话"
 
-def post_qzone(content, routine=None, images=None):
-    """发说说。routine=True 表示这是预授权的老套路（日常动态/饮食动态）。
+def post_qzone_ex(content, routine=None, images=None):
+    """发说说（带「图到底带上没有」回执的版本）。返回 dict：
 
-    没过门禁的一律不发（文档 A 的 P5a 公共门禁）：
-    PAUSE 在 → 只提议；新主题 → 默认要老主顾点头。
+    {"ok": 有没有发出去, "tid": 说说 id, "message": 失败原因,
+     "要求图": 本地要求带几张, "带上图": 服务端真带上几张}
+
+    `带上图` 只认协议端**回读详情数出来**的 `images_in_post`：
+      >=0 → 真带上的张数（0 就是图没带上）；
+      -1  → 协议端没核对到（详情没读到），只报「没核对」，不冒充成功。
+
+    2026-12-19 任务140 的教训：以前拿**本地画好的图数**当「配图 N 张」写日志，
+    协议端压根没读 images —— 图一张没发出去，日志照样写「配图 1 张」。
     """
     content = (content or "").strip()
+    果 = {"ok": False, "tid": "", "message": "", "要求图": 0, "带上图": 0}
     if not content:
-        return False, "内容不能为空"
+        果["message"] = "内容不能为空"
+        return 果
     # 公共门禁（文档 A P5a）：PAUSE 在 → 只提议；新主题 → 默认要老主顾点头
     from 核心.框架.运行状态 import paused as _paused
     if _paused():
         log("[门禁] 这条说说没发：PAUSE 在，只提议不动手")
-        return False, "公共门禁拦下：PAUSE 在"
+        果["message"] = "公共门禁拦下：PAUSE 在"
+        return 果
     if not routine and bool(cfg_get("框架.self.public_require_confirm")):
         log("[门禁] 这条说说没发：新主题要先问老主顾")
-        return False, "公共门禁拦下：新主题需确认"
+        果["message"] = "公共门禁拦下：新主题需确认"
+        return 果
     pics = [str(p) for p in (images or []) if p]
+    果["要求图"] = len(pics)
     try:
         from 核心.框架.运行状态 import scrub_qq as _scrub_qq
         content = _scrub_qq(content)
@@ -1374,16 +1386,41 @@ def post_qzone(content, routine=None, images=None):
         pass
     resp = onebot_api("send_qzone_msg", content=content,
                       images=pics, ugc_right=1, target_uins=[])
+    退回 = False
     if pics and not (resp and resp.get("status") == "ok"):
-        # 配图没被接受就退回纯文字，别因为一张图把整条说说丢了
+        # 图根本没传上去（协议端明确失败）→ 退回纯文字，别因为一张图把整条说说丢了。
+        # 注意：只有「没发出去」才重发；发出去但图没带上的情况在下面单独说明，**不重发**
+        # （否则空间里会出现两条一样的说说）。
         log("[说说] 带图没发出去（%s），退回纯文字" % (
             (resp or {}).get("message") or (resp or {}).get("wording") or "接口没回话"))
+        退回 = True
         resp = onebot_api("send_qzone_msg", content=content,
                           images=[], ugc_right=1, target_uins=[])
     data = (resp or {}).get("data") or {}
-    if resp and resp.get("status") == "ok":
-        return True, str(data.get("tid") or "")
-    return False, (resp or {}).get("message") or (resp or {}).get("wording") or "接口没回话"
+    if not (resp and resp.get("status") == "ok"):
+        果["message"] = ((resp or {}).get("message")
+                        or (resp or {}).get("wording") or "接口没回话")
+        return 果
+    果["ok"] = True
+    果["tid"] = str(data.get("tid") or "")
+    if pics and 果["tid"]:
+        try:
+            真 = 0 if 退回 else int(data.get("images_in_post", -1))
+        except (TypeError, ValueError):
+            真 = -1
+        果["带上图"] = 真
+        if 真 < 0:
+            log("[说说] 配图 %d 张：协议端没给带图数（详情没读到），这条按「没核对」记"
+                % len(pics))
+        elif 真 < len(pics):
+            log("[说说] 配图只带上 %d/%d 张（tid=%s）" % (真, len(pics), 果["tid"]))
+    return 果
+
+
+def post_qzone(content, routine=None, images=None):
+    """发说说（老接口，返回 (ok, tid|错误)）。要「图带没带上」用 post_qzone_ex。"""
+    果 = post_qzone_ex(content, routine=routine, images=images)
+    return 果["ok"], (果["tid"] or 果["message"])
 
 def delete_qzone(tid):
     tid = (tid or "").strip()
