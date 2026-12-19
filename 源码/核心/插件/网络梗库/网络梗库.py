@@ -20,7 +20,8 @@ from 核心.框架.运行状态 import CFG, STICKER_LAST, log, 机器根, _data_
 from 系统 import 桌面能力 as gui
 from 核心.框架.指令解析 import find_app, gui_action, gui_help, is_browser_intent, local_client_for
 from 系统.桌面能力 import app_pids, close_local_app, focus_window_of, open_local_app_ex
-from 通道.消息通道 import friend_uins, get_self_qq, onebot_api, send_image, send_text, tidy_text, post_qzone
+from 通道.消息通道 import (friend_uins, get_self_qq, onebot_api, send_image, send_text,
+                          tidy_text, post_qzone_ex)
 from 核心.框架.对话大脑 import llm_quick, llm_chat
 from 核心.框架.扩展接口 import 模块 as _扩展模块_25
 _tokenize = getattr(_扩展模块_25('记忆学习'), '_tokenize')
@@ -2741,6 +2742,25 @@ def today_material(uid, with_chat=True, with_memory=True):
                              % ("他" if m.get("role") == "user" else "我", txt))
     return "\n".join(parts)
 
+def _配图话(果):
+    """日志里那句「配图」按协议端回读的**真实**张数写，别拿本地画好的数糊弄。
+
+    2026-12-19 任务140：图一张都没发出去，日志照写「配图 1 张」，用户才来问
+    「为什么发动态都不带图」。现在 带上图 = -1 时写「没核对上」，0 时写「图没带上」。
+    """
+    要 = int(果.get("要求图") or 0)
+    if not 要:
+        return ""
+    真 = int(果.get("带上图") or 0)
+    if 真 < 0:
+        return "，配图 %d 张（没核对上）" % 要
+    if 真 == 0:
+        return "，图没带上"
+    if 真 < 要:
+        return "，配图 %d/%d 张" % (真, 要)
+    return "，配图 %d 张" % 真
+
+
 def do_auto_qzone():
     _ok, _why = check_can_trigger("qzone")
     if not _ok:
@@ -2795,12 +2815,13 @@ def do_auto_qzone():
             path, err = _draw(picture_prompt(text))
             if path and not err:
                 pics = [path]
-                log("[自动] 这条说说配了图：%s" % os.path.basename(path))
+                log("[自动] 给这条说说画好了图：%s" % os.path.basename(path))
             else:
                 log("[自动] 配图没画成（%s），只发文字" % (err or "无返回"))
         except Exception as e:                          # noqa: BLE001
             log("[自动] 配图出错（%s），只发文字" % e)
-    ok, info = post_qzone(text, routine=True, images=pics)   # 日常动态：预授权 routine
+    果 = post_qzone_ex(text, routine=True, images=pics)   # 日常动态：预授权 routine
+    ok, info = 果["ok"], (果["tid"] or 果["message"])
     LAST_QZONE["text"] = text
     if ok:
         try:
@@ -2812,8 +2833,7 @@ def do_auto_qzone():
         mark_auto_last("qzone")
         set_active_lock()
     log("[自动] 发说说%s（%d 字%s）：%s" % (
-        "成功 tid=" + info if ok else "失败 " + info, len(text),
-        "，配图 %d 张" % len(pics) if pics else "", text))
+        "成功 tid=" + info if ok else "失败 " + info, len(text), _配图话(果), text))
 
 
 def _注册能力():
