@@ -924,6 +924,23 @@ def strip_placeholders(text):
     return clean, found
 
 
+def _是结果码(resp, 码):
+    """这条失败回执是不是 QQ 服务端业务码 <码>（SendMessageResponse #1）。
+
+    协议端把服务端码挂在 data.result（任务136 才加上）；老版本协议端只有
+    message 里那句「发送失败 result=120 」，所以两条路都认。
+    """
+    if not isinstance(resp, dict) or resp.get("status") == "ok":
+        return False
+    data = resp.get("data")
+    if isinstance(data, dict) and data.get("result") is not None:
+        try:
+            return int(data.get("result")) == int(码)
+        except (TypeError, ValueError):
+            return False
+    return ("发送失败 result=%s " % 码) in str(resp.get("message") or "")
+
+
 def _want_quote(kind, reply_to):
     """要不要引用对方那条消息：群里引用能指明回谁；私聊默认不引用，免得每条都挂着。"""
     if not reply_to:
@@ -1158,12 +1175,10 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
                                           " / ".join(chunks)))
     else:
         log("[发送] %s %s: %s" % (kind, target_id, str(chunks[0])))
-    if kind != "private":
-        try:
-            from 核心.框架.运行状态 import note_group_spoke
-            note_group_spoke(target_id)        # 记下"她刚在这个群说过话"
-        except Exception:                      # noqa: BLE001
-            pass
+    # 「她刚在这个群说过话」以前在**发之前**就记上了：08:57 那次两条全被
+    # result=120 拒掉，20 秒后模型还被告知「刚说完一句」而不许插话——
+    # 没发出去的话不该算说过。改成发成功再记（见循环里的 _spoke_ok）。
+    _spoke_ok = False
     for index, chunk in enumerate(chunks):
         if send_epoch(target_id) != epoch:
             log("[打断] 对方又说话了，丢掉剩下 %d 条旧分片" % (len(chunks) - index))
@@ -1191,6 +1206,25 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
                        {"type": "text", "data": {"text": chunk}}]
             _mark_quote(kind, target_id)
         resp = onebot_api(action, **{key: target_id, "message": message})
+        _有修饰 = (isinstance(message, list)
+                   and any(x.get("type") in ("reply", "at") for x in message))
+        if (not (resp and resp.get("status") == "ok")
+                and _有修饰 and _是结果码(resp, 120)):
+            # result=120：QQ 服务端拒收整条，errMsg 是空的，码义本机查不到。
+            # 任务136 实测（测试群 7 组对比）：引用带/不带 uid、引用旧消息（跨群）、
+            # 一次挂两段引用、at+引用，全部发送成功 → 120 与引用段构造和引用目标
+            # 都无关，是服务端对该条的临时拒收（两次都发生在「刚说完一句」的瞬间）。
+            # 处理：去掉引用/@ 重发同一句——文字是她的本意，宁可按纯文字发出去，
+            # 也不要整条丢掉。只对 120 做，其它码（110 已被移出群、1404 缺 uid 等）
+            # 重发也没意义，照旧失败。
+            log("[发送] %s %s result=120，去掉引用/@ 重发一次" % (action, target_id))
+            # 引用窗口也得跟着撤：这条最后是纯文字发出去的，不能算「刚引用过」，
+            # 否则后面几句会以为红了引用窗口而一直不挂引用。
+            if first_in_streak and kind == "group":
+                GROUP_QUOTE_LAST.pop(str(target_id), None)
+            resp = onebot_api(action, **{key: target_id,
+                                         "message": [{"type": "text",
+                                                      "data": {"text": chunk}}]})
         if not (resp and resp.get("status") == "ok"):
             log("[发送] %s %s 非 ok: %s" % (action, target_id, resp))
             all_ok = False
@@ -1206,11 +1240,19 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
             log("[发送] QQ 回执 message_id 异常: %s" % resp)
         if mid:
             remember_sent(mid)
+        if (resp or {}).get("status") == "ok":
+            _spoke_ok = True
         if index < len(chunks) - 1:
             # 间隔由模型拆条时一起定（gaps[index]），不在这儿再判一次
             wait = gaps[index] if index < len(gaps) else 0.0
             if wait > 0:
                 time.sleep(wait)
+    if _spoke_ok and kind != "private":
+        try:
+            from 核心.框架.运行状态 import note_group_spoke
+            note_group_spoke(target_id)        # 记下"她刚在这个群说过话"（发成功才算）
+        except Exception:                      # noqa: BLE001
+            pass
     if all_ok and kind == "private":
         note_bot_msg("private:%s" % target_id, text)   # 记下她最后说的一句话
     if kind == "private":
