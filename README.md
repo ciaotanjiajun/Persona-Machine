@@ -1,4 +1,4 @@
-# 机器 | PersonaMachine
+# 机器 | Persona-Machine
 
 > 跑在你自己机器上的 **AI 角色本体**：人格、记忆、情绪、日程、学习，外加一个 Web 控制台。
 > 她的「脑子」是可插拔的 LLM | 任何 OpenAI 兼容接口都行，想接什么就接什么。
@@ -27,7 +27,7 @@
 
 ## 目录
 
-- [机器 | PersonaMachine](#机器--personamachine)
+- [机器 | Persona-Machine](#机器--persona-machine)
   - [这是什么](#这是什么)
   - [特性概览](#特性概览)
   - [支持的消息源](#支持的消息源)
@@ -49,7 +49,7 @@
 
 一个跑在你自己机器上的 **AI 聊天角色**。目标不是「关键词回复」，而是**一个有人格、有记忆、会自己安排日子的 AI 角色**：她自己记日记、攒梗、有情绪、会挑时机开口，也会在你忙的时候安静地看着。
 
-这个仓库只放「她是谁」这一半 | 接平台的桥在 [PersonaBridge](../连接/)，插件在 [`源码/核心/插件/`](源码/核心/插件/README.md)。
+这个仓库只放「她是谁」这一半 | 接平台的桥在 [Persona-Bridge](../连接/)，插件在 [`源码/核心/插件/`](源码/核心/插件/README.md)。
 
 ---
 
@@ -137,16 +137,16 @@
    ./停止.sh              # 停
    ```
 
-   单元：`PersonaMachine`「本体」、`PersonaMachine-web`「控制台」。
+   单元：`persona-machine`「本体」、`persona-machine-web`「控制台」。
 
 3. **容器「Docker」** | 一个人格一个容器：
 
    ```bash
-   docker build -t PersonaMachine .
-   docker run -d --name PersonaMachine \
+   docker build -t persona-machine .
+   docker run -d --name persona-machine \
      -p 8080:8080 -p 8100:8100 \
      -v $PWD/数据:/app/数据 \
-     PersonaMachine --人格 <人格名>
+     persona-machine --人格 <人格名>
    # 或：docker compose up -d
    ```
 
@@ -161,7 +161,7 @@
 | **系统** | Linux「x64」，只在 Debian 系真机验证过 | 常开的小主机 \| NAS |
 | **Python** | 3.12「开发与验证版本」 | 3.12.x |
 | **模型接口** | 任一 OpenAI 兼容 `POST /v1/chat/completions` | 支持前缀缓存的接口「省钱」 |
-| **对端** | 任一 OneBot 12 \| 11 实现 | 本项目的 [PersonaBridge](../连接/) |
+| **对端** | 任一 OneBot 12 \| 11 实现 | 本项目的 [Persona-Bridge](../连接/) |
 | **控制台** | 现代浏览器「Flutter Web」 | 同机打开 `:8100` |
 | **磁盘** | 聊天全档随消息增长「当前 12 群约 57 万行 \| 10 MB 量级」 | 定期备份 `数据/` |
 
@@ -181,9 +181,9 @@ python3 源码/控制台/服务.py --端口 8100        # 临时覆盖端口
 cd 源码/控制台/客户端 && flutter build web --release
 
 # systemd
-systemctl --user restart PersonaMachine
-systemctl --user restart PersonaMachine-web
-journalctl --user -u PersonaMachine -n 100 --no-pager      # 或看 数据/日志/bot.log
+systemctl --user restart persona-machine
+systemctl --user restart persona-machine-web
+journalctl --user -u persona-machine -n 100 --no-pager      # 或看 数据/日志/bot.log
 ```
 
 ---
