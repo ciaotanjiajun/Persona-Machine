@@ -80,6 +80,20 @@ class _ModelPageState extends State<ModelPage> {
   bool _fetching = false;
   bool _imgFetching = false;
 
+  // ---- 语音：又一个服务商（网络梗库.yaml 的 网络梗库.voice.mimo）----
+  // 跟生图并列：小米 MiMo TTS 单独一家，地址/模型/密钥都不跟对话、生图共用。
+  final _vcAddrCtrl = TextEditingController();
+  String _vcModel = '';
+  String _vcVoice = '';
+  String _vcAddrKey = '网络梗库.voice.mimo.base_url';
+  String _vcModelKey = '网络梗库.voice.mimo.model';
+  String _initVcAddr = '';
+  String _initVcModel = '';
+  bool _vcHasKey = false;
+  bool _vcHasFile = false;
+  List<String> _vcModels = [];
+  bool _vcFetching = false;
+
   // ---- 密钥设置（/api/model 的 表[1]：密钥配置.yaml，机器级，各人格共用）----
   List<Map<String, dynamic>> _keyFields = [];
   final Map<String, TextEditingController> _keyCtrls = {};
@@ -101,6 +115,7 @@ class _ModelPageState extends State<ModelPage> {
     _timer?.cancel();
     _addrCtrl.dispose();
     _imgAddrCtrl.dispose();
+    _vcAddrCtrl.dispose();
     _maxCtrl.dispose();
     _ctxCtrl.dispose();
     _grpCtrl.dispose();
@@ -141,6 +156,7 @@ class _ModelPageState extends State<ModelPage> {
       _err = '';
       _models = [];
       _imgModels = [];
+      _vcModels = [];
       _testText = '';
       _testLevel = '';
       for (final c in _keyCtrls.values) {
@@ -221,6 +237,19 @@ class _ModelPageState extends State<ModelPage> {
     _imgModel = iModel;
     _initImgAddr = iAddr;
     _initImgModel = iModel;
+    // 语音服务商：跟生图各一块，地址/模型/音色/密钥状态来自 网络梗库.yaml + voice_key
+    final vc = ((d['语音'] ?? const {}) as Map).cast<String, dynamic>();
+    _vcAddrKey = '${vc['地址键'] ?? _vcAddrKey}';
+    _vcModelKey = '${vc['模型键'] ?? _vcModelKey}';
+    _vcVoice = '${vc['音色'] ?? ''}';
+    _vcHasKey = vc['密钥'] == true;
+    _vcHasFile = vc['有文件'] == true;
+    final vAddr = '${vc['地址'] ?? ''}';
+    final vModel = '${vc['模型'] ?? ''}';
+    _setText(_vcAddrCtrl, vAddr);
+    _vcModel = vModel;
+    _initVcAddr = vAddr;
+    _initVcModel = vModel;
     _dirty = false;
   }
 
@@ -305,6 +334,8 @@ class _ModelPageState extends State<ModelPage> {
         ),
         const SizedBox(height: 12),
         _imageCard(s),
+        const SizedBox(height: 12),
+        _voiceCard(s),
         const SizedBox(height: 12),
         _keyCard(s),
         const SizedBox(height: 12),
@@ -417,10 +448,10 @@ class _ModelPageState extends State<ModelPage> {
     );
   }
 
-  /// 剩下的密钥卡：大脑/生图两把已经并进各自的服务商卡，这里只留搜索这类。
+  /// 剩下的密钥卡：大脑/生图/语音三把已经并进各自的服务商卡，这里只留搜索这类。
   /// 后端只回掩码（值字段已清空）——输入框留空＝不改，填了才往 /api/params 写。
   Widget _keyCard(ColorScheme s) {
-    const moved = {'brain_key', 'image_key'};
+    const moved = {'brain_key', 'image_key', 'voice_key'};
     final rest = [
       for (final f in _keyFields)
         if (!moved.contains('${f['键'] ?? ''}')) f,
@@ -489,25 +520,26 @@ class _ModelPageState extends State<ModelPage> {
 
   /// 模型名：有候选给下拉，一个都拉不到就退回文本框（别拿编的名单糊弄）。
   /// 右边那颗「拉取」按当前地址 + 当前那把密钥去问服务商要它自己的模型表：
-  /// 大脑用 brain_key、生图用 image_key，两边地址也可能不是同一个服务商。
-  Widget _modelField({bool isImage = false}) {
-    final model = isImage ? _imgModel : _model;
-    final models = isImage ? _imgModels : _models;
-    final busy = isImage ? _imgFetching : _fetching;
+  /// 大脑=brain_key、生图=image_key、语音=voice_key，三家地址也可能各不相同。
+  Widget _modelField({String kind = '大脑'}) {
+    final model = kind == '生图' ? _imgModel : (kind == '语音' ? _vcModel : _model);
+    final models = kind == '生图' ? _imgModels : (kind == '语音' ? _vcModels : _models);
+    final busy = kind == '生图' ? _imgFetching : (kind == '语音' ? _vcFetching : _fetching);
+    void setModel(String t) {
+      if (kind == '生图') {
+        _imgModel = t;
+      } else if (kind == '语音') {
+        _vcModel = t;
+      } else {
+        _model = t;
+      }
+    }
+
     final items = <String>{if (model.isNotEmpty) model, ...models}.toList();
     final Widget field = items.isEmpty
         ? TextField(
             decoration: const InputDecoration(labelText: '模型', hintText: '点「拉取」拿模型表，拉不到就手填'),
-            onChanged: (v) {
-              final t = v.trim();
-              _edit(() {
-                if (isImage) {
-                  _imgModel = t;
-                } else {
-                  _model = t;
-                }
-              });
-            },
+            onChanged: (v) => _edit(() => setModel(v.trim())),
           )
         : DropdownButtonFormField<String>(
             initialValue: items.contains(model) ? model : null,
@@ -519,13 +551,7 @@ class _ModelPageState extends State<ModelPage> {
             ],
             onChanged: (v) {
               if (v == null) return;
-              _edit(() {
-                if (isImage) {
-                  _imgModel = v;
-                } else {
-                  _model = v;
-                }
-              });
+              _edit(() => setModel(v));
             },
           );
     return Row(
@@ -536,7 +562,7 @@ class _ModelPageState extends State<ModelPage> {
         SizedBox(
           height: 56,
           child: OutlinedButton.icon(
-            onPressed: busy ? null : () => _fetchModels(isImage),
+            onPressed: busy ? null : () => _fetchModels(kind),
             icon: busy
                 ? const SizedBox(
                     width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
@@ -549,34 +575,43 @@ class _ModelPageState extends State<ModelPage> {
   }
 
   /// 拉这个用途自己的模型表：地址用框里现在的（没保存也算），密钥用同一块里刚填的，
-  /// 没填就交给后端读对应那一把（大脑=brain_key、生图=image_key）。
-  Future<void> _fetchModels(bool isImage) async {
-    final addr = (isImage ? _imgAddrCtrl.text : _addrCtrl.text).trim();
+  /// 没填就交给后端读对应那一把（大脑=brain_key、生图=image_key、语音=voice_key）。
+  Future<void> _fetchModels(String kind) async {
+    final addr = (kind == '生图'
+            ? _imgAddrCtrl.text
+            : (kind == '语音' ? _vcAddrCtrl.text : _addrCtrl.text))
+        .trim();
     if (addr.isEmpty) {
       _snack('先把地址填上，再拉模型表', false);
       return;
     }
-    final key = (_keyCtrls[isImage ? 'image_key' : 'brain_key']?.text ?? '').trim();
+    final keyName = kind == '生图' ? 'image_key' : (kind == '语音' ? 'voice_key' : 'brain_key');
+    final key = (_keyCtrls[keyName]?.text ?? '').trim();
     setState(() {
-      if (isImage) {
+      if (kind == '生图') {
         _imgFetching = true;
+      } else if (kind == '语音') {
+        _vcFetching = true;
       } else {
         _fetching = true;
       }
     });
-    final r = await ConsoleApi.modelModels(_persona,
-        kind: isImage ? '生图' : '大脑', addr: addr, key: key);
+    final r = await ConsoleApi.modelModels(_persona, kind: kind, addr: addr, key: key);
     if (!mounted) return;
     setState(() {
-      if (isImage) {
+      if (kind == '生图') {
         _imgFetching = false;
+      } else if (kind == '语音') {
+        _vcFetching = false;
       } else {
         _fetching = false;
       }
       if (r['ok'] == true) {
         final list = [for (final x in (r['模型'] as List? ?? [])) '$x'];
-        if (isImage) {
+        if (kind == '生图') {
           _imgModels = list;
+        } else if (kind == '语音') {
+          _vcModels = list;
         } else {
           _models = list;
         }
@@ -605,7 +640,7 @@ class _ModelPageState extends State<ModelPage> {
           onChanged: (_) => _edit(() {}),
         ),
         const SizedBox(height: 12),
-        _modelField(isImage: true),
+        _modelField(kind: '生图'),
         const SizedBox(height: 12),
         ListRow(label: '协议', value: 'OpenAI 兼容（images）'),
         if (_imgSize.isNotEmpty) ...[
@@ -620,6 +655,41 @@ class _ModelPageState extends State<ModelPage> {
             _imgHasFile
                 ? '尺寸和开关在「插件扩展」页；上面这把就是生图用的 image_key。'
                 : '这个人格还没有 网络梗库.yaml，生图配置存不了。',
+            style: TextStyle(fontSize: 12, height: 1.5, color: s.onSurfaceVariant)),
+      ],
+    );
+  }
+
+  /// 语音那张卡：跟生图并列。地址/模型在 网络梗库.yaml 的 网络梗库.voice.mimo 里，
+  /// 密钥是 voice_key（小米 MiMo TTS，单独一家服务商）。音色、开关仍在「插件扩展」页。
+  Widget _voiceCard(ColorScheme s) {
+    return CardBox(
+      title: '语音',
+      children: [
+        Text('语音是另一路：小米 MiMo TTS，地址、模型、密钥都可能跟对话、生图不是同一个服务商。',
+            style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _vcAddrCtrl,
+          decoration: const InputDecoration(labelText: '地址', hintText: 'https://…/v1'),
+          onChanged: (_) => _edit(() {}),
+        ),
+        const SizedBox(height: 12),
+        _modelField(kind: '语音'),
+        const SizedBox(height: 12),
+        ListRow(label: '协议', value: 'OpenAI 兼容（chat/audio）'),
+        if (_vcVoice.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          ListRow(label: '音色', value: _vcVoice),
+        ],
+        const SizedBox(height: 12),
+        // 语音自己的 key（voice_key）也归这张卡：地址、模型、密钥一眼凑齐
+        _inlineKey(key: 'voice_key', has: _vcHasKey, s: s),
+        const SizedBox(height: 8),
+        Text(
+            _vcHasFile
+                ? '音色和开关在「插件扩展」页；上面这把就是语音合成用的 voice_key。'
+                : '这个人格还没有 网络梗库.yaml，语音配置存不了。',
             style: TextStyle(fontSize: 12, height: 1.5, color: s.onSurfaceVariant)),
       ],
     );
@@ -676,6 +746,12 @@ class _ModelPageState extends State<ModelPage> {
     if (imgAddr != _initImgAddr) imgChanged[_imgAddrKey] = imgAddr;
     if (_imgModel != _initImgModel) imgChanged[_imgModelKey] = _imgModel;
 
+    // 语音那份改动：同样写回 网络梗库.yaml（跟生图一个文件、两个服务商）
+    final vcChanged = <String, dynamic>{};
+    final vcAddr = _vcAddrCtrl.text.trim();
+    if (vcAddr != _initVcAddr) vcChanged[_vcAddrKey] = vcAddr;
+    if (_vcModel != _initVcModel) vcChanged[_vcModelKey] = _vcModel;
+
     // 密钥：框里留空＝不改（后端不回真值，只有掩码）；填了才算改动
     final keyChanged = <String, dynamic>{};
     for (final f in _keyFields) {
@@ -685,7 +761,7 @@ class _ModelPageState extends State<ModelPage> {
       if (v.isNotEmpty) keyChanged[p] = v;
     }
 
-    if (changed.isEmpty && imgChanged.isEmpty && keyChanged.isEmpty) {
+    if (changed.isEmpty && imgChanged.isEmpty && vcChanged.isEmpty && keyChanged.isEmpty) {
       setState(() => _dirty = false);
       return;
     }
@@ -717,6 +793,19 @@ class _ModelPageState extends State<ModelPage> {
       parts.add(r['ok'] == true
           ? '生图${r['输出'] ?? '存好了'}'
           : '生图保存失败：${r['message'] ?? ''}');
+    }
+    if (vcChanged.isNotEmpty) {
+      final r = await ConsoleApi.saveParams({
+        '档': '人格',
+        '文件': '网络梗库.yaml',
+        '人格': _persona,
+        '改动': vcChanged,
+      });
+      if (!mounted) return;
+      ok = ok && r['ok'] == true;
+      parts.add(r['ok'] == true
+          ? '语音${r['输出'] ?? '存好了'}'
+          : '语音保存失败：${r['message'] ?? ''}');
     }
     if (keyChanged.isNotEmpty) {
       final r = await ConsoleApi.saveParams({
