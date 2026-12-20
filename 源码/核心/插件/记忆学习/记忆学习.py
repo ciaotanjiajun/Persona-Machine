@@ -2164,6 +2164,11 @@ def summarize(force=False):
         log("[学习] 总结失败: %s" % e)
         return 0
 
+    if not raw.strip():
+        # 模型没回（接口 502/超时/冷却中，llm_quick 会返回空串）—— 不是格式错，
+        # 别记成「总结输出不是 JSON」，不然查日志会误以为解析层挂了。
+        log("[学习] 模型没回，这轮不总结")
+        return 0
     if "{" not in raw:
         log("[学习] 总结输出不是 JSON: %s" % raw[:200])
         return 0

@@ -176,6 +176,33 @@ def 测_拆条走围栏回包():
        "拆条收到围栏回包也能拆出来，最后一条 gap 归 0")
 
 
+def 测_空回包记为模型没回而不是格式错():
+    # 12-20 22:45 后折光持续 502：llm_quick 吞掉异常返回空串，上层把这 47 条空回包
+    # 全记成「[判断] 输出不是 JSON: 」，查日志会误以为解析层挂了。
+    旧log = M.log
+    记 = []
+    M.log = lambda s: 记.append(s)
+    try:
+        d, _ = _用假脑("", lambda: M._query("问一句", '{"do": true}'))
+    finally:
+        M.log = 旧log
+    是(d is None, "模型空回包 _query 返回 None（不瞎答）")
+    是(any("模型没回" in s for s in 记), "空回包要记「模型没回」：%r" % (记,))
+    是(not any("不是 JSON" in s for s in 记), "空回包不该记成「输出不是 JSON」：%r" % (记,))
+
+    # 真·格式错（非空、不是 JSON）仍按原样记，不能一起吞掉
+    旧log = M.log
+    记2 = []
+    M.log = lambda s: 记2.append(s)
+    try:
+        d2, _ = _用假脑("我觉得可以", lambda: M._query("问一句", '{"do": true}'))
+    finally:
+        M.log = 旧log
+    是(d2 is None, "答非所问返回 None")
+    是(any("输出不是 JSON" in s and "我觉得可以" in s for s in 记2),
+       "非空但不是 JSON 的回包仍要记原文：%r" % (记2,))
+
+
 def main():
     for 名, 函数 in list(globals().items()):
         if 名.startswith("测_") and callable(函数):
