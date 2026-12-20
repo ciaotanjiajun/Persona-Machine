@@ -638,6 +638,9 @@ def llm_quick(prompt, max_tokens=8, temperature=0.2):
                 last = "HTTP %s 账户余额不足：%s" % (e.code, detail[:160])
             else:
                 last = str(e)
+                if detail.strip():
+                    # 502 的 body 往往才是真原因（如 Upstream access forbidden），别只留 Bad Gateway
+                    last = "%s：%s" % (last, detail.strip()[:160])
             if _i < 2 and any(k in last.lower() for k in _可重试):
                 time.sleep((2, 5)[_i])
                 continue

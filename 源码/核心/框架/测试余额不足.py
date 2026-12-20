@@ -113,9 +113,40 @@ def 测_llm_quick_403余额不足():
        "llm_quick 失败日志要写清余额不足和回包：%s" % 记)
 
 
+def 测_llm_quick_其它错误带原文():
+    原http = 脑.http_json
+    原key = 脑.CFG["模型"].get("api_key", "")
+    原log = 脑.log
+    原sleep = 脑.time.sleep
+    记 = []
+    呼 = [0]
+
+    def 假http(*a, **k):
+        呼[0] += 1
+        raise _HTTP错(502, "Bad Gateway",
+                      '{"error":{"message":"Upstream access forbidden, please contact administrator","type":"upstream_error"}}')
+
+    try:
+        脑.CFG["模型"]["api_key"] = 原key or "test-key"
+        脑.http_json = 假http
+        脑.log = lambda msg: 记.append(str(msg))
+        脑.time.sleep = lambda s: None
+        回 = 脑.llm_quick("回一个字", max_tokens=8)
+    finally:
+        脑.http_json = 原http
+        脑.CFG["模型"]["api_key"] = 原key
+        脑.log = 原log
+        脑.time.sleep = 原sleep
+    是(回 == "", "502 短调用回空")
+    是(呼[0] == 3, "502 可重试，应退避重试满 3 次：%d" % 呼[0])
+    是(any("Upstream access forbidden" in m for m in 记),
+       "502 失败日志要带网关回包原文：%s" % 记)
+
+
 if __name__ == "__main__":
     测_余额不足判定()
     测_llm_chat_403余额不足()
     测_llm_chat_402与其它403()
     测_llm_quick_403余额不足()
+    测_llm_quick_其它错误带原文()
     print("PASS —— 测试余额不足 全绿，共 %d 断言" % 断言数[0])
