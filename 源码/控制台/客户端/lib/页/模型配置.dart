@@ -80,13 +80,15 @@ class _ModelPageState extends State<ModelPage> {
   bool _fetching = false;
   bool _imgFetching = false;
 
-  // ---- 语音：又一个服务商（网络梗库.yaml 的 网络梗库.voice.mimo）----
-  // 跟生图并列：小米 MiMo TTS 单独一家，地址/模型/密钥都不跟对话、生图共用。
+  // ---- 语音：又一个服务商（行为规则.yaml 的 框架.voice.mimo）----
+  // 语音是框架自带（不归插件），跟生图并列只是都单独一家服务商：小米 MiMo TTS
+  // 地址/模型/密钥都不跟对话、生图共用。
   final _vcAddrCtrl = TextEditingController();
   String _vcModel = '';
   String _vcVoice = '';
-  String _vcAddrKey = '网络梗库.voice.mimo.base_url';
-  String _vcModelKey = '网络梗库.voice.mimo.model';
+  String _vcAddrKey = '框架.voice.mimo.base_url';
+  String _vcModelKey = '框架.voice.mimo.model';
+  String _vcFile = '行为规则.yaml';
   String _initVcAddr = '';
   String _initVcModel = '';
   bool _vcHasKey = false;
@@ -237,8 +239,9 @@ class _ModelPageState extends State<ModelPage> {
     _imgModel = iModel;
     _initImgAddr = iAddr;
     _initImgModel = iModel;
-    // 语音服务商：跟生图各一块，地址/模型/音色/密钥状态来自 网络梗库.yaml + voice_key
+    // 语音服务商：跟生图各一块，地址/模型/音色/密钥状态来自 行为规则.yaml 的 框架.voice + voice_key
     final vc = ((d['语音'] ?? const {}) as Map).cast<String, dynamic>();
+    _vcFile = '${vc['文件'] ?? _vcFile}';
     _vcAddrKey = '${vc['地址键'] ?? _vcAddrKey}';
     _vcModelKey = '${vc['模型键'] ?? _vcModelKey}';
     _vcVoice = '${vc['音色'] ?? ''}';
@@ -660,8 +663,9 @@ class _ModelPageState extends State<ModelPage> {
     );
   }
 
-  /// 语音那张卡：跟生图并列。地址/模型在 网络梗库.yaml 的 网络梗库.voice.mimo 里，
-  /// 密钥是 voice_key（小米 MiMo TTS，单独一家服务商）。音色、开关仍在「插件扩展」页。
+  /// 语音那张卡：跟生图并列。语音是框架自带（不归插件），地址/模型在 行为规则.yaml
+  /// 的 框架.voice.mimo 里，密钥是 voice_key（小米 MiMo TTS，单独一家服务商）。
+  /// 音色、开关在「机器参数」页的框架卡。
   Widget _voiceCard(ColorScheme s) {
     return CardBox(
       title: '语音',
@@ -688,8 +692,8 @@ class _ModelPageState extends State<ModelPage> {
         const SizedBox(height: 8),
         Text(
             _vcHasFile
-                ? '音色和开关在「插件扩展」页；上面这把就是语音合成用的 voice_key。'
-                : '这个人格还没有 网络梗库.yaml，语音配置存不了。',
+                ? '音色和开关在「机器参数」页的框架卡；上面这把就是语音合成用的 voice_key。'
+                : '这个人格还没有 行为规则.yaml，语音配置存不了。',
             style: TextStyle(fontSize: 12, height: 1.5, color: s.onSurfaceVariant)),
       ],
     );
@@ -746,7 +750,7 @@ class _ModelPageState extends State<ModelPage> {
     if (imgAddr != _initImgAddr) imgChanged[_imgAddrKey] = imgAddr;
     if (_imgModel != _initImgModel) imgChanged[_imgModelKey] = _imgModel;
 
-    // 语音那份改动：同样写回 网络梗库.yaml（跟生图一个文件、两个服务商）
+    // 语音那份改动：写回 行为规则.yaml 的 框架.voice（语音是框架自带，不在插件 yaml 里）
     final vcChanged = <String, dynamic>{};
     final vcAddr = _vcAddrCtrl.text.trim();
     if (vcAddr != _initVcAddr) vcChanged[_vcAddrKey] = vcAddr;
@@ -797,7 +801,7 @@ class _ModelPageState extends State<ModelPage> {
     if (vcChanged.isNotEmpty) {
       final r = await ConsoleApi.saveParams({
         '档': '人格',
-        '文件': '网络梗库.yaml',
+        '文件': _vcFile,
         '人格': _persona,
         '改动': vcChanged,
       });

@@ -165,7 +165,18 @@
     "sticker.send_min_gap": "发送最短间隔 秒",
     "sticker.allow_group": "群里能发",
     "sticker.allow_private": "私聊能发",
-    # 语音
+    # 语音（框架自带：行为规则.yaml 的 框架.voice 段）
+    "框架.voice.provider": "合成服务",
+    "框架.voice.mimo.base_url": "接口地址",
+    "框架.voice.mimo.model": "模型名称",
+    "框架.voice.mimo.voice": "音色",
+    "框架.voice.mimo.style": "风格提示",
+    "框架.voice.voice": "音色",
+    "框架.voice.max_chars": "语音字数上限",
+    "框架.voice.max_per_day": "每天最多几条",
+    "框架.voice.allow_group": "群里能发",
+    "框架.voice.bin": "合成程序路径",
+    # 旧路径（还可能有别的地方拿相对路径查，留着不碍事）
     "voice.provider": "合成服务",
     "voice.mimo.base_url": "接口地址",
     "voice.mimo.model": "模型名称",
@@ -605,6 +616,9 @@ _四字名 = {
     "出话.gate.poke": ("预设", "模型判断"),
     # 主动开口归 网络梗库 插件（她自己发起的网络动作）
     "网络梗库.主动.proactive_gate": ("预设", "模型判断"),
+
+    # ---- 语音合成走哪家（框架自带，行为规则.yaml 的 框架.voice）----
+    "框架.voice.provider": ("mimo", "edge"),
 
     # ---- 插件模式（2026-12-04 用户：「给所有的插件都添加几个设置：1.预设 2.模型判断」）----
     # 预设=按配置写死的规则走；模型判断=每次让模型决定。两档，前端给下拉切换。

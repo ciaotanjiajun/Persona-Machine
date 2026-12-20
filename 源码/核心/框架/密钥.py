@@ -28,7 +28,7 @@ from __future__ import annotations
     "对话": "模型.api_key",
     "生图": "image_gen.api_key",
     "搜索": "search_key",
-    "语音": "voice.api_key",
+    "语音": "框架.voice.api_key",
 }
 
 

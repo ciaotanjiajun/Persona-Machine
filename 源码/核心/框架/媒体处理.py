@@ -9,7 +9,8 @@
   视频   describe_video           —— 视频 → 一句人话（ffprobe/ffmpeg）
   出声   maybe_send_voice / tts_say     —— 文字 → 语音
 
-配置在 数据/人格/<人格>/配置/人工维护/网络梗库.yaml（image / image_gen / voice 段，跟生图一处），密钥在 数据/配置/密钥配置.yaml。
+配置：看图/生图在 数据/人格/<人格>/配置/人工维护/网络梗库.yaml（image / image_gen 段），
+语音合成是框架自带（不归插件），配置在 行为规则.yaml 的 框架.voice 段；密钥在 数据/配置/密钥配置.yaml。
 """
 
 import base64
@@ -575,7 +576,7 @@ VOICE_DAY = {"date": "", "count": 0}
 
 def tts_binary():
     """允许用配置覆盖成别的 TTS 命令；默认就用当前解释器跑 edge_tts。"""
-    cfg = cfg_get("网络梗库.voice")
+    cfg = cfg_get("框架.voice")
     return cfg["bin"] or ""
 
 
@@ -683,11 +684,11 @@ def _tts_mimo(text, cfg):
 def tts_say(text):
     """合成一段语音，返回音频路径（mimo→wav / edge→mp3）；失败返回 None（不影响文字回复）。
 
-    走哪家由 网络梗库.voice.provider 定（跟生图 image_gen 同在 网络梗库.yaml）：
+    走哪家由 框架.voice.provider 定（语音是框架自带，配置在 行为规则.yaml 的 框架.voice）：
       mimo = 小米 MiMo TTS（默认；OpenAI 兼容接口，限时免费，密钥 voice_key）
       edge = 本机 edge-tts 命令（旧方案）
     """
-    cfg = cfg_get("网络梗库.voice")
+    cfg = cfg_get("框架.voice")
     provider = str(cfg.get("provider") or "edge").strip().lower()
     if provider == "mimo":
         out = _tts_mimo(text, cfg)
@@ -720,7 +721,7 @@ def maybe_send_voice(kind, target_id, text):
     from 通道.消息通道 import 可发媒体
     if not 可发媒体("record"):
         return False          # 这个端点发不了语音，别发个空的还当成功
-    cfg = cfg_get("网络梗库.voice")
+    cfg = cfg_get("框架.voice")
     if not cfg["enable"]:
         return False
     if kind == "group" and not cfg["allow_group"]:
