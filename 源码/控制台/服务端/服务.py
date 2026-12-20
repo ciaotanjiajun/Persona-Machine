@@ -917,18 +917,36 @@ def _生图段(深):
     return 段 if isinstance(段, dict) else {}
 
 
+def _语音段(深):
+    """语音那段（网络梗库.yaml 的 网络梗库.voice.mimo，跟生图 image_gen 并列）。
+
+    语音合成也是单独一家服务商（小米 MiMo TTS）：地址、模型、音色、密钥
+    跟大脑、生图都不共用，所以跟生图一样在这页单独摆一张卡。"""
+    if not isinstance(深, dict):
+        return {}
+    梗 = 深.get("网络梗库")
+    声 = 梗.get("voice") if isinstance(梗, dict) else None
+    mimo = 声.get("mimo") if isinstance(声, dict) else None
+    return mimo if isinstance(mimo, dict) else {}
+
+
 def _模型接口(要求人格="", 址="", 模型="", 密钥="", 类="大脑"):
     """凑齐「用哪个地址、哪把钥匙、哪个模型」：页面传来的优先（还没保存也能先试），
     没传就读这个人的配置。
 
     类=大脑 → 模型配置.yaml 的 模型段 + 密钥配置.yaml 的 brain_key
     类=生图 → 网络梗库.yaml 的 image_gen 段 + 密钥配置.yaml 的 image_key
-    两把钥匙不通用：某个服务商把生图单独分组时，拿对话那把去拉生图表只会回
-    401/403 或一张空表，拿生图那把去试对话同理。"""
+    类=语音 → 网络梗库.yaml 的 voice.mimo 段 + 密钥配置.yaml 的 voice_key
+    钥匙不通用：某个服务商把生图单独分组时，拿对话那把去拉生图表只会回
+    401/403 或一张空表，拿生图那把去试对话同理；语音那家（小米 MiMo）更不共用。"""
     名们 = 人格们()
     看 = 选人格(要求人格, 名们)
     是生图 = str(类 or "").strip() in ("生图", "绘图", "image", "image_gen")
-    if 是生图:
+    是语音 = str(类 or "").strip() in ("语音", "voice", "tts", "语音合成")
+    if 是语音:
+        深 = _语音段(读状态(_人格目录(看, "配置", "人工维护", "网络梗库.yaml")))
+        密键 = "voice_key"
+    elif 是生图:
         深 = _生图段(读状态(_人格目录(看, "配置", "人工维护", "网络梗库.yaml")))
         密键 = "image_key"
     else:
@@ -968,6 +986,7 @@ def 模型候选(要求人格="", 址="", 类="大脑", 密钥=""):
        没传才按 `类` 读各自的配置（大脑=brain_key、生图=image_key），不混用。
     """
     是生图 = str(类 or "").strip() in ("生图", "绘图", "image", "image_gen")
+    是语音 = str(类 or "").strip() in ("语音", "voice", "tts", "语音合成")
     看, 址, _, 钥 = _模型接口(要求人格, 址, 密钥=密钥, 类=类)
     if not 址:
         raise ValueError("还没填接口地址")
@@ -1009,7 +1028,7 @@ def 模型候选(要求人格="", 址="", 类="大脑", 密钥=""):
             名 = str(条 or "").strip()
         if 名:
             名们.append(名)
-    return {"ok": True, "看的": 看, "类": "生图" if 是生图 else "大脑",
+    return {"ok": True, "看的": 看, "类": "语音" if 是语音 else ("生图" if 是生图 else "大脑"),
             "址": 址, "拉的": 拉的, "有钥": bool(钥),
             "模型": sorted(set(名们)), "数": len(set(名们))}
 
@@ -1078,6 +1097,7 @@ def 模型页(要求人格=""):
     密态 = 读状态(密路)
     有钥 = bool(str(密态.get("brain_key") or "")) if isinstance(密态, dict) else False
     有图钥 = bool(str((密态 or {}).get("image_key") or "")) if isinstance(密态, dict) else False
+    有语钥 = bool(str((密态 or {}).get("voice_key") or "")) if isinstance(密态, dict) else False
     服务商 = {"地址键": 址键, "模型键": 模键,
               "地址": str(深.get("base_url") or ""), "模型": str(深.get("model") or ""),
               "密钥": 有钥, "协议": "OpenAI 兼容"}
@@ -1096,9 +1116,22 @@ def 模型页(要求人格=""):
             "地址": str(图深.get("base_url") or ""), "模型": str(图深.get("model") or ""),
             "尺寸": str(图深.get("size") or ""), "密钥": 有图钥,
             "有文件": os.path.isfile(梗路), "协议": "OpenAI 兼容（images）"}
+    # 语音那一块：跟生图并列（网络梗库.yaml 的 网络梗库.voice.mimo，密钥 voice_key）。
+    声深 = _语音段(读状态(梗路))
+    声址键 = next((str(字.get("路径") or "") for 字 in 图字段
+                   if str(字.get("路径") or "").endswith("voice.mimo.base_url")),
+                  "网络梗库.voice.mimo.base_url")
+    声模键 = next((str(字.get("路径") or "") for 字 in 图字段
+                   if str(字.get("路径") or "").endswith("voice.mimo.model")),
+                  "网络梗库.voice.mimo.model")
+    语音 = {"文件": "网络梗库.yaml", "地址键": 声址键, "模型键": 声模键,
+            "地址": str(声深.get("base_url") or ""), "模型": str(声深.get("model") or ""),
+            "音色": str(声深.get("voice") or ""), "密钥": 有语钥,
+            "有文件": os.path.isfile(梗路), "协议": "OpenAI 兼容（chat/audio）"}
     剩字段 = [字 for 字 in 全字段
               if str(字.get("路径") or "") not in (址键, 模键)]
     return {"ok": True, "看的": 看, "人格们": 名们, "服务商": 服务商, "生图": 生图,
+            "语音": 语音,
             "摘要": {"模型": 深.get("model") or "", "地址": 深.get("base_url") or "",
                      "温度": 深.get("temperature"), "回复上限": 深.get("max_tokens"),
                      "上下文": 深.get("context_window_tokens"),
