@@ -54,7 +54,7 @@ REQUIRED = {
         "记忆学习.learning.record_own", "框架.mcp.enable",
         "记忆学习.memory_max_chars", "动作路线.paths.downloads",
         "框架.self.panel_inject", "框架.self.public_require_confirm", "框架.self.panel_max_chars",
-        "动作路线.shell.max_output", "网络梗库.sticker", "网络梗库.voice",
+        "动作路线.shell.max_output", "网络梗库.sticker", "框架.voice",
         "框架.watchdog.restart_qq", "框架.watchdog.quiet_minutes", "网络梗库.weather_city",
         "框架.backup.keep", "记忆学习.memory_max_per_user",
         # 从 参数配置.yaml 搬过来的「功能自己的数」（2026-11-26）
@@ -131,7 +131,7 @@ def read_secrets(path):
         brain_key: Bot脑子，对话、判断、读图、日程、记忆提炼
         image_key: Bot生图，绘图
         search_key: 官方搜索/抓取
-        voice_key: 语音合成（小米 MiMo TTS，网络梗库.yaml 的 voice.provider=mimo）
+        voice_key: 语音合成（小米 MiMo TTS，行为规则.yaml 的 框架.voice.provider=mimo）
     """
     out = {}
     if not path or not os.path.exists(path):
@@ -174,10 +174,11 @@ def merge(layers, secrets, network):
     if search_key:
         cfg["search_key"] = str(search_key).strip()
 
-    # 语音合成 key：小米 MiMo TTS（跟生图一个路子：配置在 网络梗库.voice，key 落顶层 voice.api_key）
+    # 语音合成 key：小米 MiMo TTS（语音是框架自带：配置在 行为规则.yaml 的 框架.voice，
+    # key 落 框架.voice.api_key，tts_say 从 框架.voice 读）
     voice_key = sec.get("voice_key") or ""
     if voice_key:
-        cfg.setdefault("voice", {})["api_key"] = str(voice_key).strip()
+        cfg.setdefault("框架", {}).setdefault("voice", {})["api_key"] = str(voice_key).strip()
 
     # B 站登录态那段已经取消：B 站现在走「连接」的哔哩哔哩协议端（通道/哔哩哔哩.py），
     # cookie 在账号信息.yaml 里，密钥配置.yaml 不再收这个字段。

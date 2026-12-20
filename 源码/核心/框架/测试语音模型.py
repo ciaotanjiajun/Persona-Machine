@@ -3,8 +3,8 @@
 """测试语音模型.py —— 语音合成接入小米 MiMo TTS（永久测试，不连网）。
 
 2026-12-20 接的小米 MiMo TTS（限时免费，OpenAI 兼容 /v1/chat/completions）：
-  - 网络梗库.yaml 的 网络梗库.voice.provider 选 mimo / edge（跟 image_gen 一处）
-  - key 在 数据/配置/密钥配置.yaml 的 voice_key（跟 image_key 一样落顶层 voice.api_key）
+  - 语音是框架自带（不归插件）：行为规则.yaml 的 框架.voice.provider 选 mimo / edge
+  - key 在 数据/配置/密钥配置.yaml 的 voice_key（合进 框架.voice.api_key）
   - 请求：messages = [可选 user 风格指令, assistant 目标文本]；
           audio = {format: wav, voice: 预置音色}；非流式
   - 回包：choices[0].message.audio.data（base64 音频）
@@ -76,7 +76,7 @@ def _搭环境(cfg, 取key=lambda 名: "sk-test-key"):
     临时 = tempfile.mkdtemp(prefix="tts-test-")
 
     def 新cfg(路):
-        if 路 == "网络梗库.voice":
+        if 路 == "框架.voice":
             return cfg
         if 路 == "框架.超时.语音合成":
             return 60
@@ -103,14 +103,17 @@ def _搭环境(cfg, 取key=lambda 名: "sk-test-key"):
 
 
 def 测_配置与密钥映射():
-    cfg = 配置加载.merge([{}], {"voice_key": "sk-voice-1"}, {})
-    是(cfg["voice"]["api_key"] == "sk-voice-1",
-       "voice_key 应合并进 voice.api_key（跟生图 image_gen.api_key 同构）：%r" % (cfg.get("voice"),))
+    cfg = 配置加载.merge([{"框架": {"voice": {"provider": "mimo"}}}],
+                        {"voice_key": "sk-voice-1"}, {})
+    是(cfg["框架"]["voice"]["api_key"] == "sk-voice-1",
+       "voice_key 应合进 框架.voice.api_key（语音是框架自带，配置在 行为规则.yaml 的 框架.voice）：%r"
+       % ((cfg.get("框架") or {}).get("voice"),))
+    是(cfg["框架"]["voice"]["provider"] == "mimo", "配置里的其它 框架.voice 字段不能被冲掉")
     没配 = 配置加载.merge([{}], {}, {})
-    是("api_key" not in (没配.get("voice") or {}),
+    是("api_key" not in ((没配.get("框架") or {}).get("voice") or {}),
        "没配 voice_key 时不该造出空的 api_key")
-    是(钥.字段表.get("语音") == "voice.api_key",
-       "密钥钩子「语音」要指向 voice.api_key：%r" % 钥.字段表.get("语音"))
+    是(钥.字段表.get("语音") == "框架.voice.api_key",
+       "密钥钩子「语音」要指向 框架.voice.api_key：%r" % 钥.字段表.get("语音"))
     是(钥._深取(cfg, 钥.字段表["语音"]) == "sk-voice-1",
        "按钩子路径应能取到 voice_key")
 

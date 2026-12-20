@@ -918,14 +918,16 @@ def _生图段(深):
 
 
 def _语音段(深):
-    """语音那段（网络梗库.yaml 的 网络梗库.voice.mimo，跟生图 image_gen 并列）。
+    """语音那段（行为规则.yaml 的 框架.voice.mimo）。
 
-    语音合成也是单独一家服务商（小米 MiMo TTS）：地址、模型、音色、密钥
-    跟大脑、生图都不共用，所以跟生图一样在这页单独摆一张卡。"""
+    语音合成是框架自带的本事（核心/框架/媒体处理.tts_say），不归任何插件，所以配置
+    在 行为规则.yaml 的 框架.voice（机器参数页的「框架」卡）。但合成服务是单独一家
+    （小米 MiMo TTS）：地址、模型、音色、密钥跟大脑、生图都不共用，所以跟生图一样
+    在这页单独摆一张卡。"""
     if not isinstance(深, dict):
         return {}
-    梗 = 深.get("网络梗库")
-    声 = 梗.get("voice") if isinstance(梗, dict) else None
+    框 = 深.get("框架")
+    声 = 框.get("voice") if isinstance(框, dict) else None
     mimo = 声.get("mimo") if isinstance(声, dict) else None
     return mimo if isinstance(mimo, dict) else {}
 
@@ -936,7 +938,7 @@ def _模型接口(要求人格="", 址="", 模型="", 密钥="", 类="大脑"):
 
     类=大脑 → 模型配置.yaml 的 模型段 + 密钥配置.yaml 的 brain_key
     类=生图 → 网络梗库.yaml 的 image_gen 段 + 密钥配置.yaml 的 image_key
-    类=语音 → 网络梗库.yaml 的 voice.mimo 段 + 密钥配置.yaml 的 voice_key
+    类=语音 → 行为规则.yaml 的 框架.voice.mimo 段 + 密钥配置.yaml 的 voice_key
     钥匙不通用：某个服务商把生图单独分组时，拿对话那把去拉生图表只会回
     401/403 或一张空表，拿生图那把去试对话同理；语音那家（小米 MiMo）更不共用。"""
     名们 = 人格们()
@@ -944,7 +946,7 @@ def _模型接口(要求人格="", 址="", 模型="", 密钥="", 类="大脑"):
     是生图 = str(类 or "").strip() in ("生图", "绘图", "image", "image_gen")
     是语音 = str(类 or "").strip() in ("语音", "voice", "tts", "语音合成")
     if 是语音:
-        深 = _语音段(读状态(_人格目录(看, "配置", "人工维护", "网络梗库.yaml")))
+        深 = _语音段(读状态(_人格目录(看, "配置", "人工维护", "行为规则.yaml")))
         密键 = "voice_key"
     elif 是生图:
         深 = _生图段(读状态(_人格目录(看, "配置", "人工维护", "网络梗库.yaml")))
@@ -1116,18 +1118,20 @@ def 模型页(要求人格=""):
             "地址": str(图深.get("base_url") or ""), "模型": str(图深.get("model") or ""),
             "尺寸": str(图深.get("size") or ""), "密钥": 有图钥,
             "有文件": os.path.isfile(梗路), "协议": "OpenAI 兼容（images）"}
-    # 语音那一块：跟生图并列（网络梗库.yaml 的 网络梗库.voice.mimo，密钥 voice_key）。
-    声深 = _语音段(读状态(梗路))
-    声址键 = next((str(字.get("路径") or "") for 字 in 图字段
+    # 语音那一块：跟生图并列，但语音是框架自带（行为规则.yaml 的 框架.voice.mimo，密钥 voice_key）。
+    行路 = _人格目录(看, "配置", "人工维护", "行为规则.yaml")
+    声字段 = 扫参数(行路) if os.path.isfile(行路) else []
+    声深 = _语音段(读状态(行路))
+    声址键 = next((str(字.get("路径") or "") for 字 in 声字段
                    if str(字.get("路径") or "").endswith("voice.mimo.base_url")),
-                  "网络梗库.voice.mimo.base_url")
-    声模键 = next((str(字.get("路径") or "") for 字 in 图字段
+                  "框架.voice.mimo.base_url")
+    声模键 = next((str(字.get("路径") or "") for 字 in 声字段
                    if str(字.get("路径") or "").endswith("voice.mimo.model")),
-                  "网络梗库.voice.mimo.model")
-    语音 = {"文件": "网络梗库.yaml", "地址键": 声址键, "模型键": 声模键,
+                  "框架.voice.mimo.model")
+    语音 = {"文件": "行为规则.yaml", "地址键": 声址键, "模型键": 声模键,
             "地址": str(声深.get("base_url") or ""), "模型": str(声深.get("model") or ""),
             "音色": str(声深.get("voice") or ""), "密钥": 有语钥,
-            "有文件": os.path.isfile(梗路), "协议": "OpenAI 兼容（chat/audio）"}
+            "有文件": os.path.isfile(行路), "协议": "OpenAI 兼容（chat/audio）"}
     剩字段 = [字 for 字 in 全字段
               if str(字.get("路径") or "") not in (址键, 模键)]
     return {"ok": True, "看的": 看, "人格们": 名们, "服务商": 服务商, "生图": 生图,
@@ -2249,7 +2253,7 @@ def 拨扩展(键, 开, 要求人格=""):
         路们 = {字.get("路径"): 字.get("类型") for 字 in 扫参数(路)}
         目标 = 键 + ".enable"
         if 路们.get(目标) != "开关":
-            # 顶层布尔那种写法（网络梗库.voice.enable 这种）
+            # 顶层布尔那种写法（框架.voice.enable 这种）
             目标 = 键 if 路们.get(键) == "开关" else None
         if 目标:
             改参数(路, {目标: "true" if 开 else "false"})
