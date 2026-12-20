@@ -2216,7 +2216,7 @@ def 拨扩展(键, 开, 要求人格=""):
         路们 = {字.get("路径"): 字.get("类型") for 字 in 扫参数(路)}
         目标 = 键 + ".enable"
         if 路们.get(目标) != "开关":
-            # 顶层布尔那种写法（生活现场.voice.enable 这种）
+            # 顶层布尔那种写法（网络梗库.voice.enable 这种）
             目标 = 键 if 路们.get(键) == "开关" else None
         if 目标:
             改参数(路, {目标: "true" if 开 else "false"})
