@@ -579,9 +579,8 @@ def tts_binary():
     return cfg["bin"] or ""
 
 
-def tts_say(text):
-    """合成一段语音，返回 mp3 路径；失败返回 None（不影响文字回复）。"""
-    cfg = cfg_get("生活现场.voice")
+def _tts_edge(text, cfg):
+    """旧方案：本机 edge_tts 命令合成 mp3，返回路径；失败返回 None。"""
     out = os.path.join(media_dir("music"), "qq-voice-%d.mp3" % int(time.time() * 1000))
     voice = cfg["voice"]
 
@@ -603,6 +602,101 @@ def tts_say(text):
         log("[语音] 合成失败: %s" % (result.stderr or b""))
         if os.path.exists(out):
             os.remove(out)
+        return None
+    return out
+
+
+def _tts_mimo(text, cfg):
+    """小米 MiMo TTS（OpenAI 兼容 /v1/chat/completions）合成 wav，返回路径；失败返回 None。
+
+    接口要点（2026-12-20 文档）：
+      - 目标文本必须放在 role=assistant 的 content 里（不会被当成指令念出来）
+      - role=user 的 content 是自然语言风格指令（可省略；voicedesign/voiceclone 才必填）
+      - audio: {format: wav|mp3|pcm16, voice: 预置音色名}；mimo-v2.5-tts 用预置音色
+      - 非流式回包：choices[0].message.audio.data（base64）
+      - 认证支持 Authorization: Bearer 或 api-key 两种头，这里都带上
+    """
+    from 核心.框架.密钥 import 取密钥
+    key = 取密钥("语音")
+    if not key:
+        log("[语音] 没配语音模型 Key（数据/配置/密钥配置.yaml 的 voice_key）")
+        return None
+
+    m = cfg.get("mimo") or {}
+    base = str(m.get("base_url") or "https://api.xiaomimimo.com/v1").strip().rstrip("/")
+    model = str(m.get("model") or "mimo-v2.5-tts").strip()
+    voice = str(m.get("voice") or "冰糖").strip()
+    style = str(m.get("style") or "").strip()
+
+    messages = []
+    if style:
+        messages.append({"role": "user", "content": style})
+    messages.append({"role": "assistant", "content": text})
+    payload = {"model": model, "messages": messages,
+               "audio": {"format": "wav", "voice": voice},
+               "stream": False}
+    req = urllib.request.Request(
+        base + "/chat/completions",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Content-Type": "application/json",
+                 "Authorization": "Bearer " + key,
+                 "api-key": key})
+    try:
+        with urllib.request.urlopen(
+                req, timeout=float(cfg_get("框架.超时.语音合成"))) as r:
+            data = json.loads(r.read().decode("utf-8", "replace") or "{}")
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace")
+        log("[语音] MiMo 接口 HTTP %s: %s" % (e.code, detail[:400]))
+        return None
+    except Exception as e:                      # noqa: BLE001
+        log("[语音] MiMo 调用失败: %s" % e)
+        return None
+
+    try:
+        b64 = ((((data.get("choices") or [{}])[0] or {}).get("message") or {})
+               .get("audio") or {}).get("data") or ""
+    except Exception:                           # noqa: BLE001
+        b64 = ""
+    if not b64:
+        log("[语音] MiMo 没回音频: %s" % json.dumps(data, ensure_ascii=False)[:300])
+        return None
+    try:
+        raw = base64.b64decode(b64)
+    except Exception as e:                      # noqa: BLE001
+        log("[语音] MiMo 音频解不开: %s" % e)
+        return None
+    if not raw:
+        log("[语音] MiMo 回了空音频")
+        return None
+
+    out = os.path.join(media_dir("music"), "qq-voice-%d.wav" % int(time.time() * 1000))
+    try:
+        with open(out, "wb") as f:
+            f.write(raw)
+    except OSError as e:
+        log("[语音] 写音频失败: %s" % e)
+        return None
+    return out
+
+
+def tts_say(text):
+    """合成一段语音，返回音频路径（mimo→wav / edge→mp3）；失败返回 None（不影响文字回复）。
+
+    走哪家由 生活现场.voice.provider 定：
+      mimo = 小米 MiMo TTS（默认；OpenAI 兼容接口，限时免费，密钥 voice_key）
+      edge = 本机 edge-tts 命令（旧方案）
+    """
+    cfg = cfg_get("生活现场.voice")
+    provider = str(cfg.get("provider") or "edge").strip().lower()
+    if provider == "mimo":
+        out = _tts_mimo(text, cfg)
+    elif provider == "edge":
+        out = _tts_edge(text, cfg)
+    else:
+        log("[语音] 不认识的合成服务 provider=%r（只认 mimo / edge）" % provider)
+        return None
+    if not out:
         return None
 
     VOICE_DAY["count"] = int(VOICE_DAY.get("count") or 0) + 1

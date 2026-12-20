@@ -131,6 +131,7 @@ def read_secrets(path):
         brain_key: Bot脑子，对话、判断、读图、日程、记忆提炼
         image_key: Bot生图，绘图
         search_key: 官方搜索/抓取
+        voice_key: 语音合成（小米 MiMo TTS，生活现场.yaml 的 voice.provider=mimo）
     """
     out = {}
     if not path or not os.path.exists(path):
@@ -172,6 +173,11 @@ def merge(layers, secrets, network):
     search_key = sec.get("search_key") or ""
     if search_key:
         cfg["search_key"] = str(search_key).strip()
+
+    # 语音合成 key：小米 MiMo TTS（生活现场.voice 段，取密钥("语音") 读它）
+    voice_key = sec.get("voice_key") or ""
+    if voice_key:
+        cfg.setdefault("生活现场", {}).setdefault("voice", {})["api_key"] = str(voice_key).strip()
 
     # B 站登录态那段已经取消：B 站现在走「连接」的哔哩哔哩协议端（通道/哔哩哔哩.py），
     # cookie 在账号信息.yaml 里，密钥配置.yaml 不再收这个字段。

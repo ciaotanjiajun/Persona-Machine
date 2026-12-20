@@ -65,6 +65,7 @@
     "brain_key": "对话模型密钥",
     "image_key": "生图密钥",
     "search_key": "搜索密钥",
+    "voice_key": "语音模型密钥",
     "bilibili_sessdata": "B 站登录态",
     # 人设卡
     "persona": "人设正文",
@@ -165,6 +166,11 @@
     "sticker.allow_group": "群里能发",
     "sticker.allow_private": "私聊能发",
     # 语音
+    "voice.provider": "合成服务",
+    "voice.mimo.base_url": "接口地址",
+    "voice.mimo.model": "模型名称",
+    "voice.mimo.voice": "音色",
+    "voice.mimo.style": "风格提示",
     "voice.voice": "音色",
     "voice.max_chars": "语音字数上限",
     "voice.max_per_day": "每天最多几条",
@@ -384,6 +390,11 @@ _四字名 = {
     "poke.random_cooldown_minutes": "随机戳隔",
     "poke.only_friends": "只戳好友",
     "poke.groups": "戳哪些群",
+    "voice.provider": "语音服务",
+    "voice.mimo.base_url": "接口地址",
+    "voice.mimo.model": "语音模型",
+    "voice.mimo.voice": "音色",
+    "voice.mimo.style": "语气风格",
     "voice.voice": "语音音色",
     "voice.max_chars": "语音字数",
     "voice.max_per_day": "每天几条",
@@ -437,6 +448,7 @@ _四字名 = {
     # 剩下三条（规矩与密钥）也收成四字
     "rules.desktop_exclude": "排除桌面",
     "brain_key": "模型密钥",
+    "voice_key": "语音密钥",
     "bilibili_sessdata": "登录凭据",
     # 情绪这四档
     "情绪.凉得快慢": "凉得快慢", "情绪.疲惫恢复": "疲惫恢复",
@@ -549,7 +561,7 @@ _四字名 = {
     "plan_minutes": "规划间隔 分钟", "steps": "步数", "max_steps": "步数上限",
     "min_steps": "步数下限", "confirm_ttl": "确认有效期 秒",
     "bilibili_sessdata": "B 站登录态", "brain_key": "对话模型密钥",
-    "image_key": "生图密钥", "search_key": "搜索密钥",
+    "image_key": "生图密钥", "search_key": "搜索密钥", "voice_key": "语音模型密钥",
 }
 
 # ---------------------------------------------------------------- 分组（<details> 标题）
