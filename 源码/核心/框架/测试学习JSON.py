@@ -91,6 +91,51 @@ def 测_截断或乱码返回None():
     是(M._解析总结JSON('[1, 2, 3]') is None, "数组不是总结要的对象结构，回 None")
 
 
+def 测_空回包记为模型没回而不是格式错():
+    # 12-20 22:45 后折光持续 502：llm_quick 返回空串，summarize 把 161 条空回包
+    # 全记成「[学习] 总结输出不是 JSON: 」（冒号后空白），误导排查解析层。
+    import 核心.框架.对话大脑 as 脑
+    原 = (M.enabled, M._load_all, M._load_state, M._interval_seconds,
+          M.load_samples, M._entries, M.log, 脑.llm_quick)
+    记 = []
+    M.enabled = lambda: True
+    M._load_all = lambda: {}
+    M._load_state = lambda: {}
+    M._interval_seconds = lambda: 0
+    M.load_samples = lambda limit=None: [{"kind": "chat", "text": "在吗"}]
+    M._entries = lambda doc: []
+    M.log = lambda s: 记.append(s)
+    脑.llm_quick = lambda prompt, max_tokens=None, temperature=None, **kw: ""
+    try:
+        条 = M.summarize(force=True)
+    finally:
+        (M.enabled, M._load_all, M._load_state, M._interval_seconds,
+         M.load_samples, M._entries, M.log, 脑.llm_quick) = 原
+    是(条 == 0, "模型空回包 summarize 返回 0")
+    是(any("模型没回" in s for s in 记), "空回包要记「模型没回」：%r" % (记,))
+    是(not any("不是 JSON" in s for s in 记), "空回包不该记成「总结输出不是 JSON」：%r" % (记,))
+
+    # 真·非空乱答仍记原文（解析层的锅要留证据）
+    原 = (M.enabled, M._load_all, M._load_state, M._interval_seconds,
+          M.load_samples, M._entries, M.log, 脑.llm_quick)
+    记2 = []
+    M.enabled = lambda: True
+    M._load_all = lambda: {}
+    M._load_state = lambda: {}
+    M._interval_seconds = lambda: 0
+    M.load_samples = lambda limit=None: [{"kind": "chat", "text": "在吗"}]
+    M._entries = lambda doc: []
+    M.log = lambda s: 记2.append(s)
+    脑.llm_quick = lambda prompt, max_tokens=None, temperature=None, **kw: "好的，我学到了"
+    try:
+        M.summarize(force=True)
+    finally:
+        (M.enabled, M._load_all, M._load_state, M._interval_seconds,
+         M.load_samples, M._entries, M.log, 脑.llm_quick) = 原
+    是(any("总结输出不是 JSON" in s and "好的" in s for s in 记2),
+       "非空乱答仍要记原文：%r" % (记2,))
+
+
 def main():
     for 名, 函数 in list(globals().items()):
         if 名.startswith("测_") and callable(函数):

@@ -51,6 +51,11 @@ def _query(instruction, format_hint, max_tokens=300):
         log("[判断] 调用失败: %s" % e)
         return None
 
+    if not str(text or "").strip():
+        # 模型没回（接口 502/超时/冷却中，llm_quick 会返回空串/None）—— 不是格式错，
+        # 别记成「输出不是 JSON」，不然查日志会误以为解析层挂了。
+        log("[判断] 模型没回，这轮不判")
+        return None
     data = _extract_json(text)
     if not isinstance(data, dict):
         log("[判断] 输出不是 JSON: %s" % str(text))
