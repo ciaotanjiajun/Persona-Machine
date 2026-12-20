@@ -505,6 +505,20 @@ def 是系统报错(文本):
     return bool(_拒答_RE.search(t))
 
 
+def _报错是余额不足(body):
+    """接口报错体是不是「账户余额不足」。
+
+    2026-12-20 实测折光网关把余额不足回成 HTTP **403** + JSON 体
+    `{"code":"INSUFFICIENT_BALANCE","message":"Insufficient account balance"}`，
+    不是标准 402，也不是 401 之类。只按状态码判会落到「模型接口报错 403」，
+    把真正原因藏掉；这里按回包 body 认出来。
+    """
+    b = str(body or "").lower()
+    return ("insufficient_balance" in b
+            or ("insufficient" in b and "balance" in b)
+            or "余额不足" in b)
+
+
 def llm_chat(messages, max_tokens=None):
     messages = [({"role": "system", "content": _name_fixed(m.get("content") or "")}
                  if m.get("role") == "system" else m) for m in messages]
@@ -531,7 +545,7 @@ def llm_chat(messages, max_tokens=None):
         log("模型 HTTP %s: %s" % (e.code, detail))
         if e.code == 401:
             return "（模型接口的 Key 无效：看 密钥配置.yaml 的 brain_key）"
-        if e.code == 402:
+        if e.code == 402 or _报错是余额不足(detail):
             return "（模型接口账户余额不足）"
         return "（模型接口报错 %s，看 bot.log）" % e.code
     except Exception as e:
@@ -615,6 +629,19 @@ def llm_quick(prompt, max_tokens=8, temperature=0.2):
                              timeout=float(cfg_get("框架.超时.接口长请求")))
             _记用量(data, "快")     # 短判定的缓存也要看得见，不然面板一堆 0% 查不到出处
             return (data["choices"][0]["message"].get("content") or "").strip()
+        except urllib.error.HTTPError as e:
+            try:
+                detail = e.read().decode("utf-8", "replace")
+            except Exception:                 # noqa: BLE001
+                detail = ""
+            if e.code == 402 or _报错是余额不足(detail):
+                last = "HTTP %s 账户余额不足：%s" % (e.code, detail[:160])
+            else:
+                last = str(e)
+            if _i < 2 and any(k in last.lower() for k in _可重试):
+                time.sleep((2, 5)[_i])
+                continue
+            break
         except Exception as e:
             last = str(e)
             if _i < 2 and any(k in last.lower() for k in _可重试):
