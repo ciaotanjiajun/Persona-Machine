@@ -1,8 +1,8 @@
-# 插件 · persona-plugins
+# 插件 · Persona-Machine-Plugins
 
-> persona-machine 的**插件包**（派生项目）。框架是框架、插件是插件，分开维护 —— 这里是插件侧。
+> Persona-Machine 的**插件包**（派生项目）。框架是框架、插件是插件，分开维护 —— 这里是插件侧。
 >
-> **派生关系**：正本在 persona-machine 仓库的 `源码/核心/插件/`，跟着框架一起演进；本目录就是那份正本的导出，
+> **派生关系**：正本在 Persona-Machine 仓库的 `源码/核心/插件/`，跟着框架一起演进；本目录就是那份正本的导出，
 > 方便单看插件、外部安装。
 >
 > **AI 制作的项目**：代码与文档由 AI 编程助手开发维护。
@@ -26,7 +26,7 @@
 
 ## 目录
 
-- [插件 · persona-plugins](#插件--persona-plugins)
+- [插件 · Persona-Machine-Plugins](#插件--persona-machine-plugins)
   - [这里放什么](#这里放什么)
   - [插件清单](#插件清单)
   - [能力表怎么用](#能力表怎么用)
@@ -118,10 +118,10 @@ def _注册能力():
 2. **软链接（派生仓这么用）**：
 
    ```bash
-   ln -s /path/to/persona-plugins /path/to/机器/源码/核心/插件
+   ln -s /path/to/Persona-Machine-Plugins /path/to/机器/源码/核心/插件
    ```
 
-3. **配置路径**：`数据/配置/参数配置.yaml` 加一行 `插件根目录: /path/to/persona-plugins`。
+3. **配置路径**：`数据/配置/参数配置.yaml` 加一行 `插件根目录: /path/to/Persona-Machine-Plugins`。
 
 外部插件（不进本目录）默认丢 `~/.persona-plugins/`，平铺或分类都行；
 `参数配置.yaml` 加 `外部插件目录: /你的路径` 可换。改完用「插件」指令热重载（或重启）。
