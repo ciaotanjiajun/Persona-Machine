@@ -10,7 +10,7 @@
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Linux-FCC624?logo=linux&logoColor=black)
 ![OneBot](https://img.shields.io/badge/OneBot-12%20%7C%2011-blue)
-![License](https://img.shields.io/badge/License-MIT-green)
+![License](https://img.shields.io/badge/License-GPL--3.0-blue)
 
 ---
 
@@ -244,4 +244,4 @@ PY
 
 ## 开源许可
 
-MIT License · Copyright (c) 2026 Rinagi
+GPL-3.0 License · Copyright (c) 2026 Rinagi
