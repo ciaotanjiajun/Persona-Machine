@@ -10,7 +10,7 @@
   出声   maybe_send_voice / tts_say     —— 文字 → 语音
 
 配置：看图/生图在 数据/人格/<人格>/配置/人工维护/网络梗库.yaml（image / image_gen 段），
-语音合成是框架自带（不归插件），配置在 行为规则.yaml 的 框架.voice 段；密钥在 数据/配置/密钥配置.yaml。
+语音合成是框架自带（不归插件），配置在 行为规则.yaml 的 框架.voice 段；密钥在 数据/config/密钥配置.yaml。
 """
 
 import base64
@@ -604,7 +604,7 @@ def _tts_model(text, cfg):
     from core.framework.secret import 取密钥
     key = 取密钥("语音")
     if not key:
-        log("[语音] 没配语音模型 Key（数据/配置/密钥配置.yaml 的 voice_key）")
+        log("[语音] 没配语音模型 Key（数据/config/密钥配置.yaml 的 voice_key）")
         return None
 
     base = str(cfg.get("base_url") or "").strip().rstrip("/")

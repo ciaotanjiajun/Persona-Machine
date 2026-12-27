@@ -3,7 +3,7 @@
 """测试语音模型.py —— OpenAI 兼容模型 TTS（永久测试，不连网）。
 
   - 语音是框架自带（不归插件）：配置在行为规则.yaml 的 框架.voice
-  - key 在 数据/配置/密钥配置.yaml 的 voice_key（合进 框架.voice.api_key）
+  - key 在 数据/config/密钥配置.yaml 的 voice_key（合进 框架.voice.api_key）
   - 请求：POST {base_url}/chat/completions；messages = [可选 user 风格指令, assistant 目标文本]
   - 音频参数：audio = {format, voice}；非流式
   - 回包：choices[0].message.audio.data（base64 音频）

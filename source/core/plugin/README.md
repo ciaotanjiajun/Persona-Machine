@@ -121,7 +121,7 @@ def _注册能力():
    ln -s /path/to/Persona-Machine-Plugins /path/to/machine/source/core/plugin
    ```
 
-3. **配置路径**：`数据/配置/参数配置.yaml` 加一行 `插件根目录: /path/to/Persona-Machine-Plugins`。
+3. **配置路径**：`数据/config/参数配置.yaml` 加一行 `插件根目录: /path/to/Persona-Machine-Plugins`。
 
 外部插件（不进本目录）默认丢 `~/.persona-plugins/`，平铺或分类都行；
 `参数配置.yaml` 加 `外部插件目录: /你的路径` 可换。改完用「插件」指令热重载（或重启）。
@@ -200,7 +200,7 @@ class 我的插件(插件):
 
 敏感指令过三道关：
 
-1. **开关** —— 配置里默认关，手动开才放行（`数据/配置/人工维护/安全门.yaml`，缺省即关）；
+1. **开关** —— 配置里默认关，手动开才放行（`数据/config/人工维护/安全门.yaml`，缺省即关）；
 2. **确认** —— 开了开关还要主人回复「确认」才执行，30 秒过期；
 3. **留痕** —— 不管成没成，全量写 `数据/流水/敏感操作.jsonl`。
 
@@ -213,7 +213,7 @@ class 我的插件(插件):
 systemctl --user restart persona-machine
 
 # 看某个插件有没有起来（每个插件一个宿主子进程）
-grep '宿主已就绪' ../数据/日志/bot.log | tail -n 12
+grep '宿主已就绪' ../数据/日志/persona-machine.log | tail -n 12
 
 # 单独验证一个插件的能力是否注册成功（在 source/ 目录下）
 env 'QQBOT_人格=<人格名>' python3 - <<'PY'
