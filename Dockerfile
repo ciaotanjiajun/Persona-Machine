@@ -7,8 +7,6 @@
 #   docker run -d --name persona-machine \
 #     -p 8080:8080 -p 8100:8100 \
 #     -v $PWD/数据:/app/数据 \
-#     -v $PWD/媒体:/app/媒体 \
-#     -v $PWD/日志:/app/日志 \
 #     persona-machine --人格 伊蕾娜
 #
 # 也可以用 docker-compose.yml（见同目录）。
@@ -28,12 +26,12 @@ RUN pip install --no-cache-dir -r requirements.txt
 # 再拷代码
 COPY . .
 
-# 数据 / 媒体 / 日志 卷：跨容器持久化
-VOLUME ["/app/数据", "/app/媒体", "/app/日志"]
+# 数据卷（含 config/ 人格/ 素材/ media/ 日志/ 运行/）：跨容器持久化
+VOLUME ["/app/数据"]
 
 # OneBot 8080 / 控制台 8100
 EXPOSE 8080 8100
 
-# 启动：跟 启动.sh 一致（systemctl 在容器里没用，直接跑入口）
-ENTRYPOINT ["python3", "启动入口.py"]
+# 启动：跟 start.sh 一致（systemctl 在容器里没用，直接跑入口）
+ENTRYPOINT ["python3", "source/launcher.py"]
 CMD ["--人格", "伊蕾娜"]

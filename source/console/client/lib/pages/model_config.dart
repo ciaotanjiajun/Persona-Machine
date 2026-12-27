@@ -1,0 +1,954 @@
+/// 模型配置页 | 服务商接口、采样参数、试连通
+///
+/// 「她用哪个脑子」：接口地址 / 模型名 / 温度 / 回复上限 / 上下文 / 思考开关。
+/// 存盘走 POST /api/params（模型配置.yaml 逐行替换、注释和顺序不动），
+/// 试连通走 POST /api/model/test —— 页面上还没保存的地址/模型也能先试。
+library;
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../api.dart';
+import '../main.dart' show Look;
+import '../widgets.dart';
+
+class ModelPage extends StatefulWidget {
+  const ModelPage({super.key, required this.look});
+  final Look look;
+
+  @override
+  State<ModelPage> createState() => _ModelPageState();
+}
+
+class _ModelPageState extends State<ModelPage> {
+  String _persona = '';
+  List<String> _personas = [];
+
+  Map<String, dynamic>? _data;
+  String _err = '';
+  bool _dirty = false;
+  bool _busy = false;
+  Timer? _timer;
+
+  // ---- 表单 ----
+  final _addrCtrl = TextEditingController();
+  final _maxCtrl = TextEditingController();
+  final _ctxCtrl = TextEditingController();
+  final _grpCtrl = TextEditingController();
+  final _hisCtrl = TextEditingController();
+  String _model = '';
+  double _temp = 0.8;
+  String _thinking = 'auto';
+
+  // 存盘用的真路径（模型配置.yaml 里的键：服务商回「地址键/模型键」，其余从字段表里认）
+  String _addrKey = '模型.base_url';
+  String _modelKey = '模型.model';
+  String _tempPath = '模型.temperature';
+  String _maxPath = '模型.max_tokens';
+  String _ctxPath = 'context_window_tokens';
+  String _grpPath = 'context_group_chars';
+  String _hisPath = 'context_history_chars';
+  String _thinkPath = '模型.thinking';
+
+  // 拉到手的原值：改没改跟它比，只把动过的发上去
+  String _initAddr = '';
+  String _initModel = '';
+  String _initTemp = '0.8';
+  String _initMax = '';
+  String _initCtx = '';
+  String _initGrp = '';
+  String _initHis = '';
+  String _initThink = 'auto';
+
+  // 模型下拉候选（GET /api/model/models，点「拉取」才去拉）
+  List<String> _models = [];
+
+  // ---- 生图：另一个服务商（网络梗库.yaml 的 image_gen）----
+  // 大脑和生图在中转站里常是两个分组、两把 key、两个地址，模型表也各拉各的。
+  // 所以这一块单独放状态，绝不跟上面那几个字段混。
+  final _imgAddrCtrl = TextEditingController();
+  String _imgModel = '';
+  String _imgSize = '';
+  String _imgAddrKey = '网络梗库.image_gen.base_url';
+  String _imgModelKey = '网络梗库.image_gen.model';
+  String _initImgAddr = '';
+  String _initImgModel = '';
+  bool _imgHasKey = false;
+  bool _imgHasFile = false;
+  List<String> _imgModels = [];
+  bool _fetching = false;
+  bool _imgFetching = false;
+
+  // ---- 语音：独立的 OpenAI 兼容模型 TTS（行为规则.yaml 的 框架.voice）----
+  // 语音是框架自带，地址、模型、音色和密钥独立配置；替换地址和模型即可接入同协议服务。
+  final _vcAddrCtrl = TextEditingController();
+  final _vcVoiceCtrl = TextEditingController();
+  final _vcStyleCtrl = TextEditingController();
+  final _vcFormatCtrl = TextEditingController();
+  final _vcMaxCharsCtrl = TextEditingController();
+  final _vcMaxPerDayCtrl = TextEditingController();
+  String _vcModel = '';
+  String _vcVoice = '';
+  String _vcAddrKey = '框架.voice.base_url';
+  String _vcModelKey = '框架.voice.model';
+  String _vcStyle = '';
+  String _vcFormat = '';
+  bool _vcEnable = false;
+  bool _vcAllowGroup = false;
+  String _vcMaxChars = '';
+  String _vcMaxPerDay = '';
+  String _vcEnablePath = '框架.voice.enable';
+  String _vcVoicePath = '框架.voice.voice';
+  String _vcStylePath = '框架.voice.style';
+  String _vcFormatPath = '框架.voice.format';
+  String _vcMaxCharsPath = '框架.voice.max_chars';
+  String _vcMaxPerDayPath = '框架.voice.max_per_day';
+  String _vcAllowGroupPath = '框架.voice.allow_group';
+  String _vcFile = '行为规则.yaml';
+  String _initVcAddr = '';
+  String _initVcModel = '';
+  String _initVcVoice = '';
+  String _initVcStyle = '';
+  String _initVcFormat = '';
+  String _initVcEnable = 'false';
+  String _initVcAllowGroup = 'false';
+  String _initVcMaxChars = '';
+  String _initVcMaxPerDay = '';
+  bool _vcHasKey = false;
+  bool _vcHasFile = false;
+  List<String> _vcModels = [];
+  bool _vcFetching = false;
+
+  // ---- 密钥设置（/api/model 的 表[1]：密钥配置.yaml，机器级，各人格共用）----
+  List<Map<String, dynamic>> _keyFields = [];
+  final Map<String, TextEditingController> _keyCtrls = {};
+
+  // 试连通的结果（StatusPill + 一句话）
+  bool _testing = false;
+  String _testLevel = '';
+  String _testText = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _pull();
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _pull());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _addrCtrl.dispose();
+    _imgAddrCtrl.dispose();
+    _vcAddrCtrl.dispose();
+    _vcVoiceCtrl.dispose();
+    _vcStyleCtrl.dispose();
+    _vcFormatCtrl.dispose();
+    _vcMaxCharsCtrl.dispose();
+    _vcMaxPerDayCtrl.dispose();
+    _maxCtrl.dispose();
+    _ctxCtrl.dispose();
+    _grpCtrl.dispose();
+    _hisCtrl.dispose();
+    for (final c in _keyCtrls.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _pull() async {
+    final d = await ConsoleApi.model(_persona);
+    if (!mounted) return;
+    if (d['ok'] != true) {
+      if (_data == null) setState(() => _err = '${d['message'] ?? '拉不到'}');
+      return;
+    }
+    setState(() {
+      _err = '';
+      // 模型表不在这里自动拉了：每 5 秒打一次服务商的 /models 既慢又费额度，
+      // 拉表改成页面上的「拉取」按钮（2026-12-16 用户：要一个拉取按钮）。
+      final names =
+          ((d['人格们'] as List?) ?? const []).map((e) => e.toString()).toList();
+      if (names.isNotEmpty) _personas = names;
+      if (_persona.isEmpty) _persona = '${d['看的'] ?? ''}';
+      // 正在编辑就不覆盖表单，免得把没存的改动冲掉
+      if (!_dirty) _apply(d);
+      _data = d;
+    });
+  }
+
+  void _switchPersona(String p) {
+    if (p == _persona) return;
+    setState(() {
+      _persona = p;
+      _dirty = false;
+      _data = null;
+      _err = '';
+      _models = [];
+      _imgModels = [];
+      _vcModels = [];
+      _testText = '';
+      _testLevel = '';
+      for (final c in _keyCtrls.values) {
+        c.dispose();
+      }
+      _keyCtrls.clear();
+    });
+    _pull();
+  }
+
+  /// 把回包摊进表单（控制器文本不动就不重设，保住光标）
+  void _apply(Map<String, dynamic> d) {
+    final prov = ((d['服务商'] ?? const {}) as Map).cast<String, dynamic>();
+    final sum = ((d['摘要'] ?? const {}) as Map).cast<String, dynamic>();
+    final tables = (d['表'] as List? ?? []);
+    final fields = [
+      for (final f in (tables.isEmpty ? const [] : (tables[0]['字段'] as List? ?? [])))
+        (f as Map)
+    ];
+    final keyFields = [
+      for (final f in (tables.length > 1 ? (tables[1]['字段'] as List? ?? []) : const []))
+        (f as Map).cast<String, dynamic>()
+    ];
+
+    _addrKey = '${prov['地址键'] ?? _addrKey}';
+    _modelKey = '${prov['模型键'] ?? _modelKey}';
+    _tempPath = _findPath(fields, 'temperature', _tempPath);
+    _maxPath = _findPath(fields, 'max_tokens', _maxPath);
+    _ctxPath = _findPath(fields, 'context_window_tokens', _ctxPath);
+    _grpPath = _findPath(fields, 'context_group_chars', _grpPath);
+    _hisPath = _findPath(fields, 'context_history_chars', _hisPath);
+    _thinkPath = _findPath(fields, 'thinking', _thinkPath);
+
+    // 上下文那段在「模型」段外，摘要里是空的 —— 以字段表里的真值为准
+    final addr = '${prov['地址'] ?? ''}';
+    final model = '${prov['模型'] ?? ''}';
+    final tempS = _fieldVal(fields, _tempPath) ?? '${sum['温度'] ?? ''}';
+    final maxS = _fieldVal(fields, _maxPath) ?? '${sum['回复上限'] ?? ''}';
+    final ctxS = _fieldVal(fields, _ctxPath) ?? '${sum['上下文'] ?? ''}';
+    final thinkS = _fieldVal(fields, _thinkPath) ?? '${sum['思考'] ?? ''}';
+    final grpS = _fieldVal(fields, _grpPath) ?? '';
+    final hisS = _fieldVal(fields, _hisPath) ?? '';
+
+    _setText(_addrCtrl, addr);
+    _setText(_maxCtrl, maxS);
+    _setText(_ctxCtrl, ctxS);
+    _setText(_grpCtrl, grpS);
+    _setText(_hisCtrl, hisS);
+    _model = model;
+    _temp = double.tryParse(tempS) ?? 0.8;
+    _thinking = _normThink(thinkS);
+    _initAddr = addr;
+    _initModel = model;
+    _initTemp = _fmtTemp(_temp);
+    _initMax = maxS.trim();
+    _initCtx = ctxS.trim();
+    _initGrp = grpS.trim();
+    _initHis = hisS.trim();
+    _initThink = _normThink(thinkS);
+    // 密钥字段：后端不回真值（只给掩码），框里从来是空 → 留空＝不改
+    _keyFields = keyFields;
+    for (final f in keyFields) {
+      final p = '${f['路径'] ?? ''}';
+      if (p.isEmpty) continue;
+      final c = _keyCtrls.putIfAbsent(p, () => TextEditingController());
+      _setText(c, '');
+    }
+    // 生图服务商：跟大脑各一份，地址/模型/密钥状态都从 网络梗库.yaml + image_key 来
+    final img = ((d['生图'] ?? const {}) as Map).cast<String, dynamic>();
+    _imgAddrKey = '${img['地址键'] ?? _imgAddrKey}';
+    _imgModelKey = '${img['模型键'] ?? _imgModelKey}';
+    _imgSize = '${img['尺寸'] ?? ''}';
+    _imgHasKey = img['密钥'] == true;
+    _imgHasFile = img['有文件'] == true;
+    final iAddr = '${img['地址'] ?? ''}';
+    final iModel = '${img['模型'] ?? ''}';
+    _setText(_imgAddrCtrl, iAddr);
+    _imgModel = iModel;
+    _initImgAddr = iAddr;
+    _initImgModel = iModel;
+    // 语音服务商：跟生图各一块，地址/模型/音色/密钥状态来自 行为规则.yaml 的 框架.voice + voice_key
+    final vc = ((d['语音'] ?? const {}) as Map).cast<String, dynamic>();
+    _vcFile = '${vc['文件'] ?? _vcFile}';
+    _vcAddrKey = '${vc['地址键'] ?? _vcAddrKey}';
+    _vcModelKey = '${vc['模型键'] ?? _vcModelKey}';
+    _vcVoicePath = '${vc['音色键'] ?? _vcVoicePath}';
+    _vcStylePath = '${vc['风格键'] ?? _vcStylePath}';
+    _vcFormatPath = '${vc['格式键'] ?? _vcFormatPath}';
+    _vcEnablePath = '${vc['启用键'] ?? _vcEnablePath}';
+    _vcMaxCharsPath = '${vc['最大字数键'] ?? _vcMaxCharsPath}';
+    _vcMaxPerDayPath = '${vc['每天上限键'] ?? _vcMaxPerDayPath}';
+    _vcAllowGroupPath = '${vc['允许群聊键'] ?? _vcAllowGroupPath}';
+    _vcVoice = '${vc['音色'] ?? ''}';
+    _vcStyle = '${vc['风格'] ?? ''}';
+    _vcFormat = '${vc['格式'] ?? ''}';
+    _vcEnable = vc['启用'] == true;
+    _vcAllowGroup = vc['允许群聊'] == true;
+    _vcMaxChars = '${vc['最大字数'] ?? ''}';
+    _vcMaxPerDay = '${vc['每天上限'] ?? ''}';
+    _vcHasKey = vc['密钥'] == true;
+    _vcHasFile = vc['有文件'] == true;
+    final vAddr = '${vc['地址'] ?? ''}';
+    final vModel = '${vc['模型'] ?? ''}';
+    _setText(_vcAddrCtrl, vAddr);
+    _vcModel = vModel;
+    _setText(_vcVoiceCtrl, _vcVoice);
+    _setText(_vcStyleCtrl, _vcStyle);
+    _setText(_vcFormatCtrl, _vcFormat);
+    _setText(_vcMaxCharsCtrl, _vcMaxChars);
+    _setText(_vcMaxPerDayCtrl, _vcMaxPerDay);
+    _initVcAddr = vAddr;
+    _initVcModel = vModel;
+    _initVcVoice = _vcVoice;
+    _initVcStyle = _vcStyle;
+    _initVcFormat = _vcFormat;
+    _initVcEnable = _vcEnable ? 'true' : 'false';
+    _initVcAllowGroup = _vcAllowGroup ? 'true' : 'false';
+    _initVcMaxChars = _vcMaxChars;
+    _initVcMaxPerDay = _vcMaxPerDay;
+    _dirty = false;
+  }
+
+  void _setText(TextEditingController c, String v) {
+    if (c.text == v) return;
+    c.text = v;
+    c.selection = TextSelection.collapsed(offset: v.length);
+  }
+
+  /// 字段表里认路径（末段同名就用它，认不到用默认）
+  String _findPath(List<Map> fields, String tail, String fallback) {
+    for (final f in fields) {
+      final p = '${f['路径'] ?? ''}';
+      if (p == tail || p.endsWith('.$tail')) return p;
+    }
+    return fallback;
+  }
+
+  String? _fieldVal(List<Map> fields, String path) {
+    for (final f in fields) {
+      if ('${f['路径'] ?? ''}' == path) return '${f['值'] ?? ''}';
+    }
+    return null;
+  }
+
+  /// 思考开关三档：auto / enabled / disabled（不是这三档就不选中）
+  String _normThink(String v) {
+    final x = v.trim().toLowerCase();
+    return const {'auto', 'enabled', 'disabled'}.contains(x) ? x : '';
+  }
+
+  /// 滑杆值写成短数字：0.8 → 0.8、1 → 1.0（跟文件里的写法对得上）
+  String _fmtTemp(double v) => ((v * 10).round() / 10).toString();
+
+  void _edit(void Function() fn) {
+    setState(() {
+      fn();
+      _dirty = true;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    if (_data == null) {
+      return Center(
+        child: _err.isEmpty
+            ? const CircularProgressIndicator()
+            : EmptyState('模型配置拉不到：$_err', icon: Icons.cloud_off_outlined),
+      );
+    }
+    final prov = ((_data!['服务商'] ?? const {}) as Map).cast<String, dynamic>();
+    final hasKey = prov['密钥'] == true;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        PageHeader(title: '模型配置', actions: [
+          FilledButton(
+            onPressed: (_dirty && !_busy) ? _save : null,
+            child: Text(_dirty ? '保存' : '没改动'),
+          ),
+        ]),
+        const SizedBox(height: 8),
+        PersonaBar(names: _personas, selected: _persona, onTap: _switchPersona),
+        const SizedBox(height: 6),
+        CardBox(
+          title: '服务商',
+          children: [
+            TextField(
+              controller: _addrCtrl,
+              decoration: const InputDecoration(labelText: '地址', hintText: 'https://…/v1'),
+              onChanged: (_) => _edit(() {}),
+            ),
+            const SizedBox(height: 12),
+            _modelField(),
+            const SizedBox(height: 12),
+            ListRow(label: '协议', value: '${prov['协议'] ?? 'OpenAI 兼容'}'),
+            const SizedBox(height: 12),
+            // 这把 key 是大脑自己的：跟地址、模型放一块，别让人去下面另一张卡里找
+            _inlineKey(key: 'brain_key', has: hasKey, s: s),
+          ],
+        ),
+        const SizedBox(height: 12),
+        _imageCard(s),
+        const SizedBox(height: 12),
+        _voiceCard(s),
+        const SizedBox(height: 12),
+        _keyCard(s),
+        const SizedBox(height: 12),
+        CardBox(
+          title: '参数',
+          children: [
+            Row(
+              children: [
+                SizedBox(
+                  width: 72,
+                  child: Text('温度',
+                      style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+                ),
+                Expanded(
+                  child: Slider(
+                    value: _temp.clamp(0, 2),
+                    min: 0,
+                    max: 2,
+                    divisions: 20,
+                    label: _fmtTemp(_temp),
+                    onChanged: (v) => _edit(() => _temp = v),
+                  ),
+                ),
+                SizedBox(
+                  width: 44,
+                  child: Text(_fmtTemp(_temp),
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontFeatures: const [FontFeature.tabularFigures()])),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            TextField(
+              controller: _maxCtrl,
+              decoration: const InputDecoration(labelText: '回复上限', hintText: '300'),
+              keyboardType: TextInputType.number,
+              onChanged: (_) => _edit(() {}),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _ctxCtrl,
+              decoration: const InputDecoration(labelText: '上下文', hintText: '留空不改'),
+              keyboardType: TextInputType.number,
+              onChanged: (_) => _edit(() {}),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _grpCtrl,
+              decoration: const InputDecoration(
+                  labelText: '群聊预算',
+                  hintText: '群近况最多多少字，留空不限'),
+              keyboardType: TextInputType.number,
+              onChanged: (_) => _edit(() {}),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _hisCtrl,
+              decoration: const InputDecoration(
+                  labelText: '历史预算',
+                  hintText: '会话历史最多多少字，留空不限'),
+              keyboardType: TextInputType.number,
+              onChanged: (_) => _edit(() {}),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                SizedBox(
+                  width: 72,
+                  child: Text('思考',
+                      style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+                ),
+                Seg<String>(
+                  segments: const [
+                    ButtonSegment(value: 'auto', label: Text('auto')),
+                    ButtonSegment(value: 'enabled', label: Text('on')),
+                    ButtonSegment(value: 'disabled', label: Text('off')),
+                  ],
+                  selected: {_thinking},
+                  onSelectionChanged: (v) => _edit(() => _thinking = v.first),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.tonal(
+                onPressed: _testing ? null : _test,
+                child: Text(_testing ? '测试中…' : '测试连接'),
+              ),
+            ),
+            if (_testText.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  StatusPill(_testLevel == 'on' ? '通了' : '没通', level: _testLevel),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(_testText,
+                        style: TextStyle(fontSize: 13, height: 1.5, color: s.onSurfaceVariant)),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// 剩下的密钥卡：大脑/生图/语音三把已经并进各自的服务商卡，这里只留搜索这类。
+  /// 后端只回掩码（值字段已清空）——输入框留空＝不改，填了才往 /api/params 写。
+  Widget _keyCard(ColorScheme s) {
+    const moved = {'brain_key', 'image_key', 'voice_key'};
+    final rest = [
+      for (final f in _keyFields)
+        if (!moved.contains('${f['键'] ?? ''}')) f,
+    ];
+    if (rest.isEmpty) return const SizedBox.shrink();
+    final onlySearch = rest.length == 1 && '${rest.first['键'] ?? ''}' == 'search_key';
+    return CardBox(
+      title: onlySearch ? '搜索密钥' : '其他密钥',
+      children: [
+        Text(
+            onlySearch
+                ? '官方搜索/抓取用的 key，机器级、各人格共用；对话走中转站时可以先不填。留空＝不改。'
+                : '密钥是机器级的，各人格共用一份。留空＝不改；只写填过的字段。',
+            style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+        const SizedBox(height: 10),
+        for (final f in rest) ...[
+          TextField(
+            controller: _keyCtrls['${f['路径'] ?? ''}'],
+            onChanged: (_) => _edit(() {}),
+            decoration: InputDecoration(
+              labelText: '${f['名'] ?? f['键'] ?? f['路径'] ?? ''}',
+              hintText: _keyHint(f),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+      ],
+    );
+  }
+
+  /// 某把机器级密钥的输入框，直接放进它对应的服务商卡里
+  /// （大脑=brain_key / 生图=image_key）。留空＝不改，后端只给掩码、不回真值。
+  Widget _inlineKey({required String key, required bool has, required ColorScheme s}) {
+    Map<String, dynamic>? hit;
+    for (final f in _keyFields) {
+      if ('${f['键'] ?? ''}' == key) {
+        hit = f;
+        break;
+      }
+    }
+    final f = hit;
+    if (f == null) {
+      return Text('密钥字段没拿到（$key）',
+          style: TextStyle(fontSize: 12, color: s.onSurfaceVariant));
+    }
+    return Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: _keyCtrls['${f['路径'] ?? ''}'],
+            onChanged: (_) => _edit(() {}),
+            decoration: InputDecoration(labelText: '密钥', hintText: _keyHint(f)),
+          ),
+        ),
+        const SizedBox(width: 8),
+        StatusPill(has ? '已配置' : '未配置', level: has ? 'on' : 'err'),
+      ],
+    );
+  }
+
+  String _keyHint(Map<String, dynamic> f) {
+    final mask = '${f['掩'] ?? ''}'.trim();
+    if (mask.isEmpty || mask == '未配置') return '未配置，留空＝不改';
+    return '留空＝不改（$mask）';
+  }
+
+  /// 模型名：有候选给下拉，一个都拉不到就退回文本框（别拿编的名单糊弄）。
+  /// 右边那颗「拉取」按当前地址 + 当前那把密钥去问服务商要它自己的模型表：
+  /// 大脑=brain_key、生图=image_key、语音=voice_key，三家地址也可能各不相同。
+  Widget _modelField({String kind = '大脑'}) {
+    final model = kind == '生图' ? _imgModel : (kind == '语音' ? _vcModel : _model);
+    final models = kind == '生图' ? _imgModels : (kind == '语音' ? _vcModels : _models);
+    final busy = kind == '生图' ? _imgFetching : (kind == '语音' ? _vcFetching : _fetching);
+    void setModel(String t) {
+      if (kind == '生图') {
+        _imgModel = t;
+      } else if (kind == '语音') {
+        _vcModel = t;
+      } else {
+        _model = t;
+      }
+    }
+
+    final items = <String>{if (model.isNotEmpty) model, ...models}.toList();
+    final Widget field = items.isEmpty
+        ? TextField(
+            decoration: const InputDecoration(labelText: '模型', hintText: '点「拉取」拿模型表，拉不到就手填'),
+            onChanged: (v) => _edit(() => setModel(v.trim())),
+          )
+        : DropdownButtonFormField<String>(
+            initialValue: items.contains(model) ? model : null,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: '模型'),
+            items: [
+              for (final m in items)
+                DropdownMenuItem(value: m, child: Text(m, overflow: TextOverflow.ellipsis))
+            ],
+            onChanged: (v) {
+              if (v == null) return;
+              _edit(() => setModel(v));
+            },
+          );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(child: field),
+        const SizedBox(width: 8),
+        SizedBox(
+          height: 56,
+          child: OutlinedButton.icon(
+            onPressed: busy ? null : () => _fetchModels(kind),
+            icon: busy
+                ? const SizedBox(
+                    width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.cloud_download_outlined, size: 18),
+            label: Text(busy ? '拉取中' : '拉取'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 拉这个用途自己的模型表：地址用框里现在的（没保存也算），密钥用同一块里刚填的，
+  /// 没填就交给后端读对应那一把（大脑=brain_key、生图=image_key、语音=voice_key）。
+  Future<void> _fetchModels(String kind) async {
+    final addr = (kind == '生图'
+            ? _imgAddrCtrl.text
+            : (kind == '语音' ? _vcAddrCtrl.text : _addrCtrl.text))
+        .trim();
+    if (addr.isEmpty) {
+      _snack('先把地址填上，再拉模型表', false);
+      return;
+    }
+    final keyName = kind == '生图' ? 'image_key' : (kind == '语音' ? 'voice_key' : 'brain_key');
+    final key = (_keyCtrls[keyName]?.text ?? '').trim();
+    setState(() {
+      if (kind == '生图') {
+        _imgFetching = true;
+      } else if (kind == '语音') {
+        _vcFetching = true;
+      } else {
+        _fetching = true;
+      }
+    });
+    final r = await ConsoleApi.modelModels(_persona, kind: kind, addr: addr, key: key);
+    if (!mounted) return;
+    setState(() {
+      if (kind == '生图') {
+        _imgFetching = false;
+      } else if (kind == '语音') {
+        _vcFetching = false;
+      } else {
+        _fetching = false;
+      }
+      if (r['ok'] == true) {
+        final list = [for (final x in (r['模型'] as List? ?? [])) '$x'];
+        if (kind == '生图') {
+          _imgModels = list;
+        } else if (kind == '语音') {
+          _vcModels = list;
+        } else {
+          _models = list;
+        }
+      }
+    });
+    if (r['ok'] == true) {
+      final n = r['数'] ?? ((r['模型'] as List?)?.length ?? 0);
+      _snack('从 ${r['拉的'] ?? addr} 拉到 $n 个模型', true);
+    } else {
+      _snack('${r['message'] ?? '拉不到模型表'}', false);
+    }
+  }
+
+  /// 生图那张卡：另一个服务商。地址/模型在 网络梗库.yaml 的 image_gen 里，
+  /// 密钥是 image_key。尺寸、开关仍在「插件扩展」页，这里只提一句别做成两个入口。
+  Widget _imageCard(ColorScheme s) {
+    return CardBox(
+      title: '生图',
+      children: [
+        Text('画图是另一路：地址、模型、密钥都可能跟对话不是同一个服务商。',
+            style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _imgAddrCtrl,
+          decoration: const InputDecoration(labelText: '地址', hintText: 'https://…/v1'),
+          onChanged: (_) => _edit(() {}),
+        ),
+        const SizedBox(height: 12),
+        _modelField(kind: '生图'),
+        const SizedBox(height: 12),
+        ListRow(label: '协议', value: 'OpenAI 兼容（images）'),
+        if (_imgSize.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          ListRow(label: '出图尺寸', value: _imgSize),
+        ],
+        const SizedBox(height: 12),
+        // 生图自己的 key（image_key）也归这张卡：地址、模型、密钥一眼凑齐
+        _inlineKey(key: 'image_key', has: _imgHasKey, s: s),
+        const SizedBox(height: 8),
+        Text(
+            _imgHasFile
+                ? '尺寸和开关在「插件扩展」页；上面这把就是生图用的 image_key。'
+                : '这个人格还没有 网络梗库.yaml，生图配置存不了。',
+            style: TextStyle(fontSize: 12, height: 1.5, color: s.onSurfaceVariant)),
+      ],
+    );
+  }
+
+  /// 语音是框架自带的 OpenAI 兼容模型 TTS，所有非密钥字段都在这里直接显示和保存。
+  Widget _voiceCard(ColorScheme s) {
+    return CardBox(
+      title: '语音',
+      children: [
+        Text('语音使用 OpenAI 兼容的模型 TTS。地址、模型、音色、风格、格式和开关都直接显示；只有 voice_key 保留掩码。',
+            style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _vcAddrCtrl,
+          decoration: const InputDecoration(labelText: '地址', hintText: 'https://…/v1'),
+          onChanged: (_) => _edit(() {}),
+        ),
+        const SizedBox(height: 12),
+        _modelField(kind: '语音'),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(child: TextField(
+              controller: _vcVoiceCtrl,
+              decoration: const InputDecoration(labelText: '音色'),
+              onChanged: (v) => _edit(() => _vcVoice = v.trim()),
+            )),
+            const SizedBox(width: 12),
+            Expanded(child: TextField(
+              controller: _vcFormatCtrl,
+              decoration: const InputDecoration(labelText: '格式', hintText: 'wav'),
+              onChanged: (v) => _edit(() => _vcFormat = v.trim()),
+            )),
+          ],
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _vcStyleCtrl,
+          decoration: const InputDecoration(labelText: '风格'),
+          onChanged: (v) => _edit(() => _vcStyle = v),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(child: TextField(
+              controller: _vcMaxCharsCtrl,
+              decoration: const InputDecoration(labelText: '单条最大字数'),
+              keyboardType: TextInputType.number,
+              onChanged: (v) => _edit(() => _vcMaxChars = v.trim()),
+            )),
+            const SizedBox(width: 12),
+            Expanded(child: TextField(
+              controller: _vcMaxPerDayCtrl,
+              decoration: const InputDecoration(labelText: '每天上限'),
+              keyboardType: TextInputType.number,
+              onChanged: (v) => _edit(() => _vcMaxPerDay = v.trim()),
+            )),
+          ],
+        ),
+        const SizedBox(height: 8),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('启用语音'),
+          value: _vcEnable,
+          onChanged: (v) => _edit(() => _vcEnable = v),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('允许群聊使用'),
+          value: _vcAllowGroup,
+          onChanged: (v) => _edit(() => _vcAllowGroup = v),
+        ),
+        const SizedBox(height: 4),
+        ListRow(label: '协议', value: 'OpenAI 兼容（chat/audio）'),
+        const SizedBox(height: 12),
+        _inlineKey(key: 'voice_key', has: _vcHasKey, s: s),
+        const SizedBox(height: 8),
+        Text(
+            _vcHasFile ? '以上字段直接对应行为规则.yaml 的 框架.voice。voice_key 只显示掩码，留空＝不改。'
+                       : '这个人格还没有 行为规则.yaml，语音配置存不了。',
+            style: TextStyle(fontSize: 12, height: 1.5, color: s.onSurfaceVariant)),
+      ],
+    );
+  }
+
+  Future<void> _test() async {
+    setState(() => _testing = true);
+    final r = await ConsoleApi.testModel({
+      '人格': _persona,
+      '址': _addrCtrl.text.trim(),
+      '模型': _model,
+    });
+    if (!mounted) return;
+    setState(() {
+      _testing = false;
+      if (r['ok'] == true) {
+        _testLevel = 'on';
+        _testText = '用时 ${r['用时'] ?? '?'} 秒，她回了「${r['回话'] ?? '（空）'}」，'
+            '${r['tokens'] ?? '?'} token，模型 ${r['模型'] ?? _model}';
+      } else {
+        _testLevel = 'err';
+        _testText = '${r['message'] ?? '没通'}';
+      }
+    });
+  }
+
+  Future<void> _save() async {
+    final changed = <String, dynamic>{};
+    final addr = _addrCtrl.text.trim();
+    final maxS = _maxCtrl.text.trim();
+    final ctxS = _ctxCtrl.text.trim();
+    final tempS = _fmtTemp(_temp);
+    if (addr != _initAddr) changed[_addrKey] = addr;
+    if (_model != _initModel) changed[_modelKey] = _model;
+    if (tempS != _initTemp) changed[_tempPath] = tempS;
+    if (maxS.isNotEmpty && maxS != _initMax) changed[_maxPath] = maxS;
+    // 上下文清空 = 不改（空串进不了整数格），要清就去改文件
+    if (ctxS.isNotEmpty && ctxS != _initCtx) changed[_ctxPath] = ctxS;
+    if (_thinking != _initThink) changed[_thinkPath] = _thinking;
+    // 群聊预算：清空 = 不额外限制。空串得能写回去，所以跟别的字段不一样，
+    // 只在「原标题非空」时才发空值（从没填过的老配置不凭空加一行）
+    final grpS = _grpCtrl.text.trim();
+    if (grpS != _initGrp && (grpS.isNotEmpty || _initGrp.isNotEmpty)) {
+      changed[_grpPath] = grpS;
+    }
+    final hisS = _hisCtrl.text.trim();
+    if (hisS != _initHis && (hisS.isNotEmpty || _initHis.isNotEmpty)) {
+      changed[_hisPath] = hisS;
+    }
+
+    // 生图那份改动：写回 网络梗库.yaml（跟大脑不是一个文件、也不是一个服务商）
+    final imgChanged = <String, dynamic>{};
+    final imgAddr = _imgAddrCtrl.text.trim();
+    if (imgAddr != _initImgAddr) imgChanged[_imgAddrKey] = imgAddr;
+    if (_imgModel != _initImgModel) imgChanged[_imgModelKey] = _imgModel;
+
+    // 语音那份改动：写回 行为规则.yaml 的 框架.voice（语音是框架自带，不在插件 yaml 里）
+    final vcChanged = <String, dynamic>{};
+    final vcAddr = _vcAddrCtrl.text.trim();
+    if (vcAddr != _initVcAddr) vcChanged[_vcAddrKey] = vcAddr;
+    if (_vcModel != _initVcModel) vcChanged[_vcModelKey] = _vcModel;
+    if (_vcVoice != _initVcVoice) vcChanged[_vcVoicePath] = _vcVoice;
+    if (_vcStyle != _initVcStyle) vcChanged[_vcStylePath] = _vcStyle;
+    if (_vcFormat != _initVcFormat) vcChanged[_vcFormatPath] = _vcFormat;
+    if ((_vcEnable ? 'true' : 'false') != _initVcEnable) {
+      vcChanged[_vcEnablePath] = _vcEnable ? 'true' : 'false';
+    }
+    if ((_vcAllowGroup ? 'true' : 'false') != _initVcAllowGroup) {
+      vcChanged[_vcAllowGroupPath] = _vcAllowGroup ? 'true' : 'false';
+    }
+    if (_vcMaxChars != _initVcMaxChars) vcChanged[_vcMaxCharsPath] = _vcMaxChars;
+    if (_vcMaxPerDay != _initVcMaxPerDay) vcChanged[_vcMaxPerDayPath] = _vcMaxPerDay;
+
+    // 密钥：框里留空＝不改（后端不回真值，只有掩码）；填了才算改动
+    final keyChanged = <String, dynamic>{};
+    for (final f in _keyFields) {
+      final p = '${f['路径'] ?? ''}';
+      if (p.isEmpty) continue;
+      final v = (_keyCtrls[p]?.text ?? '').trim();
+      if (v.isNotEmpty) keyChanged[p] = v;
+    }
+
+    if (changed.isEmpty && imgChanged.isEmpty && vcChanged.isEmpty && keyChanged.isEmpty) {
+      setState(() => _dirty = false);
+      return;
+    }
+    setState(() => _busy = true);
+    final parts = <String>[];
+    var ok = true;
+    if (changed.isNotEmpty) {
+      final r = await ConsoleApi.saveParams({
+        '档': '人格',
+        '文件': '模型配置.yaml',
+        '人格': _persona,
+        '改动': changed,
+      });
+      if (!mounted) return;
+      ok = ok && r['ok'] == true;
+      parts.add(r['ok'] == true
+          ? '${r['输出'] ?? '存好了'}'
+          : '保存失败：${r['message'] ?? ''}');
+    }
+    if (imgChanged.isNotEmpty) {
+      final r = await ConsoleApi.saveParams({
+        '档': '人格',
+        '文件': '网络梗库.yaml',
+        '人格': _persona,
+        '改动': imgChanged,
+      });
+      if (!mounted) return;
+      ok = ok && r['ok'] == true;
+      parts.add(r['ok'] == true
+          ? '生图${r['输出'] ?? '存好了'}'
+          : '生图保存失败：${r['message'] ?? ''}');
+    }
+    if (vcChanged.isNotEmpty) {
+      final r = await ConsoleApi.saveParams({
+        '档': '人格',
+        '文件': _vcFile,
+        '人格': _persona,
+        '改动': vcChanged,
+      });
+      if (!mounted) return;
+      ok = ok && r['ok'] == true;
+      parts.add(r['ok'] == true
+          ? '语音${r['输出'] ?? '存好了'}'
+          : '语音保存失败：${r['message'] ?? ''}');
+    }
+    if (keyChanged.isNotEmpty) {
+      final r = await ConsoleApi.saveParams({
+        '档': '机器',
+        '文件': '密钥配置.yaml',
+        '人格': '',
+        '改动': keyChanged,
+      });
+      if (!mounted) return;
+      ok = ok && r['ok'] == true;
+      parts.add(r['ok'] == true
+          ? '${r['输出'] ?? '存好了'}'
+          : '保存失败：${r['message'] ?? ''}');
+    }
+    setState(() => _busy = false);
+    _snack(parts.join('；'), ok);
+    if (ok) {
+      setState(() => _dirty = false);
+      _pull();
+    }
+  }
+
+  void _snack(String text, bool ok) {
+    final s = Theme.of(context).colorScheme;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(text),
+        backgroundColor: ok ? null : s.errorContainer,
+      ));
+  }
+}

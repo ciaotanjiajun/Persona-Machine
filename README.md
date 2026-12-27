@@ -9,7 +9,7 @@
 ![Platform](https://img.shields.io/badge/Platform-Linux-FCC624?logo=linux&logoColor=black)
 ![OneBot](https://img.shields.io/badge/OneBot-12%20%7C%2011-blue)
 ![UI](https://img.shields.io/badge/UI-Flutter%20Web%20%C2%B7%20Material%203-02569B?logo=flutter)
-![License](https://img.shields.io/badge/License-GPL--3.0-blue)
+![License](https://img.shields.io/badge/License-MIT-green)
 
 ---
 
@@ -49,7 +49,7 @@
 
 一个跑在你自己机器上的 **AI 聊天角色**。目标不是「关键词回复」，而是**一个有人格、有记忆、会自己安排日子的 AI 角色**：她自己记日记、攒梗、有情绪、会挑时机开口，也会在你忙的时候安静地看着。
 
-这个仓库只放「她是谁」这一半 | 接平台的桥在 [Persona-Bridge](../连接/)，插件在 [`源码/核心/插件/`](源码/核心/插件/README.md)。
+这个仓库只放「她是谁」这一半 | 接平台的桥在 [Persona-Bridge](../连接/)，插件在 [`source/core/plugin/`](source/core/plugin/README.md)。
 
 ---
 
@@ -85,22 +85,22 @@
 
 ## 插件与能力
 
-随框架出厂的 10 个插件「`源码/核心/插件/`，一个目录一个 `.py`」，对外暴露 **92 个能力**，框架只通过能力表取用：
+随框架出厂的 10 个插件「`source/core/plugin/`，一个目录一个 `.py`」，对外暴露 **92 个能力**，框架只通过能力表取用：
 
 | 插件目录 | 模块 | 干什么 |
 | :--- | :--- | :--- |
-| `生活现场/` | 生活现场 | 此刻处境、日程与目的、提醒、承诺、屏幕所见 |
-| `情绪引擎/` | 情绪引擎 | 心情惯性、拟人打字延迟、现场生成一句话 |
-| `记忆学习/` | 记忆学习 | 记忆卡 + 记忆账本 + 学习引擎「记忆预算与截断也在这里」 |
-| `网络梗库/` | 网络梗库 | 搜索 + 梗词库 + 冲浪 + 说说 \| 动态评论 |
-| `动作路线/` | 动作路线 | 路线记忆 + 动作权限 + 自定义动作 |
-| `好友关系/` | 好友申请 | 好友 \| 群请求审批 |
+| `life_scene/` | 生活现场 | 此刻处境、日程与目的、提醒、承诺、屏幕所见 |
+| `emotion_engine/` | 情绪引擎 | 心情惯性、拟人打字延迟、现场生成一句话 |
+| `memory_learning/` | 记忆学习 | 记忆卡 + 记忆账本 + 学习引擎「记忆预算与截断也在这里」 |
+| `meme_bank/` | 网络梗库 | 搜索 + 梗词库 + 冲浪 + 说说 \| 动态评论 |
+| `action_routes/` | 动作路线 | 路线记忆 + 动作权限 + 自定义动作 |
+| `friendships/` | 好友申请 | 好友 \| 群请求审批 |
 | `换装皮肤/` | 换装皮肤 | 她穿什么「配色 + 服饰」 |
-| `定时维护/` | 定时维护 | 问候、说说、点赞、冲浪、提醒 + 夜间维护 \| 备份 \| 记忆提炼 |
-| `指令面板/` | 各指令 | 20 个主人指令「插件、发说说、改签名、更新梗库、换日程、记忆、记住、教、日记、上下文…」 |
-| `示范插件/` | 模板 \| API 示范 | 开发模板 + `插件开发.md` |
+| `maintenance/` | 定时维护 | 问候、说说、点赞、冲浪、提醒 + 夜间维护 \| 备份 \| 记忆提炼 |
+| `command_panel/` | 各指令 | 20 个主人指令「插件、发说说、改签名、更新梗库、换日程、记忆、记住、教、日记、上下文…」 |
+| `sample_plugins/` | 模板 \| API 示范 | 开发模板 + `插件开发.md` |
 
-写自己的插件见 [`核心/插件/README.md`](源码/核心/插件/README.md) 与 `示范插件/插件开发.md`；也可以在主控制台「插件扩展」页粘贴代码或 GitHub 链接导入。
+写自己的插件见 [`core/plugin/README.md`](source/core/plugin/README.md) 与 `sample_plugins/plugin_dev.md`；也可以在主控制台「插件扩展」页粘贴代码或 GitHub 链接导入。
 
 ---
 
@@ -123,18 +123,18 @@
 
    ```bash
    python3 -m pip install -r requirements.txt
-   python3 启动入口.py --人格 <人格名>          # 监听 127.0.0.1:8080/onebot
-   python3 源码/控制台/服务.py                  # 控制台 http://127.0.0.1:8100
+   python3 launcher.py --人格 <人格名>          # 监听 127.0.0.1:8080/onebot
+   python3 source/console/service.py                  # 控制台 http://127.0.0.1:8100
    ```
 
 2. **systemd 用户单元「推荐，本机常开」** | 仓库自带脚本：
 
    ```bash
-   ./启动.sh              # 本体(:8080) + 控制台(:8100)
-   ./启动.sh status       # 看运行与自启状态
-   ./启动.sh 本体          # 只起本体
-   ./启动.sh 控制台        # 只起控制台
-   ./停止.sh              # 停
+   ./start.sh              # 本体(:8080) + 控制台(:8100)
+   ./start.sh status       # 看运行与自启状态
+   ./start.sh 本体          # 只起本体
+   ./start.sh 控制台        # 只起控制台
+   ./stop.sh              # 停
    ```
 
    单元：`persona-machine`「本体」、`persona-machine-web`「控制台」。
@@ -171,14 +171,14 @@
 
 ```bash
 # 起本体（一人格一进程，端口默认 8080）
-python3 启动入口.py --人格 伊蕾娜
+python3 launcher.py --人格 伊蕾娜
 
 # 控制台（默认 127.0.0.1:8100）
-python3 源码/控制台/服务.py
-python3 源码/控制台/服务.py --端口 8100        # 临时覆盖端口
+python3 source/console/service.py
+python3 source/console/service.py --端口 8100        # 临时覆盖端口
 
 # 前端改了之后重新构建（产物由服务端读盘托管，不用重启服务）
-cd 源码/控制台/客户端 && flutter build web --release
+cd source/console/client && flutter build web --release
 
 # systemd
 systemctl --user restart persona-machine
@@ -190,7 +190,7 @@ journalctl --user -u persona-machine -n 100 --no-pager      # 或看 数据/日�
 
 ## 永久测试
 
-`源码/核心/框架/测试*.py` 是**永久回归测试**「不连网、不碰真档案，跑完必须全绿」：
+`source/core/framework/测试*.py` 是**永久回归测试**「不连网、不碰真档案，跑完必须全绿」：
 
 | 测试 | 断言数 | 防的是什么 |
 | :--- | :---: | :--- |
@@ -213,15 +213,15 @@ journalctl --user -u persona-machine -n 100 --no-pager      # 或看 数据/日�
 | `测试结果码重发.py` | 28 | QQ result=120 去掉引用/@ 重发一次「只对 120」；被拒的消息不记「刚说过话」；引用窗口跟着撤 |
 | `测试说说配图回执.py` | 35 | 发说说回执按服务端真实带图数「images_in_post」说话；图没带上不重发、不谎报「配图 N 张」 |
 | `测试余额不足.py` | 16 | 接口「账户余额不足」识别（折光网关回 HTTP 403 + INSUFFICIENT_BALANCE，不只认 402；其它 403 不误判）+ 502 失败日志带网关回包原文 |
-| `测试语音模型.py` | 30 | 语音合成接小米 MiMo TTS（框架自带，配置在 行为规则.yaml 的 框架.voice；provider=mimo：模型/音色/风格/audio 参数、voice_key 读取、缺 key/HTTP 错/没回音频不崩；provider=edge 旧路不变） |
+| `测试语音模型.py` | 26 | 统一 OpenAI 兼容模型 TTS（框架自带，配置在 行为规则.yaml 的 框架.voice；模型/音色/风格/格式、voice_key 读取、缺 key/HTTP 错/没回音频不崩） |
 
-跑法「在 `源码/` 目录下，人格名按你的数据目录改」：
+跑法「在 `source/` 目录下，人格名按你的数据目录改」：
 
 ```bash
 cd 源码
-env 'QQBOT_人格=伊蕾娜' python3 核心/框架/测试回复去重.py
+env 'QQBOT_人格=伊蕾娜' python3 core/framework/test_reply_dedup.py
 # 一次全跑
-for t in 核心/框架/测试*.py; do env 'QQBOT_人格=伊蕾娜' python3 "$t" | tail -1; done
+for t in core/framework/测试*.py; do env 'QQBOT_人格=伊蕾娜' python3 "$t" | tail -1; done
 ```
 
 > 临时调试脚本用完即删；只有这些能长期反复跑的测试进仓库。
@@ -240,27 +240,27 @@ for t in 核心/框架/测试*.py; do env 'QQBOT_人格=伊蕾娜' python3 "$t" 
 | 生活与目的 | `数据/人格/<人格>/配置/人工维护/生活现场.yaml` | 提炼间隔、素材字数、自动动作开关 |
 | 主人名单、私聊准入 | `数据/配置/参数配置.yaml` | 首跑自动建 |
 
-**这个仓库里没有任何钥匙**：密钥、人格记忆、聊天记录、媒体、日志都在 `.gitignore` 里。配置项的中文名由控制台 `服务端/配置名词.py` 维护。
+**这个仓库里没有任何钥匙**：密钥、人格记忆、聊天记录、媒体、日志都在 `.gitignore` 里。配置项的中文名由控制台 `server/config_terms.py` 维护。
 
 ---
 
 ## 目录结构
 
 ```
-机器/
-├── 启动入口.py                 唯一入口（--人格 X，一人格一进程，默认 :8080）
-├── 启动.sh / 停止.sh            systemd --user 启停脚本
+machine/
+├── launcher.py                 唯一入口（--人格 X，一人格一进程，默认 :8080）
+├── start.sh / stop.sh            systemd --user 启停脚本
 ├── Dockerfile / docker-compose.yml
 ├── requirements.txt
-├── 源码/
-│   ├── 核心/                   框架（对话流程、记忆、日程、情绪、学习、插件加载）
-│   │   ├── 框架/               人物管线 + 永久测试
-│   │   └── 插件/               随框架出厂的 10 个插件（见其 README）
-│   ├── 通道/                   OneBot 客户端：收发、分条、表情包、看图、语音
-│   ├── 系统/                   本机能力（文件、命令、截屏等）
-│   └── 控制台/                 机器人控制台（:8100）
-│       ├── 客户端/             Flutter Web 界面（Material 3）
-│       └── 服务端/             API · 配置名词 · 扩展清单
+├── source/
+│   ├── core/                   框架（对话流程、记忆、日程、情绪、学习、插件加载）
+│   │   ├── framework/               人物管线 + 永久测试
+│   │   └── plugin/               随框架出厂的 10 个插件（见其 README）
+│   ├── channels/                   OneBot 客户端：收发、分条、表情包、看图、语音
+│   ├── system/                   本机能力（文件、命令、截屏等）
+│   └── console/                 机器人控制台（:8100）
+│       ├── client/             Flutter Web 界面（Material 3）
+│       └── server/             API · 配置名词 · 扩展清单
 └── 数据/（不进 Git）           配置 / 人格 / 记忆 / 对话 / 日志 / 媒体 / 素材
 ```
 
@@ -283,4 +283,4 @@ for t in 核心/框架/测试*.py; do env 'QQBOT_人格=伊蕾娜' python3 "$t" 
 
 ## 开源许可
 
-GPL-3.0 License | Copyright (c) 2026 Rinagi
+MIT License | Copyright (c) 2026 Rinagi

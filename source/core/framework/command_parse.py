@@ -1,0 +1,185 @@
+"""聊天侧的指令层：解析「开个软件 / 截个图」这类话，交给桌面自动化执行。
+
+真正的动手能力在 系统/桌面能力，这里只管把自然语言翻成动作。
+"""
+
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from system import desktop_capability as gui
+
+from system.desktop_capability import (find_app, run_shell, shell_needs_confirm,
+                                take_screenshot)
+
+from core.framework.runtime_state import (HELP_STATE, SHELL_ALIASES, SHELL_PENDING,
+                           cfg_get, log, )
+
+ASK_HELP = (
+    "你操作电脑时被「%s」挡住了（你刚打开的是「%s」），需要老主顾本人来弄。%s用一句傲娇求助，句子里必须点出你开的是什么软件，别客气。"
+)
+
+ASK_HELP_AGAIN = (
+    "%s\n"
+    "（务必把「%s」这个名字说出来）"
+)
+
+def handle_shell(text, key, mtype, target_id):
+    sh = cfg_get("动作路线.shell")
+    if not sh["enable"]:
+        return False, None
+    low = text.strip().lower()
+    if low in ("y", "yes", "确认", "是") and key in SHELL_PENDING:
+        entry = SHELL_PENDING.pop(key)
+        if time.time() - entry["ts"] > float(sh["confirm_ttl"] or 90):
+            return True, "九十秒已经过了，这次不算，重说一遍。"
+        return True, run_shell(entry["cmd"])
+    prefix = sh["prefix"]
+    cmd = None
+    if text.strip().startswith(prefix):
+        cmd = text.strip()[len(prefix):].strip()
+    elif text.strip() in SHELL_ALIASES:
+        cmd = text.strip()
+    if not cmd:
+        return False, None
+    if cmd in SHELL_ALIASES:
+        cmd = SHELL_ALIASES[cmd]
+    if not cmd:
+        return True, "没说要跑什么。"
+    if cmd == "__screenshot__":
+        path, err = take_screenshot()
+        if err:
+            return True, "没截成：%s" % err
+        from channels.message_channel import send_image              # 延迟导入，避免循环依赖
+        发出, 原因 = send_image(mtype, target_id, path)
+        if not 发出:
+            return True, "图截了但没传上去：%s" % 原因
+        return True, "截了屏，图已经发过去了。"
+    if shell_needs_confirm(cmd):
+        SHELL_PENDING[key] = {"cmd": cmd, "ts": time.time()}
+        return True, "这条命令要本人点头才敢跑，回 y 确认（九十秒内有效）：\n" + cmd
+    return True, run_shell(cmd)
+
+def gui_action(fn, *args, **kwargs):
+    """统一包装 GUI 操作，把安全异常翻译成人话。"""
+    if HELP_STATE.get("suspended"):
+        return "上次求助还没解决，先不动鼠标"
+    try:
+        fn(*args, **kwargs)
+        return None
+    except RuntimeError as e:
+        msg = str(e)
+        if msg.startswith("LOGIN_WINDOW:"):
+            gui_help(msg.split(":", 1)[1])
+            return "遇到登录/验证窗口，已停手并求助主人"
+        if msg == "USER_BUSY":
+            return "主人正在用电脑，先不动鼠标"
+        if msg == "FAILSAFE":
+            return "鼠标在左上角安全区，已停止操作"
+        return "操作失败：%s" % msg
+    except Exception as e:              # noqa: BLE001
+        return "操作失败：%s" % e
+
+def _look_at(path):
+    """求助前先看清楚屏幕上是什么，再说给主人听。
+
+    截图只发不看是这套流程以前的窟窿：图发出去了，画面内容一个字也没进她的上下文，
+    于是被问「你自己截的图上不是迅雷吗」时她真的没得可答。这里先看图模型说一句。
+    """
+    from core.framework.media_process import describe_image
+    from core.framework.media_process import shot_enabled as _desc_enabled
+    if not _desc_enabled():
+        return ""
+    seen = describe_image(path) or ""
+    return str(seen).strip()
+
+
+def gui_help(reason, need=True, app=""):
+    """GUI 被登录/验证挡住时：截图 + 看清画面 + 傲娇求助。
+
+    app 是这次被挡住的软件名（调用方知道就传）。它和画面里认出来的字一起
+    记进 HELP_STATE，聊天提示词会用上——她得知道自己刚才在开哪个软件。
+    """
+    from channels.message_channel import send_image, send_text      # 延迟导入，避免循环依赖
+    owner = str(cfg_get("owners")[0])
+    path, err = gui.screenshot()
+    seen = ""
+    if path:
+        发出, _为什么 = send_image("private", owner, path)
+        if not 发出:
+            log("[求助] 截图没发出去：%s" % _为什么)
+        seen = _look_at(path)                         # 先看清楚，再开口
+        if seen:
+            log("[求助] 画面上认出来：%s" % seen)
+    label = str(app or "").strip()
+    from core.framework.capability import 取能力
+    compose = 取能力("情绪.compose", lambda *a, **k: '')            # 延迟导入，避免循环
+    base = ASK_HELP % (reason or "login/验证窗口", label or "一个软件",
+                       ("你看到的画面上写着：%s。" % seen) if seen else "")
+    tip = compose(base, max_tokens=800)
+    if label and tip and label not in tip:            # 模型把软件名漏了，再要一次
+        again = compose(ASK_HELP_AGAIN % (base, label), max_tokens=800)
+        tip = again or tip
+    if tip:
+        send_text("private", owner, tip)
+    else:
+        log("[求助] 求助文案没写出来，只发了截图")
+    HELP_STATE.update(suspended=True, ts=time.time(), last_msg=time.time(),
+                      reason=(reason or "login/验证窗口"), app=label, seen=seen)
+    log("[求助] 已向 %s 求助：%s" % (owner, reason or "login/验证窗口"))
+    return True
+
+SITE_APP_MAP = [
+    (("bilibili", "b23.tv", "b站", "哔哩哔哩"), ("哔哩哔哩",)),
+    (("youtube", "油管", "ytb"), ("哔哩哔哩",)),
+    (("douyin", "抖音", "tiktok"), ("抖音", "快手")),
+    (("kuaishou", "快手"), ("快手",)),
+    (("xiaohongshu", "小红书", "xhslink"), ("小红书",)),
+    (("weibo", "微博"), ("微博",)),
+    (("iqiyi", "爱奇艺"), ("爱奇艺",)),
+    (("youku", "优酷"), ("优酷",)),
+    (("v.qq.com", "腾讯视频"), ("腾讯视频",)),
+    (("music.163", "网易云"), ("网易云音乐",)),
+    (("y.qq.com", "qq音乐"), ("QQ音乐",)),
+    (("zhihu", "知乎"), ("知乎",)),
+]
+
+BROWSER_HINT = ("http://", "https://", "www.", "browser", "browser", "网页版", "网页",
+                "chrome", "firefox", "edge")
+
+def local_client_for(target):
+    """把站点/网址翻译成本机对应客户端；没有就返回 None。"""
+    q = str(target or "").lower()
+    if not q:
+        return None
+    for keys, names in SITE_APP_MAP:
+        if any(k in q for k in keys):
+            for n in names:
+                app = find_app(n)
+                if app:
+                    return app
+            return None
+    return find_app(target)
+
+def is_browser_intent(action, target):
+    """这次动作是不是在开浏览器 / 网页版。"""
+    if str(action or "").lower() in ("open_url", "browser", "open_browser"):
+        return True
+    t = str(target or "").lower()
+    return any(w in t for w in BROWSER_HINT)
+
+# ---------------------------------------------------------------- 指令抬头
+# 抬头（emoji 名字 · 备注）由 15 个指令插件共用（指令面板/ 下每个 .py 一行 import）。
+# 菜单本身已砍（2026-12-03 用户：不要菜单了），所以这里只剩 title，没有 COMMANDS。
+def title(emoji, name, extra=""):
+    """每条指令回复的抬头，就一行「emoji 名字 · 备注」。
+
+    以前后面还跟一条横线，可 QQ 里那行横线的宽度是按字体算的，
+    补不齐就会断成两截，看着像两条——干脆不要线。
+    """
+    head = "%s %s" % (emoji, name)
+    if extra:
+        head += " · " + str(extra)
+    return head
