@@ -26,6 +26,7 @@ class _SettingsPageState extends State<SettingsPage> {
   final _portCtrl = TextEditingController();
   final _intervalCtrl = TextEditingController();
   final _tokenCtrl = TextEditingController();
+  bool _tokenVisible = false;
   bool _browser = true;
 
   /// 原值（带类型）：改没改跟它比，只把动过的发上去
@@ -169,11 +170,22 @@ class _SettingsPageState extends State<SettingsPage> {
                   width: 250,
                   child: TextField(
                     controller: _tokenCtrl,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: '访问令牌',
                       hintText: '留空＝不校验',
+                      suffixIcon: IconButton(
+                        tooltip: _tokenVisible ? '隐藏' : '显示',
+                        icon: Icon(
+                            _tokenVisible
+                                ? Icons.visibility_rounded
+                                : Icons.visibility_off_rounded,
+                            size: 20),
+                        onPressed: () => _edit(() => _tokenVisible = !_tokenVisible),
+                      ),
                     ),
-                    obscureText: true,
+                    obscureText: !_tokenVisible,
+                    enableSuggestions: false,
+                    autocorrect: false,
                     onChanged: (_) => _edit(() {}),
                   ),
                 ),

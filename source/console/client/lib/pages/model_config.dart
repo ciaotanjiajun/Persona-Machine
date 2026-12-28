@@ -121,6 +121,9 @@ class _ModelPageState extends State<ModelPage> {
   // ---- 密钥设置（/api/model 的 表[1]：密钥配置.yaml，机器级，各人格共用）----
   List<Map<String, dynamic>> _keyFields = [];
   final Map<String, TextEditingController> _keyCtrls = {};
+  // 密钥框默认按密码样式遮住；眼睛只解开到后端给的掩码，真值从不到前端
+  final Map<String, bool> _keyVisible = {};
+  final Map<String, String> _keyMasks = {};
 
   // 试连通的结果：三张服务商卡各测各的，按「大脑/生图/语音」分开记，互不串台
   String _testingKind = '';
@@ -256,13 +259,20 @@ class _ModelPageState extends State<ModelPage> {
     _initBudgetChars = budgetS.trim();
     _initThink = _normThink(thinkS);
     _initQuickThink = _normThink(quickThinkS);
-    // 密钥字段：后端不回真值（只给掩码），框里从来是空 → 留空＝不改
+    // 密钥字段：后端不回真值（只给掩码）。框里预填掩码并遮住，看着就是一排点；
+    // 留空或没动掩码＝不改，用户敲了新值才算改动
     _keyFields = keyFields;
+    _keyMasks.clear();
+    _keyVisible.clear();
     for (final f in keyFields) {
       final p = '${f['路径'] ?? ''}';
       if (p.isEmpty) continue;
       final c = _keyCtrls.putIfAbsent(p, () => TextEditingController());
-      _setText(c, '');
+      final mask = '${f['掩'] ?? ''}'.trim();
+      final show = (mask.isEmpty || mask == '未配置') ? '' : mask;
+      _keyMasks[p] = show;
+      _keyVisible[p] = false;
+      _setText(c, show);
     }
     // 生图服务商：跟大脑各一份，地址/模型/密钥状态都从 网络梗库.yaml + image_key 来
     final img = ((d['生图'] ?? const {}) as Map).cast<String, dynamic>();
@@ -457,7 +467,9 @@ class _ModelPageState extends State<ModelPage> {
   }
 
   /// 某把机器级密钥的输入框，直接放进它对应的服务商卡里
-  /// （大脑=brain_key / 生图=image_key）。留空＝不改，后端只给掩码、不回真值。
+  /// （大脑=brain_key / 生图=image_key / 语音=voice_key）。
+  /// 样式对齐 agent：默认一排密码点，右侧眼睛解开——解开的只是后端掩码，真值从不到前端。
+  /// 留空或没动掩码＝不改；敲了新值才算改动。
   Widget _inlineKey({required String key, required bool has, required ColorScheme s}) {
     Map<String, dynamic>? hit;
     for (final f in _keyFields) {
@@ -471,25 +483,32 @@ class _ModelPageState extends State<ModelPage> {
       return Text('密钥字段没拿到（$key）',
           style: TextStyle(fontSize: 12, color: s.onSurfaceVariant));
     }
-    return Row(
-      children: [
-        Expanded(
-          child: TextField(
-            controller: _keyCtrls['${f['路径'] ?? ''}'],
-            onChanged: (_) => _edit(() {}),
-            decoration: InputDecoration(labelText: '密钥', hintText: _keyHint(f)),
-          ),
+    final p = '${f['路径'] ?? ''}';
+    final visible = _keyVisible[p] == true;
+    return TextField(
+      controller: _keyCtrls[p],
+      onChanged: (_) => _edit(() {}),
+      obscureText: !visible,
+      enableSuggestions: false,
+      autocorrect: false,
+      decoration: InputDecoration(
+        labelText: '密钥',
+        hintText: has ? null : '未配置',
+        suffixIcon: IconButton(
+          tooltip: visible ? '隐藏' : '显示',
+          icon: Icon(visible ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+              size: 20),
+          onPressed: () => _edit(() => _keyVisible[p] = !visible),
         ),
-        const SizedBox(width: 8),
-        StatusPill(has ? '已配置' : '未配置', level: has ? 'on' : 'err'),
-      ],
+      ),
     );
   }
 
-  String _keyHint(Map<String, dynamic> f) {
-    final mask = '${f['掩'] ?? ''}'.trim();
-    if (mask.isEmpty || mask == '未配置') return '未配置，留空＝不改';
-    return '留空＝不改（$mask）';
+  /// 密钥框里用户真正敲进去的新值：留空或还是后端掩码都算「没改」，返回空。
+  String _keyInput(String keyName) {
+    final v = (_keyCtrls[keyName]?.text ?? '').trim();
+    if (v.isEmpty || v == (_keyMasks[keyName] ?? '')) return '';
+    return v;
   }
 
   /// 模型名：有候选给下拉，一个都拉不到就退回文本框（别拿编的名单糊弄）。
@@ -560,7 +579,7 @@ class _ModelPageState extends State<ModelPage> {
       return;
     }
     final keyName = kind == '生图' ? 'image_key' : (kind == '语音' ? 'voice_key' : 'brain_key');
-    final key = (_keyCtrls[keyName]?.text ?? '').trim();
+    final key = _keyInput(keyName);
     setState(() {
       if (kind == '生图') {
         _imgFetching = true;
@@ -879,7 +898,7 @@ class _ModelPageState extends State<ModelPage> {
     final keyName = kind == '生图'
         ? 'image_key'
         : (kind == '语音' ? 'voice_key' : 'brain_key');
-    final key = (_keyCtrls[keyName]?.text ?? '').trim();
+    final key = _keyInput(keyName);
     setState(() => _testingKind = kind);
     final r = await ConsoleApi.testModel({
       '人格': _persona,
@@ -952,12 +971,12 @@ class _ModelPageState extends State<ModelPage> {
     if (_vcMaxChars != _initVcMaxChars) vcChanged[_vcMaxCharsPath] = _vcMaxChars;
     if (_vcMaxPerDay != _initVcMaxPerDay) vcChanged[_vcMaxPerDayPath] = _vcMaxPerDay;
 
-    // 密钥：框里留空＝不改（后端不回真值，只有掩码）；填了才算改动
+    // 密钥：框里留空或没动掩码＝不改（后端不回真值，只有掩码）；敲了新值才算改动
     final keyChanged = <String, dynamic>{};
     for (final f in _keyFields) {
       final p = '${f['路径'] ?? ''}';
       if (p.isEmpty) continue;
-      final v = (_keyCtrls[p]?.text ?? '').trim();
+      final v = _keyInput(p);
       if (v.isNotEmpty) keyChanged[p] = v;
     }
 
