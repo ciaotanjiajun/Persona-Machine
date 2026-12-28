@@ -22,7 +22,7 @@ flutter build web --release --no-pub     # 产物在 build/web/
 lib/
 ├── main.dart         骨架：侧栏导航 + 页面切换 + TopBar
 ├── theme.dart        MD3 主题配方（buildTheme / seedSchemes / kBrandSeed / MotionTier）
-├── widgets.dart      共享组件：Card 卡片、Chip 状态、ChoiceChip 筛选、Seg 分段按钮、KvGrid 等
+├── widgets.dart      共享组件：Card 卡片、Pill 药丸、Seg 分段按钮、ListTile、KvGrid 等
 └── pages/
     ├── dashboard.dart          运行概览
     ├── chat_history.dart       对话记录
@@ -43,8 +43,6 @@ lib/
 | 替换项 | 官方组件 | 主题入口 |
 | --- | --- | --- |
 | `BigNumberCard`、`CardBox` | `Card` | `cardTheme` |
-| `StatusPill`、事件类别、顶栏访问标识与人格标签、`StateChip` | `Chip` | `chipTheme` + 实例 `visualDensity` / `materialTapTargetSize` |
-| `Choice`、`FilterRow` | `ChoiceChip` + 横向 `SingleChildScrollView` | `chipTheme` |
 | `Seg<T>` | `SegmentedButton<T>` | `segmentedButtonTheme` |
 | `ListRow`、`_master` 插件列表行 | `ListTile` | `listTileTheme` |
 | `EventRow` 行间分隔 | `Divider` | `dividerTheme` |
@@ -53,6 +51,12 @@ lib/
 
 ### 保留的自绘例外
 
+- **`Pill`**：承载中文的状态/筛选/动作药丸（`StatusPill`、`EventRow` 类别、`Choice`、顶栏标签、
+  外观预设、`StateChip`、账号开关）。官方 Material 3 `Chip` 在 Web CanvasKit 下把中文 label 的 dry layout
+  宽度算窄约一个汉字，即使 `overflow: visible` 让文字完整绘出，底色胶囊仍偏窄，导致文字溢出、与相邻
+  药丸重叠；实测 `overflow`／`softWrap`／`maxLines`／`letterSpacing`／`avatarBoxConstraints` 均无法规避，
+  属官方组件当前 Web 渲染器缺陷，无法通过主题或参数定制解决。因此保留自绘 `DecoratedBox + Row(mainAxisSize: min)`，
+  内部文字与 `Tooltip` 仍用官方组件。
 - **`KvGrid`**：固定两列、等宽、按对换行、标签定宽值截断的键值网格。
   Material 3 没有等价组件（`Table` / `GridView` 会按内容或纵横比撑高，`DataTable` 面向表格语义且带页眉排序），
   因此保留自定义 `Row` / `Column` 布局，内部文字与 `Tooltip` 一律用官方组件。

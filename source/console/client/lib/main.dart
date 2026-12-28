@@ -537,42 +537,28 @@ class _TopBarState extends State<TopBar> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(
                 children: [
-                  Chip(
-                    label: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(_visit,
-                            overflow: TextOverflow.visible,
-                            style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
-                      ],
-                    ),
-                    backgroundColor: s.surfaceContainerHigh,
-                    side: BorderSide.none,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    visualDensity: VisualDensity.compact,
-                    labelPadding: const EdgeInsets.symmetric(horizontal: 8),
+                  Pill(
+                    background: s.surfaceContainerHigh,
+                    child: Text(_visit,
+                        style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
                   ),
                   const SizedBox(width: 12),
                   if (_persona.isNotEmpty)
-                    Chip(
-                      label: Row(
+                    Pill(
+                      background: s.primaryContainer.withValues(alpha: 0.55),
+                      padding: const EdgeInsets.fromLTRB(6, 3, 8, 3),
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(Icons.face, size: 14, color: s.primary),
                           const SizedBox(width: 4),
                           Text(_persona,
-                              overflow: TextOverflow.visible,
                               style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w500,
                                   color: s.onPrimaryContainer)),
                         ],
                       ),
-                      backgroundColor: s.primaryContainer.withValues(alpha: 0.55),
-                      side: BorderSide.none,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      visualDensity: VisualDensity.compact,
-                      labelPadding: const EdgeInsets.only(left: 4, right: 8),
                     ),
                   const Spacer(),
                   if (narrow)
@@ -673,23 +659,23 @@ class _LookDialogState extends State<LookDialog> {
                   runSpacing: 8,
                   children: [
                     for (final (name, hex) in presets)
-                      ActionChip(
-                        label: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(name,
-                                overflow: TextOverflow.visible,
-                                style: const TextStyle(fontSize: 13)),
-                          ],
-                        ),
-                        avatar: CircleAvatar(
-                            backgroundColor:
-                                Color(0xFF000000 | int.parse(hex, radix: 16)),
-                            radius: 7),
-                        onPressed: () {
+                      Pill(
+                        padding: const EdgeInsets.fromLTRB(6, 5, 12, 5),
+                        onTap: () {
                           look.setSeed(hex);
                           setState(() {});
                         },
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircleAvatar(
+                                backgroundColor:
+                                    Color(0xFF000000 | int.parse(hex, radix: 16)),
+                                radius: 7),
+                            const SizedBox(width: 8),
+                            Text(name, style: const TextStyle(fontSize: 13)),
+                          ],
+                        ),
                       ),
                   ],
                 )),

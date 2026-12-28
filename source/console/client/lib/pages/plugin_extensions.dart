@@ -972,8 +972,13 @@ class StateChip extends StatelessWidget {
     final Color fg = onlySetting
         ? s.onSurfaceVariant
         : (on ? s.onSecondaryContainer : s.outline);
-    return Chip(
-      label: Row(
+    return Pill(
+      background: bg ?? s.surfaceContainerLow,
+      border: bg == null
+          ? BorderSide(color: s.outlineVariant.withValues(alpha: 0.6))
+          : null,
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
@@ -981,17 +986,9 @@ class StateChip extends StatelessWidget {
             const SizedBox(width: 4),
           ],
           Text('$label · $state',
-              overflow: TextOverflow.visible,
               style: TextStyle(fontSize: 11, height: 1.4, color: fg)),
         ],
       ),
-      backgroundColor: bg ?? s.surfaceContainerLow,
-      side: bg == null
-          ? BorderSide(color: s.outlineVariant.withValues(alpha: 0.6))
-          : BorderSide.none,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: VisualDensity.compact,
-      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
     );
   }
 }

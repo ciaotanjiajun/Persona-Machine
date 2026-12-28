@@ -62,7 +62,8 @@ class BigNumberCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(label,              overflow: TextOverflow.visible,
+          Text(label,
+              overflow: TextOverflow.visible,
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w500,
@@ -206,6 +207,57 @@ class ListRow extends StatelessWidget {
   }
 }
 
+/// 自绘药丸标签。
+///
+/// **保留自绘原因**：官方 Material 3 `Chip` 在 Web CanvasKit 下把中文 label 的
+/// dry layout 宽度算窄约一个汉字（「在线」只按一个字的宽度定胶囊），即使
+/// `overflow: visible` 让文字完整绘出，底色胶囊仍偏窄，导致文字溢出、与相邻
+/// 药丸重叠；实测 `overflow`／`softWrap`／`maxLines`／`letterSpacing`／
+/// `avatarBoxConstraints` 均无法规避，属官方组件当前 Web 渲染器缺陷，无法通过
+/// 主题或参数定制解决。故承载中文的药丸保留自绘，用 `Row(mainAxisSize: min)`
+/// 按真实宽度排版；其余官方组件（Card、SegmentedButton、ListTile、Divider）
+/// 保持不变。
+class Pill extends StatelessWidget {
+  const Pill({
+    super.key,
+    required this.child,
+    this.background,
+    this.border,
+    this.padding = const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    this.onTap,
+    this.selected = false,
+  });
+
+  final Widget child;
+  final Color? background;
+  final BorderSide? border;
+  final EdgeInsetsGeometry padding;
+  final VoidCallback? onTap;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    final box = DecoratedBox(
+      decoration: BoxDecoration(
+        color: background ?? s.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(Shape.pill),
+        border: border != null ? Border.fromBorderSide(border!) : null,
+      ),
+      child: Padding(padding: padding, child: child),
+    );
+    if (onTap == null) return box;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(Shape.pill),
+        child: box,
+      ),
+    );
+  }
+}
+
 /// 状态药丸三档：常态（描边）/ on（次容器）/ warn（三容器）/ err（错容器）。
 class StatusPill extends StatelessWidget {
   const StatusPill(this.text, {super.key, this.level = ''});
@@ -223,15 +275,11 @@ class StatusPill extends StatelessWidget {
       'err' => (s.errorContainer, s.onErrorContainer, null),
       _ => (null, s.onSurfaceVariant, s.outlineVariant),
     };
-    return Chip(
-      // 状态灯放 label 内嵌 Row：官方 Chip 把 label 包在
-      // DefaultTextStyle(overflow: TextOverflow.fade, softWrap: false, maxLines: 1) 里。
-      // Web CanvasKit 下中文 label 若再显式设 softWrap: false / maxLines: 1 / letterSpacing，
-      // dry layout 会把胶囊宽度算成一个字宽：先前用 fade 时只显示「在」，改用
-      // overflow: visible 后文字虽全显示却溢出胶囊、与相邻 Chip 重叠。
-      // 这里只用 Row(mainAxisSize: min) + overflow: visible 覆写 fade，
-      // 不设 softWrap / maxLines / letterSpacing，让胶囊按中文完整宽度排版。
-      label: Row(
+    return Pill(
+      background: bg ?? s.surfaceContainerLow,
+      border: border != null ? BorderSide(color: border) : null,
+      padding: const EdgeInsets.fromLTRB(6, 3, 8, 3),
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
@@ -241,7 +289,6 @@ class StatusPill extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Text(text,
-              overflow: TextOverflow.visible,
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
@@ -249,12 +296,6 @@ class StatusPill extends StatelessWidget {
               )),
         ],
       ),
-      backgroundColor: bg ?? s.surfaceContainerLow,
-      side: border != null ? BorderSide(color: border) : BorderSide.none,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: VisualDensity.compact,
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      labelPadding: const EdgeInsets.only(left: 4, right: 8),
     );
   }
 }
@@ -480,22 +521,12 @@ class EventRow extends StatelessWidget {
               const SizedBox(width: 8),
               ConstrainedBox(
                 constraints: const BoxConstraints(minWidth: 5.6 * 11.0),
-                child: Chip(
-                  label: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(kind,
-                          overflow: TextOverflow.visible,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 11, color: fg)),
-                    ],
-                  ),
-                  backgroundColor: bg,
-                  side: BorderSide.none,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Pill(
+                  background: bg,
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: Text(kind,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 11, color: fg)),
                 ),
               ),
               const SizedBox(width: 8),
@@ -513,6 +544,7 @@ class EventRow extends StatelessWidget {
 }
 
 /// 单选筛选片 —— 官方 ChoiceChip（主题 chipTheme 统一压紧密度与配色）。
+/// 单选筛选片 —— 自绘 Pill，选中态用 secondaryContainer 区分。
 class Choice extends StatelessWidget {
   const Choice(this.text, {super.key, required this.selected, this.onTap});
 
@@ -522,26 +554,20 @@ class Choice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChoiceChip(
-      label: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(text,
-              overflow: TextOverflow.visible,
-),
-        ],
-      ),
-      selected: selected,
-      onSelected: onTap == null ? null : (_) => onTap!(),
-      showCheckmark: false,
-      visualDensity: VisualDensity.compact,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      labelPadding: const EdgeInsets.symmetric(horizontal: 8),
-      side: selected
-          ? BorderSide.none
+    final s = Theme.of(context).colorScheme;
+    return Pill(
+      background: selected ? s.secondaryContainer : s.surfaceContainerLow,
+      border: selected
+          ? null
           : BorderSide(
-              color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.6)),
+              color: s.outlineVariant.withValues(alpha: 0.6)),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      onTap: onTap,
+      child: Text(text,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            color: selected ? s.onSecondaryContainer : s.onSurfaceVariant)),
     );
   }
 }
