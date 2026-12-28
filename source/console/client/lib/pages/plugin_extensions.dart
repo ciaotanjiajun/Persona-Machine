@@ -982,8 +982,6 @@ class StateChip extends StatelessWidget {
           ],
           Text('$label · $state',
               overflow: TextOverflow.visible,
-              softWrap: false,
-              maxLines: 1,
               style: TextStyle(fontSize: 11, height: 1.4, color: fg)),
         ],
       ),

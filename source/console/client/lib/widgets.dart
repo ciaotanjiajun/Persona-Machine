@@ -62,13 +62,10 @@ class BigNumberCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(label,
-              maxLines: 1,
-              overflow: TextOverflow.visible,
+          Text(label,              overflow: TextOverflow.visible,
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w500,
-                letterSpacing: 0.03,
                 color: s.onSurfaceVariant,
               )),
           const SizedBox(height: 2),
@@ -228,10 +225,12 @@ class StatusPill extends StatelessWidget {
     };
     return Chip(
       // 状态灯放 label 内嵌 Row：官方 Chip 把 label 包在
-      // DefaultTextStyle(overflow: TextOverflow.fade, softWrap: false, maxLines: 1) 里，
-      // Web CanvasKit 下中文 label 的宽度度量会偏窄，fade 把第二个字及以后渐隐掉
-      // （「在跑」显示成「在」、「通畅」显示成「通」）。Row(mainAxisSize: min) 加
-      // 显式 overflow: visible 让文本按完整宽度排版，绕开这条路径。
+      // DefaultTextStyle(overflow: TextOverflow.fade, softWrap: false, maxLines: 1) 里。
+      // Web CanvasKit 下中文 label 若再显式设 softWrap: false / maxLines: 1 / letterSpacing，
+      // dry layout 会把胶囊宽度算成一个字宽：先前用 fade 时只显示「在」，改用
+      // overflow: visible 后文字虽全显示却溢出胶囊、与相邻 Chip 重叠。
+      // 这里只用 Row(mainAxisSize: min) + overflow: visible 覆写 fade，
+      // 不设 softWrap / maxLines / letterSpacing，让胶囊按中文完整宽度排版。
       label: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -241,16 +240,11 @@ class StatusPill extends StatelessWidget {
             decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
           ),
           const SizedBox(width: 6),
-          // 显式关掉 Chip 内置 DefaultTextStyle 的 TextOverflow.fade：
-          // Web CanvasKit 下 fade 会把中文 label 压成一个字宽并渐隐掉后面的字。
           Text(text,
               overflow: TextOverflow.visible,
-              softWrap: false,
-              maxLines: 1,
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
-                letterSpacing: 0.02,
                 color: fg,
               )),
         ],
@@ -492,8 +486,6 @@ class EventRow extends StatelessWidget {
                     children: [
                       Text(kind,
                           overflow: TextOverflow.visible,
-                          softWrap: false,
-                          maxLines: 1,
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: 11, color: fg)),
                     ],
@@ -536,8 +528,7 @@ class Choice extends StatelessWidget {
         children: [
           Text(text,
               overflow: TextOverflow.visible,
-              softWrap: false,
-              maxLines: 1),
+),
         ],
       ),
       selected: selected,
