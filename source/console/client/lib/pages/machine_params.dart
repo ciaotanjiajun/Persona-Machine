@@ -274,12 +274,11 @@ class _ParamsPageState extends State<ParamsPage> {
       );
     } else if (opts.isNotEmpty) {
       final cur = _dd[key] ?? '';
-      control = DropdownButtonFormField<String>(
-        initialValue: opts.contains(cur) ? cur : null,
+      control = InstantSelectField<String>(
+        value: opts.contains(cur) ? cur : null,
         isExpanded: true,
-        items: [
-          for (final o in opts)
-            DropdownMenuItem(value: o, child: Text(o, overflow: TextOverflow.ellipsis))
+        options: [
+          for (final o in opts) SelectOption(value: o, label: o),
         ],
         onChanged: (v) => setState(() {
           if (v != null) _dd[key] = v;

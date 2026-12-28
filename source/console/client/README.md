@@ -43,15 +43,15 @@ lib/
 | 替换项 | 官方组件 | 主题入口 |
 | --- | --- | --- |
 | `BigNumberCard`、`CardBox` | `Card` | `cardTheme` |
-| `Seg<T>` | `SegmentedButton<T>` | `segmentedButtonTheme` |
+| `Choice`、`Seg<T>`、`FilterRow` | `ChoiceChip` | `chipTheme` |
 | `ListRow`、`_master` 插件列表行 | `ListTile` | `listTileTheme` |
 | `EventRow` 行间分隔 | `Divider` | `dividerTheme` |
 
-`Seg<T>` 包装层拦掉官方 `SegmentedButton` 点已选项时回传的空集合，避免各调用方 `v.first` 抛异常。
+`Seg<T>` 与 `Choice` 都走官方 `ChoiceChip` 胶囊，不再使用 `SegmentedButton`，也不维护自绘共享滑块测量逻辑；`InstantSelectField` 用官方 `PopupMenuButton` 搭配 `AnimationStyle.noAnimation` 直接弹开。
 
 ### 保留的自绘例外
 
-- **`Pill`**：承载中文的状态/筛选/动作药丸（`StatusPill`、`EventRow` 类别、`Choice`、顶栏标签、
+- **`Pill`**：承载中文的状态/日志/动作药丸（`StatusPill`、`EventRow` 类别、顶栏标签、
   外观预设、`StateChip`、账号开关）。官方 Material 3 `Chip` 在 Web CanvasKit 下把中文 label 的 dry layout
   宽度算窄约一个汉字，即使 `overflow: visible` 让文字完整绘出，底色胶囊仍偏窄，导致文字溢出、与相邻
   药丸重叠；实测 `overflow`／`softWrap`／`maxLines`／`letterSpacing`／`avatarBoxConstraints` 均无法规避，

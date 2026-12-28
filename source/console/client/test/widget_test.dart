@@ -42,48 +42,51 @@ void main() {
     }
   });
 
-  testWidgets('Seg 走官方 SegmentedButton：按内容收缩、切选中宽度不变、点已选项不回调空集合',
+  testWidgets('Choice 与 Seg 使用官方 ChoiceChip 胶囊，不使用 SegmentedButton',
       (tester) async {
-    const labels = ['全部', 'QQ', '哔哩哔哩', '抖音'];
-    final tapped = <String>[];
     Widget build(String sel) => MaterialApp(
           theme: buildTheme(brightness: Brightness.light),
           home: Scaffold(
-            body: Seg<String>(
-              segments: [
-                for (final l in labels)
-                  ButtonSegment(value: l, label: Text(l)),
+            body: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FilterRow(label: '筛选', children: [
+                  Choice('全部', selected: true, onTap: () {}),
+                  Choice('QQ', selected: false, onTap: () {}),
+                ]),
+                Seg<String>(
+                  segments: const [
+                    ButtonSegment(value: '全部', label: Text('全部')),
+                    ButtonSegment(value: 'QQ', label: Text('QQ')),
+                  ],
+                  selected: {sel},
+                  onSelectionChanged: (_) {},
+                ),
               ],
-              selected: {sel},
-              onSelectionChanged: (v) {
-                if (v.isEmpty) return;
-                tapped.add(v.first);
-              },
             ),
           ),
         );
 
     await tester.pumpWidget(build('全部'));
-    expect(find.byType(SegmentedButton<String>), findsOneWidget);
-    expect(find.byType(ChoiceChip), findsNothing);
-    final w0 = tester.getSize(find.byType(SegmentedButton<String>)).width;
-    expect(w0, lessThan(600), reason: '分段按钮按内容收缩，不铺满整屏');
+    expect(find.byType(SegmentedButton<String>), findsNothing);
+    expect(find.byType(ChoiceChip), findsNWidgets(4));
+    final chip = tester.widget<ChoiceChip>(
+      find.ancestor(of: find.text('QQ'), matching: find.byType(ChoiceChip)).first,
+    );
+    expect(chip.shape, isA<StadiumBorder>());
+    expect(chip.showCheckmark, isFalse);
 
-    // 换选中项宽度必须钉死
-    for (final sel in labels) {
+    final w0 = tester.getSize(find.byType(Wrap)).width;
+    expect(w0, lessThan(600), reason: '分段胶囊按内容收缩，不铺满整屏');
+    for (final sel in ['全部', 'QQ']) {
       await tester.pumpWidget(build(sel));
-      expect(tester.getSize(find.byType(SegmentedButton<String>)).width, w0,
+      expect(tester.getSize(find.byType(Wrap)).width, w0,
           reason: '切换选中后整条宽度不能变');
     }
-
-    // 点选能正确回调（先回到「全部」，避免点到已选项触发空集合保护）
-    await tester.pumpWidget(build('全部'));
-    await tester.tap(find.text('抖音'));
-    expect(tapped, ['抖音']);
   });
 
-  testWidgets('Seg 包装层拦掉官方 SegmentedButton 的空集合回调', (tester) async {
-    var called = 0;
+  testWidgets('Seg 单选回调只传当前值，不传空集合', (tester) async {
+    final calls = <Set<String>>[];
     await tester.pumpWidget(MaterialApp(
       theme: buildTheme(brightness: Brightness.light),
       home: Scaffold(
@@ -93,17 +96,59 @@ void main() {
             ButtonSegment(value: 'B', label: Text('B')),
           ],
           selected: const {'A'},
-          onSelectionChanged: (_) => called++,
+          onSelectionChanged: calls.add,
         ),
       ),
     ));
 
-    // 点已选中的 A：官方 SegmentedButton 会回传空集合，包装层必须拦掉。
+    expect(find.byType(SegmentedButton<String>), findsNothing);
+    expect(find.byType(ChoiceChip), findsNWidgets(2));
     await tester.tap(find.text('A'));
-    expect(called, 0);
-
+    expect(calls, [
+      {'A'}
+    ]);
     await tester.tap(find.text('B'));
-    expect(called, 1);
+    expect(calls, [
+      {'A'},
+      {'B'}
+    ]);
+  });
+
+  testWidgets('InstantSelectField 弹层直接打开并回传选择', (tester) async {
+    final picked = <String?>[];
+    await tester.pumpWidget(MaterialApp(
+      theme: buildTheme(brightness: Brightness.light),
+      home: Scaffold(
+        body: Center(
+          child: SizedBox(
+            width: 300,
+            child: InstantSelectField<String>(
+              value: 'a',
+              labelText: '模型',
+              options: const [
+                SelectOption(value: 'a', label: 'A'),
+                SelectOption(value: 'b', label: 'B'),
+              ],
+              onChanged: picked.add,
+            ),
+          ),
+        ),
+      ),
+    ));
+
+    final button = tester.widget<PopupMenuButton<String>>(
+      find.byType(PopupMenuButton<String>),
+    );
+    expect(button.popUpAnimationStyle?.duration, Duration.zero);
+    expect(button.popUpAnimationStyle?.reverseDuration, Duration.zero);
+    expect(button.position, PopupMenuPosition.under);
+
+    await tester.tap(find.text('A'));
+    await tester.pumpAndSettle();
+    expect(find.text('B'), findsOneWidget);
+    await tester.tap(find.text('B'));
+    await tester.pumpAndSettle();
+    expect(picked, ['b']);
   });
 
   testWidgets('窄屏 320dp 浅/深色 + 1.3 倍字体无 overflow', (tester) async {
@@ -132,13 +177,34 @@ void main() {
                       Choice('哔哩哔哩', selected: false, onTap: () {}),
                       Choice('抖音', selected: false, onTap: () {}),
                     ]),
-                    Seg<String>(
-                      segments: const [
-                        ButtonSegment(value: '全部', label: Text('全部')),
-                        ButtonSegment(value: 'QQ', label: Text('QQ')),
+                    Row(children: [
+                      SizedBox(
+                        width: 72,
+                        child: Text('思考',
+                            style: TextStyle(fontSize: 13, color: Colors.grey)),
+                      ),
+                      Expanded(
+                        child: Seg<String>(
+                          segments: const [
+                            ButtonSegment(value: 'disabled', label: Text('关')),
+                            ButtonSegment(value: 'low', label: Text('low')),
+                            ButtonSegment(value: 'medium', label: Text('medium')),
+                            ButtonSegment(value: 'high', label: Text('high')),
+                            ButtonSegment(value: 'max', label: Text('max')),
+                          ],
+                          selected: const {'low'},
+                          onSelectionChanged: (_) {},
+                        ),
+                      ),
+                    ]),
+                    InstantSelectField<String>(
+                      value: 'medium',
+                      labelText: '模型',
+                      options: const [
+                        SelectOption(value: 'low', label: 'low'),
+                        SelectOption(value: 'medium', label: 'medium'),
                       ],
-                      selected: const {'全部'},
-                      onSelectionChanged: (_) {},
+                      onChanged: (_) {},
                     ),
                   ],
                 ),

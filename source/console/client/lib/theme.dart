@@ -174,18 +174,6 @@ ThemeData buildTheme({
       thickness: 1,
     ),
 
-    // —— 分段按钮：胶囊外框 + 实底小胶囊（与 FilterRow 口径一致）——
-    segmentedButtonTheme: SegmentedButtonThemeData(
-      style: ButtonStyle(
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(Shape.lg)),
-        ),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        visualDensity: VisualDensity.compact,
-        textStyle: WidgetStatePropertyAll(
-            const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-      ),
-    ),
     chipTheme: ChipThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Shape.pill)),
       labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),

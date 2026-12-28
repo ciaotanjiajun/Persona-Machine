@@ -5,7 +5,6 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 
 import 'theme.dart';
 
@@ -214,10 +213,9 @@ class ListRow extends StatelessWidget {
 /// dry layout 宽度算窄约一个汉字（「在线」只按一个字的宽度定胶囊），即使
 /// `overflow: visible` 让文字完整绘出，底色胶囊仍偏窄，导致文字溢出、与相邻
 /// 药丸重叠；实测 `overflow`／`softWrap`／`maxLines`／`letterSpacing`／
-/// `avatarBoxConstraints` 均无法规避，属官方组件当前 Web 渲染器缺陷，无法通过
-/// 主题或参数定制解决。故承载中文的药丸保留自绘，用 `Row(mainAxisSize: min)`
-/// 按真实宽度排版；其余官方组件（Card、SegmentedButton、ListTile、Divider）
-/// 保持不变。
+/// `avatarBoxConstraints` 均无法规避，属官方组件当前 Web 渲染器缺陷。
+/// 状态、日志、动作类窄药丸继续保留自绘；筛选与分段统一改用官方
+/// ChoiceChip，去掉自绘共享滑块与测量逻辑。
 class Pill extends StatelessWidget {
   const Pill({
     super.key,
@@ -544,11 +542,7 @@ class EventRow extends StatelessWidget {
   }
 }
 
-/// 单选筛选片 —— 独立使用时是一颗自绘 Pill（选中 secondaryContainer）。
-/// 放进 FilterRow 时交给 _CapBar，选中态由那颗共享滑块绘制。
-///
-/// 不用官方 ChoiceChip：Web CanvasKit 下中文 label 宽度度量偏窄约一个汉字，
-/// 底色胶囊裁切、文字溢出并与相邻胶囊错位（见 Pill 注释）。
+/// 单选筛选片 | 官方 ChoiceChip，外壳胶囊与选中色走主题。
 class Choice extends StatelessWidget {
   const Choice(this.text, {super.key, required this.selected, this.onTap});
 
@@ -556,33 +550,40 @@ class Choice extends StatelessWidget {
   final bool selected;
   final VoidCallback? onTap;
 
-  _CapEntry _entry() => _CapEntry(
-        label: Text(text),
-        selected: selected,
-        onTap: onTap,
-      );
-
   @override
   Widget build(BuildContext context) {
     final s = Theme.of(context).colorScheme;
-    return Pill(
-      background: selected ? s.secondaryContainer : s.surfaceContainerLow,
-      border: selected
-          ? null
-          : BorderSide(
-              color: s.outlineVariant.withValues(alpha: 0.6)),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      onTap: onTap,
-      child: Text(text,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
-            color: selected ? s.onSecondaryContainer : s.onSurfaceVariant)),
+    final enabled = onTap != null;
+    return ChoiceChip(
+      label: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
+      selected: selected,
+      onSelected: enabled ? (_) => onTap!() : null,
+      showCheckmark: false,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.compact,
+      labelStyle: TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w500,
+        color: !enabled
+            ? s.onSurface.withValues(alpha: 0.38)
+            : (selected ? s.onSecondaryContainer : s.onSurfaceVariant),
+      ),
+      backgroundColor: s.surfaceContainerLow,
+      selectedColor: s.secondaryContainer,
+      disabledColor: s.surfaceContainerLow,
+      side: BorderSide(
+        color: selected
+            ? s.secondaryContainer
+            : s.outlineVariant.withValues(alpha: 0.6),
+      ),
+      shape: const StadiumBorder(),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      labelPadding: const EdgeInsets.symmetric(horizontal: 8),
     );
   }
 }
 
-/// 筛选行：左边组名 + 右边一条胶囊导航栏（共享滑块），窄屏横向滚动不折行不溢出。
+/// 筛选行：左边组名 + 右边一排官方 ChoiceChip，窄屏横向滚动不折行不溢出。
 class FilterRow extends StatelessWidget {
   const FilterRow({super.key, required this.label, required this.children});
 
@@ -591,10 +592,6 @@ class FilterRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final entries = [
-      for (final c in children)
-        if (c is Choice) c._entry(),
-    ];
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(children: [
@@ -614,13 +611,14 @@ class FilterRow extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: entries.length == children.length
-                  ? _CapBar(entries: entries)
-                  : Row(
-                      children: [
-                        for (final c in children) ...[c, const SizedBox(width: 6)],
-                      ],
-                    ),
+              child: Row(
+                children: [
+                  for (var i = 0; i < children.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 6),
+                    children[i],
+                  ],
+                ],
+              ),
             ),
           ),
         ),
@@ -629,7 +627,7 @@ class FilterRow extends StatelessWidget {
   }
 }
 
-/// 分段选择 —— 走同一条胶囊导航栏（共享滑块），外观与筛选行一致。
+/// 分段选择 —— 官方 ChoiceChip，圆角胶囊选中块，不再使用 SegmentedButton。
 class Seg<T> extends StatelessWidget {
   const Seg({
     super.key,
@@ -644,288 +642,129 @@ class Seg<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _CapBar(
-      entries: [
+    final s = Theme.of(context).colorScheme;
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
         for (final seg in segments)
-          _CapEntry(
+          ChoiceChip(
             label: seg.label ?? Text('${seg.value}'),
             selected: selected.contains(seg.value),
-            // 单选语义下忽略空集合，避免调用方 v.first 抛异常。
-            onTap: () => onSelectionChanged({seg.value}),
+            onSelected: (_) => onSelectionChanged({seg.value}),
+            showCheckmark: false,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            visualDensity: VisualDensity.compact,
+            labelStyle: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: selected.contains(seg.value)
+                  ? s.onSecondaryContainer
+                  : s.onSurfaceVariant,
+            ),
+            backgroundColor: s.surfaceContainerLow,
+            selectedColor: s.secondaryContainer,
+            side: BorderSide(
+              color: selected.contains(seg.value)
+                  ? s.secondaryContainer
+                  : s.outlineVariant.withValues(alpha: 0.6),
+            ),
+            shape: const StadiumBorder(),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            labelPadding: const EdgeInsets.symmetric(horizontal: 8),
           ),
       ],
     );
   }
 }
 
-/// 胶囊导航栏里的一条选项数据。
-class _CapEntry {
-  const _CapEntry({required this.label, required this.selected, this.onTap});
-  final Widget label;
-  final bool selected;
-  final VoidCallback? onTap;
+/// 下拉选择项。
+class SelectOption<T> {
+  const SelectOption({required this.value, required this.label});
+
+  final T value;
+  final String label;
 }
 
-/// 胶囊导航栏 | 一条胶囊外框包住整排选项，当前项是框里的一颗共享滑块。
+/// 即时展开下拉选择框。
 ///
-/// 官方库没有等价物：SegmentedButton 是各段各自高亮、没有跨选项滑动的滑块；
-/// NavigationBar 的 NavigationIndicator 只服务页面级等宽导航，套不到可变宽中文筛选行。
-/// 所以保留自绘（官方确无等价能力），切换时滑块从旧项平滑滑到新项，不是各自淡入淡出。
-///
-/// 滑块位置在【布局阶段】由 _CapBarLayout 与各选项同一趟 layout 算出，不用
-/// GlobalKey 事后测量：Web CanvasKit 下字体异步加载会改变中文宽度，postFrame 补量
-/// 总慢半拍导致滑块与文字错位。布局阶段算则字体一变就跟着重排，永远贴合文字。
-class _CapBar extends StatefulWidget {
-  const _CapBar({super.key, required this.entries});
-  final List<_CapEntry> entries;
-
-  @override
-  State<_CapBar> createState() => _CapBarState();
-}
-
-class _CapBarState extends State<_CapBar> with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 220),
-  );
-  int _from = 0;
-  int _to = 0;
-  double _anim = 1.0;
-
-  @override
-  void initState() {
-    super.initState();
-    final i = widget.entries.indexWhere((e) => e.selected);
-    _from = _to = i < 0 ? 0 : i;
-  }
-
-  @override
-  void didUpdateWidget(_CapBar old) {
-    super.didUpdateWidget(old);
-    final i = widget.entries.indexWhere((e) => e.selected);
-    final next = i < 0 ? 0 : i;
-    if (next != _to) {
-      _from = _to;
-      _to = next;
-      _ctrl.forward(from: 0);
-    }
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = Theme.of(context).colorScheme;
-    return ConstrainedBox(
-      constraints: const BoxConstraints.tightFor(height: 32),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 3),
-        decoration: BoxDecoration(
-          color: s.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(Shape.pill),
-          border: Border.all(color: s.outlineVariant),
-        ),
-        child: AnimatedBuilder(
-          animation: _ctrl,
-          builder: (context, _) {
-            _anim = Curves.easeOutCubic.transform(_ctrl.value);
-            return _CapBarRender(
-              from: _from,
-              to: _to,
-              t: _anim,
-              children: [
-                Container(
-                  decoration: BoxDecoration(
-                    color: s.secondaryContainer,
-                    borderRadius: BorderRadius.circular(Shape.pill),
-                  ),
-                ),
-                for (var i = 0; i < widget.entries.length; i++)
-                  _CapItem(
-                    label: widget.entries[i].label,
-                    selected: widget.entries[i].selected,
-                    onTap: widget.entries[i].onTap,
-                  ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-/// 一趟 layout 排完所有选项，并算出共享滑块在 from→to 之间的位置/宽度。
-/// 第 0 个 child 是滑块，其余依次是选项；滑块与文字出自同一趟布局，字体异步
-/// 加载改变宽度时会一起重排，永远贴合，不会错位。
-class _CapBarRender extends MultiChildRenderObjectWidget {
-  const _CapBarRender({
+/// Flutter 3.50 的 DropdownButtonFormField 没有关闭弹层淡入缩放动画的参数，
+/// 内部仍走带 FadeTransition 的 _DropdownRoute。这里改用官方 PopupMenuButton
+/// 搭配 AnimationStyle.noAnimation，并用 InputDecorator 保持输入框外观。
+class InstantSelectField<T> extends StatelessWidget {
+  const InstantSelectField({
     super.key,
-    required this.from,
-    required this.to,
-    required this.t,
-    required List<Widget> children,
-  }) : super(children: children);
-
-  final int from;
-  final int to;
-  final double t;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderCapBar(from: from, to: to, t: t);
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderCapBar ro) {
-    ro
-      ..from = from
-      ..to = to
-      ..t = t;
-  }
-}
-
-class _CapBarParentData extends ContainerBoxParentData<RenderBox> {}
-
-class _RenderCapBar extends RenderBox
-    with
-        ContainerRenderObjectMixin<RenderBox, _CapBarParentData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, _CapBarParentData> {
-  _RenderCapBar({required int from, required int to, required double t})
-      : _from = from,
-        _to = to,
-        _t = t;
-
-  int _from;
-  int get from => _from;
-  set from(int v) {
-    if (_from == v) return;
-    _from = v;
-    markNeedsLayout();
-  }
-
-  int _to;
-  int get to => _to;
-  set to(int v) {
-    if (_to == v) return;
-    _to = v;
-    markNeedsLayout();
-  }
-
-  double _t;
-  double get t => _t;
-  set t(double v) {
-    if (_t == v) return;
-    _t = v;
-    markNeedsLayout();
-  }
-
-  @override
-  void setupParentData(RenderBox child) {
-    if (child.parentData is! _CapBarParentData) {
-      child.parentData = _CapBarParentData();
-    }
-  }
-
-  @override
-  void performLayout() {
-    const h = 26.0;
-    final totalH = constraints.constrainHeight(32);
-    final lefts = <double>[];
-    final widths = <double>[];
-    RenderBox? slide;
-    var x = 0.0;
-    var idx = 0;
-    var child = firstChild;
-    while (child != null) {
-      final pd = child.parentData! as _CapBarParentData;
-      if (idx == 0) {
-        slide = child;
-      } else {
-        child.layout(BoxConstraints(maxHeight: h), parentUsesSize: true);
-        lefts.add(x);
-        widths.add(child.size.width);
-        pd.offset = Offset(x, (totalH - h) / 2);
-        x += child.size.width;
-      }
-      child = pd.nextSibling;
-      idx++;
-    }
-    final count = lefts.length;
-    if (slide != null && count > 0) {
-      final a = _from.clamp(0, count - 1);
-      final b = _to.clamp(0, count - 1);
-      final left = lefts[a] + (lefts[b] - lefts[a]) * _t;
-      final width = widths[a] + (widths[b] - widths[a]) * _t;
-      slide.layout(BoxConstraints.tightFor(width: width, height: h),
-          parentUsesSize: true);
-      (slide.parentData! as _CapBarParentData).offset =
-          Offset(left, (totalH - h) / 2);
-    }
-    size = Size(x, totalH);
-  }
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    // RenderBox 默认 paint 是空的；不实现的话滑块和所有选项文字一个都不画，
-    // 只剩外层空胶囊外框（Web 上表现为「筛选行/思考开关一片空白」）。
-    defaultPaint(context, offset);
-  }
-
-  @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
-    // RenderBox 默认 hitTestChildren 也不命中子节点；不实现的话整排选项看得见
-    // 却一个都点不动（弹窗里的「按比例/固定词元」、思考档位、筛选行全是死的）。
-    // 逆序命中让上层的选项先吃点击，底层滑块不抢热区。
-    return defaultHitTestChildren(result, position: position);
-  }
-}
-
-/// 胶囊导航栏里的一项：只画文字，实底由 _CapBar 底层那颗共享滑块统一绘制。
-class _CapItem extends StatelessWidget {
-  const _CapItem({
-    super.key,
-    required this.label,
-    required this.selected,
-    this.onTap,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    this.labelText,
+    this.isExpanded = true,
   });
 
-  final Widget label;
-  final bool selected;
-  final VoidCallback? onTap;
+  final T? value;
+  final List<SelectOption<T>> options;
+  final ValueChanged<T?>? onChanged;
+  final String? labelText;
+  final bool isExpanded;
 
   @override
   Widget build(BuildContext context) {
     final s = Theme.of(context).colorScheme;
-    const dur = Duration(milliseconds: 220);
-    // 用 GestureDetector + AnimatedContainer，不用 Material/InkWell —— InkWell 的
-    // 点按热区会把整颗顶高、连带把胶囊外框撑大，跟左边组名对不齐。
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
-        duration: dur,
-        curve: Curves.easeOutCubic,
-        height: 26,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        alignment: Alignment.center,
-        child: AnimatedDefaultTextStyle(
-          duration: dur,
-          curve: Curves.easeOutCubic,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
-            color: selected ? s.onSecondaryContainer : s.onSurfaceVariant,
-          ),
-          child: label,
-        ),
+    final enabled = onChanged != null;
+    SelectOption<T>? current;
+    for (final option in options) {
+      if (option.value == value) {
+        current = option;
+        break;
+      }
+    }
+    final field = InputDecorator(
+      isEmpty: current == null,
+      decoration: InputDecoration(
+        labelText: labelText,
+        enabled: enabled,
       ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              current?.label ?? '',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 14,
+                color: enabled
+                    ? s.onSurface
+                    : s.onSurface.withValues(alpha: 0.38),
+              ),
+            ),
+          ),
+          Icon(
+            Icons.arrow_drop_down,
+            color: enabled ? s.onSurfaceVariant : s.onSurface.withValues(alpha: 0.38),
+          ),
+        ],
+      ),
+    );
+    return PopupMenuButton<T>(
+      enabled: enabled,
+      initialValue: value,
+      tooltip: '',
+      position: PopupMenuPosition.under,
+      popUpAnimationStyle: AnimationStyle.noAnimation,
+      itemBuilder: (context) => [
+        for (final option in options)
+          PopupMenuItem<T>(
+            value: option.value,
+            child: Text(option.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onSelected: (next) => onChanged?.call(next),
+      child: isExpanded ? SizedBox(width: double.infinity, child: field) : field,
     );
   }
 }
+
 /// 人格筛选条：多个人格时全站各页共用（<=1 个人格不显示，一屏不浪费）。
 /// 调用方从各页回包的「人格们」拿名单，选中的传回来。
 class PersonaBar extends StatelessWidget {

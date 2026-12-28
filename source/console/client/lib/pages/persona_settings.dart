@@ -165,13 +165,12 @@ class _PersonaPageState extends State<PersonaPage> {
                 decoration: const InputDecoration(labelText: '显示名（空 = 用上面的名）'),
               ),
               const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: fromSel.isEmpty ? null : fromSel,
-                decoration: const InputDecoration(labelText: '照谁抄配置'),
-                items: [
-                  const DropdownMenuItem<String>(value: '', child: Text('不抄（自己填）')),
-                  for (final n in from)
-                    DropdownMenuItem<String>(value: n, child: Text('照「$n」抄')),
+              InstantSelectField<String>(
+                value: fromSel.isEmpty ? null : fromSel,
+                labelText: '照谁抄配置',
+                options: [
+                  const SelectOption(value: '', label: '不抄（自己填）'),
+                  for (final n in from) SelectOption(value: n, label: '照「$n」抄'),
                 ],
                 onChanged: (v) => setS(() => fromSel = v ?? ''),
               ),

@@ -534,13 +534,12 @@ class _ModelPageState extends State<ModelPage> {
             decoration: const InputDecoration(labelText: '模型', hintText: '点「拉取」拿模型表，拉不到就手填'),
             onChanged: (v) => _edit(() => setModel(v.trim())),
           )
-        : DropdownButtonFormField<String>(
-            initialValue: items.contains(model) ? model : null,
+        : InstantSelectField<String>(
+            value: items.contains(model) ? model : null,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: '模型'),
-            items: [
-              for (final m in items)
-                DropdownMenuItem(value: m, child: Text(m, overflow: TextOverflow.ellipsis))
+            labelText: '模型',
+            options: [
+              for (final m in items) SelectOption(value: m, label: m),
             ],
             onChanged: (v) {
               if (v == null) return;
@@ -739,10 +738,12 @@ class _ModelPageState extends State<ModelPage> {
             child: Text('思考',
                 style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
           ),
-          Seg<String>(
-            segments: _thinkSegments,
-            selected: {_thinking},
-            onSelectionChanged: (v) => _edit(() => _thinking = v.first),
+          Expanded(
+            child: Seg<String>(
+              segments: _thinkSegments,
+              selected: {_thinking},
+              onSelectionChanged: (v) => _edit(() => _thinking = v.first),
+            ),
           ),
         ]),
         const SizedBox(height: 8),
@@ -752,10 +753,12 @@ class _ModelPageState extends State<ModelPage> {
             child: Text('判定思考',
                 style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
           ),
-          Seg<String>(
-            segments: _thinkSegments,
-            selected: {_quickThinking},
-            onSelectionChanged: (v) => _edit(() => _quickThinking = v.first),
+          Expanded(
+            child: Seg<String>(
+              segments: _thinkSegments,
+              selected: {_quickThinking},
+              onSelectionChanged: (v) => _edit(() => _quickThinking = v.first),
+            ),
           ),
         ]),
       ],
