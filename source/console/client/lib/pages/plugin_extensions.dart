@@ -209,8 +209,7 @@ class _PluginsPageState extends State<PluginsPage> {
                   ),
                 )
               // 宽屏 List-Detail 主从分栏（MD3 Expanded 档 840）：左主列表右详情，
-              // 窄屏维持卡片流 + 弹层。断点别超过正文的 960 约束 —— 以前钉 1000，
-              // 正文被 960 封顶永远到不了，分栏成了死代码（两个控制台形态对不上的原因之一）。
+              // 窄屏维持卡片流 + 弹层。正文已铺满侧栏右侧，840 断点可正常触发。
               : LayoutBuilder(builder: (context, c) {
                   if (c.maxWidth >= 840) {
                     if (_sel >= blks.length) _sel = 0;

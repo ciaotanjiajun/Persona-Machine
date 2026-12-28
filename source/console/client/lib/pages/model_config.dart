@@ -94,25 +94,19 @@ class _ModelPageState extends State<ModelPage> {
   String _vcModelKey = '框架.voice.model';
   String _vcStyle = '';
   String _vcFormat = '';
-  bool _vcEnable = false;
-  bool _vcAllowGroup = false;
   String _vcMaxChars = '';
   String _vcMaxPerDay = '';
-  String _vcEnablePath = '框架.voice.enable';
   String _vcVoicePath = '框架.voice.voice';
   String _vcStylePath = '框架.voice.style';
   String _vcFormatPath = '框架.voice.format';
   String _vcMaxCharsPath = '框架.voice.max_chars';
   String _vcMaxPerDayPath = '框架.voice.max_per_day';
-  String _vcAllowGroupPath = '框架.voice.allow_group';
   String _vcFile = '行为规则.yaml';
   String _initVcAddr = '';
   String _initVcModel = '';
   String _initVcVoice = '';
   String _initVcStyle = '';
   String _initVcFormat = '';
-  String _initVcEnable = 'false';
-  String _initVcAllowGroup = 'false';
   String _initVcMaxChars = '';
   String _initVcMaxPerDay = '';
   bool _vcHasKey = false;
@@ -276,15 +270,11 @@ class _ModelPageState extends State<ModelPage> {
     _vcVoicePath = '${vc['音色键'] ?? _vcVoicePath}';
     _vcStylePath = '${vc['风格键'] ?? _vcStylePath}';
     _vcFormatPath = '${vc['格式键'] ?? _vcFormatPath}';
-    _vcEnablePath = '${vc['启用键'] ?? _vcEnablePath}';
     _vcMaxCharsPath = '${vc['最大字数键'] ?? _vcMaxCharsPath}';
     _vcMaxPerDayPath = '${vc['每天上限键'] ?? _vcMaxPerDayPath}';
-    _vcAllowGroupPath = '${vc['允许群聊键'] ?? _vcAllowGroupPath}';
     _vcVoice = '${vc['音色'] ?? ''}';
     _vcStyle = '${vc['风格'] ?? ''}';
     _vcFormat = '${vc['格式'] ?? ''}';
-    _vcEnable = vc['启用'] == true;
-    _vcAllowGroup = vc['允许群聊'] == true;
     _vcMaxChars = '${vc['最大字数'] ?? ''}';
     _vcMaxPerDay = '${vc['每天上限'] ?? ''}';
     _vcHasKey = vc['密钥'] == true;
@@ -303,8 +293,6 @@ class _ModelPageState extends State<ModelPage> {
     _initVcVoice = _vcVoice;
     _initVcStyle = _vcStyle;
     _initVcFormat = _vcFormat;
-    _initVcEnable = _vcEnable ? 'true' : 'false';
-    _initVcAllowGroup = _vcAllowGroup ? 'true' : 'false';
     _initVcMaxChars = _vcMaxChars;
     _initVcMaxPerDay = _vcMaxPerDay;
     _dirty = false;
@@ -772,21 +760,12 @@ class _ModelPageState extends State<ModelPage> {
             )),
           ],
         ),
-        const SizedBox(height: 8),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('启用语音'),
-          value: _vcEnable,
-          onChanged: (v) => _edit(() => _vcEnable = v),
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('允许群聊使用'),
-          value: _vcAllowGroup,
-          onChanged: (v) => _edit(() => _vcAllowGroup = v),
-        ),
         const SizedBox(height: 4),
         ListRow(label: '协议', value: 'OpenAI 兼容（chat/audio）'),
+        const SizedBox(height: 8),
+        Text('启用语音、允许群聊等开关在「机器参数」页的「框架（机器自己的规矩）」里；'
+            '一个数只有一处，这里只管服务地址、模型与密钥。',
+            style: TextStyle(fontSize: 12, height: 1.5, color: s.onSurfaceVariant)),
         const SizedBox(height: 12),
         _inlineKey(key: 'voice_key', has: _vcHasKey, s: s),
         const SizedBox(height: 8),
@@ -857,12 +836,6 @@ class _ModelPageState extends State<ModelPage> {
     if (_vcVoice != _initVcVoice) vcChanged[_vcVoicePath] = _vcVoice;
     if (_vcStyle != _initVcStyle) vcChanged[_vcStylePath] = _vcStyle;
     if (_vcFormat != _initVcFormat) vcChanged[_vcFormatPath] = _vcFormat;
-    if ((_vcEnable ? 'true' : 'false') != _initVcEnable) {
-      vcChanged[_vcEnablePath] = _vcEnable ? 'true' : 'false';
-    }
-    if ((_vcAllowGroup ? 'true' : 'false') != _initVcAllowGroup) {
-      vcChanged[_vcAllowGroupPath] = _vcAllowGroup ? 'true' : 'false';
-    }
     if (_vcMaxChars != _initVcMaxChars) vcChanged[_vcMaxCharsPath] = _vcMaxChars;
     if (_vcMaxPerDay != _initVcMaxPerDay) vcChanged[_vcMaxPerDayPath] = _vcMaxPerDay;
 

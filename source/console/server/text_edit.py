@@ -141,7 +141,7 @@ def 扫参数(路径):
             列表缩进.append(缩进)
             说明 = []
             if 栈:
-                父 = 容器.get(栈[-1]["path"])
+                父 = 容器.get(栈[-1]["路径"])
                 if 父:
                     父["有列表"] = True
             continue
@@ -156,12 +156,12 @@ def 扫参数(路径):
         路径键 = ".".join([层["键"] for 层 in 栈] + [键])
         值, _尾 = _去注释(剩)
         值 = 值.strip()
-        条 = {"path": 路径键, "键": 键, "层": len(栈), "行号": 序,
+        条 = {"路径": 路径键, "键": 键, "层": len(栈), "行号": 序,
               "缩进": 缩进, "说明": " ".join(说明), "有列表": False}
         说明 = []
         if 值 == "" or 值.startswith("&") or 值.startswith("*"):
             容器[路径键] = 条
-            栈.append({"缩进": 缩进, "键": 键, "path": 路径键})
+            栈.append({"缩进": 缩进, "键": 键, "路径": 路径键})
             continue
         if 值 in ("[]", "{}"):
             条.update({"值": "", "类型": "列表", "只读": False, "空表": True,
@@ -226,7 +226,7 @@ def 扫参数(路径):
         条.update({"值": 净, "类型": 类, "只读": False})
         件.append(条)
     for 路径键, 条 in 容器.items():
-        if not 条["有列表"] or 路径键 in {x["path"] for x in 件}:
+        if not 条["有列表"] or 路径键 in {x["路径"] for x in 件}:
             continue
         首 = 条["行号"] + 1
         尾 = 首
@@ -235,7 +235,7 @@ def 扫参数(路径):
             if 行2.strip() and (len(行2) - len(行2.lstrip(" \t"))) <= 条["缩进"]:
                 break
             尾 += 1
-        件.append({"path": 路径键, "键": 条["键"], "层": 条["层"], "行号": 条["行号"],
+        件.append({"路径": 路径键, "键": 条["键"], "层": 条["层"], "行号": 条["行号"],
                    "缩进": 条["缩进"], "说明": 条["说明"],
                    "值": "\n".join(行们[首:尾]).rstrip(), "类型": "列表", "只读": False,
                    "块首": 首, "块尾": 尾, "空表": False})
@@ -249,7 +249,7 @@ def 扫参数(路径):
             continue
         if isinstance(值, list):
             条["条目"] = 值
-        elif isinstance(值, dict) and any(x["path"].startswith(条["path"] + ".") for x in 件):
+        elif isinstance(值, dict) and any(x["路径"].startswith(条["路径"] + ".") for x in 件):
             件.remove(条)
     件.sort(key=lambda x: x["行号"])
     return 件
@@ -274,7 +274,7 @@ def _改参数(路径, 改动):
     with open(路径, encoding="utf-8") as f:
         原 = f.read()
     行们 = 原.splitlines()
-    字段 = {字["path"]: 字 for 字 in 扫参数(路径)}
+    字段 = {字["路径"]: 字 for 字 in 扫参数(路径)}
     任务 = []
     跳过 = []
     for 键路, 新值 in (改动 or {}).items():
@@ -286,7 +286,7 @@ def _改参数(路径, 改动):
     任务.sort(key=lambda 对: -对[0]["行号"])
     改动过 = []
     for 字, 新值 in 任务:
-        键路 = 字["path"]
+        键路 = 字["路径"]
         类 = 字["类型"]
         if 类 in ("整数", "小数"):
             try:
@@ -364,7 +364,7 @@ def _改参数(路径, 改动):
     _备一份(路径, 原)
     with open(路径, "w", encoding="utf-8") as f:
         f.write(新文全)
-    新字段 = {字["path"]: 字 for 字 in 扫参数(路径)}
+    新字段 = {字["路径"]: 字 for 字 in 扫参数(路径)}
     for 键路, 想要 in 改动过:
         实 = 新字段.get(键路)
         if 实 is None:

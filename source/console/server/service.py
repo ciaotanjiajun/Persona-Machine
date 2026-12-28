@@ -1097,30 +1097,30 @@ def 模型页(要求人格=""):
                   "网络梗库.image_gen.model")
     生图 = {"文件": "meme_bank.yaml", "地址键": 图址键, "模型键": 图模键,
             "地址": str(图深.get("base_url") or ""), "模型": str(图深.get("model") or ""),
-            "尺寸": str(图深.get("size") or ""), "secret": 有图钥,
+            "尺寸": str(图深.get("size") or ""), "密钥": 有图钥,
             "有文件": os.path.isfile(梗路), "bridge": "OpenAI 兼容（images）"}
     # 语音配置：行为规则.yaml 的 框架.voice，密钥使用 voice_key。
     # 地址、模型、音色和密钥独立于对话与生图，统一走 OpenAI 兼容 TTS。
-    行路 = _人格目录(看, "config", "人工维护", "行为规则.yaml")
+    行路 = _人格目录(看, "配置", "人工维护", "行为规则.yaml")
     声字段 = 扫参数(行路) if os.path.isfile(行路) else []
     声深 = _语音段(读状态(行路))
-    声址键 = next((str(字.get("path") or "") for 字 in 声字段
-                   if str(字.get("path") or "").endswith("voice.base_url")),
+    声址键 = next((str(字.get("路径") or "") for 字 in 声字段
+                   if str(字.get("路径") or "").endswith("voice.base_url")),
                   "框架.voice.base_url")
-    声模键 = next((str(字.get("path") or "") for 字 in 声字段
+    声模键 = next((str(字.get("路径") or "") for 字 in 声字段
                    if str(字.get("路径") or "").endswith("voice.model")),
                   "框架.voice.model")
-    声音键 = next((str(字.get("path") or "") for 字 in 声字段
+    声音键 = next((str(字.get("路径") or "") for 字 in 声字段
                    if str(字.get("路径") or "").endswith("voice.voice")),
                   "框架.voice.voice")
-    风格键 = next((str(字.get("path") or "") for 字 in 声字段
-                   if str(字.get("path") or "").endswith("voice.style")),
+    风格键 = next((str(字.get("路径") or "") for 字 in 声字段
+                   if str(字.get("路径") or "").endswith("voice.style")),
                   "框架.voice.style")
-    格式键 = next((str(字.get("path") or "") for 字 in 声字段
-                   if str(字.get("path") or "").endswith("voice.format")),
+    格式键 = next((str(字.get("路径") or "") for 字 in 声字段
+                   if str(字.get("路径") or "").endswith("voice.format")),
                   "框架.voice.format")
-    启用键 = next((str(字.get("path") or "") for 字 in 声字段
-                   if str(字.get("path") or "").endswith("voice.enable")),
+    启用键 = next((str(字.get("路径") or "") for 字 in 声字段
+                   if str(字.get("路径") or "").endswith("voice.enable")),
                   "框架.voice.enable")
     字数键 = next((str(字.get("路径") or "") for 字 in 声字段
                    if str(字.get("路径") or "").endswith("voice.max_chars")),
@@ -1128,8 +1128,8 @@ def 模型页(要求人格=""):
     每日键 = next((str(字.get("路径") or "") for 字 in 声字段
                    if str(字.get("路径") or "").endswith("voice.max_per_day")),
                   "框架.voice.max_per_day")
-    群聊键 = next((str(字.get("path") or "") for 字 in 声字段
-                   if str(字.get("path") or "").endswith("voice.allow_group")),
+    群聊键 = next((str(字.get("路径") or "") for 字 in 声字段
+                   if str(字.get("路径") or "").endswith("voice.allow_group")),
                   "框架.voice.allow_group")
     语音 = {"文件": "行为规则.yaml", "地址键": 声址键, "模型键": 声模键,
             "音色键": 声音键, "风格键": 风格键, "格式键": 格式键,
@@ -1141,7 +1141,7 @@ def 模型页(要求人格=""):
             "格式": str(声深.get("format") or ""),
             "启用": bool(声深.get("enable")), "最大字数": 声深.get("max_chars"),
             "每天上限": 声深.get("max_per_day"), "允许群聊": bool(声深.get("allow_group")),
-            "secret": 有语钥, "有文件": os.path.isfile(行路),
+            "密钥": 有语钥, "有文件": os.path.isfile(行路),
             "bridge": "OpenAI 兼容（chat/audio）"}
     剩字段 = [字 for 字 in 全字段
               if str(字.get("路径") or "") not in (址键, 模键)]

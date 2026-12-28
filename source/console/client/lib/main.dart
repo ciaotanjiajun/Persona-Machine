@@ -296,21 +296,15 @@ class _ShellState extends State<Shell> {
               children: [
                 TopBar(look: widget.look),
                 Expanded(
-                  // 宽屏最大宽度约束（MD3 自适应）：桌面/Web 宽屏下正文区
-                  // 居中且不无限拉宽，两侧留白。窄窗口照常铺满。
+                  // 正文区铺满侧栏右侧全部宽度，与顶栏左右对齐，只留各页自身的
+                  // 16 内边距 —— 不再居中限宽，避免宽屏两侧出现大块留白。
                   // 不要包 AnimatedSwitcher/KeyedSubtree(ValueKey(_i))：切页换 key 会把
                   // 整棵 IndexedStack 重建，保活和懒加载都白做，还会每切一次重发一轮请求。
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 960),
-                      child: IndexedStack(
-                        index: _i,
-                        children: [
-                          for (final w in _alive) w ?? const SizedBox.shrink()
-                        ],
-                      ),
-                    ),
+                  child: IndexedStack(
+                    index: _i,
+                    children: [
+                      for (final w in _alive) w ?? const SizedBox.shrink()
+                    ],
                   ),
                 ),
               ],
