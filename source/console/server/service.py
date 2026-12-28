@@ -1095,7 +1095,7 @@ def 模型页(要求人格=""):
     图模键 = next((str(字.get("路径") or "") for 字 in 图字段
                    if str(字.get("路径") or "").endswith("image_gen.model")),
                   "网络梗库.image_gen.model")
-    生图 = {"文件": "meme_bank.yaml", "地址键": 图址键, "模型键": 图模键,
+    生图 = {"文件": "网络梗库.yaml", "地址键": 图址键, "模型键": 图模键,
             "地址": str(图深.get("base_url") or ""), "模型": str(图深.get("model") or ""),
             "尺寸": str(图深.get("size") or ""), "密钥": 有图钥,
             "有文件": os.path.isfile(梗路), "bridge": "OpenAI 兼容（images）"}
@@ -1735,7 +1735,7 @@ def _扩展深(看):
         深.update(读状态(行路) or {})
     # 各插件独立文件（网络梗库.yaml / 记忆学习.yaml…）：顶层键就是插件段名
     if 看:
-        for 名 in ("memory_learning", "meme_bank", "action_routes", "life_scene", "emotion_engine", "maintenance", "friendships"):
+        for 名 in ("记忆学习", "网络梗库", "动作路线", "生活现场", "情绪引擎", "定时维护", "好友关系"):
             路 = _人格目录(看, "配置", "人工维护", 名 + ".yaml")
             if os.path.isfile(路):
                 深.update(读状态(路) or {})
@@ -1788,10 +1788,9 @@ def 扩展页(要求人格=""):
     开着 = 0
     开关们 = set()          # 已经当开关摆出去的那些键：细则段不再摊第二遍
     # 扩展清单是能力说明，插件目录才是安装事实。删除插件后不再返回残留卡片。
-    已装层 = {str(条目) for 条目 in os.listdir(_插件根())
-             if not str(条目).startswith(("_", "."))
-             and os.path.isdir(os.path.join(_插件根(), str(条目)))} \
-        if os.path.isdir(_插件根()) else set()
+    # 目录英文化后，清单里的「层」仍是中文配置命名空间；认 plugin.json 的「名」
+    # 才对得上（记忆学习 ↔ memory_learning），别拿英文目录名直接比中文层名。
+    已装层 = set(_插件层表().values())
     for 段 in 扩展清单.表():
         层 = str(段.get("层", 段.get("台", "")))
         if 层 not in 已装层:
@@ -1829,11 +1828,10 @@ def 扩展页(要求人格=""):
     # 全读进 细则，靠各项的 键/收 挂到对应插件层。
     if 看:
         插件文件们 = [_人格目录(看, "配置", "人工维护", 名 + ".yaml")
-                     for 名 in ("memory_learning", "meme_bank", "action_routes", "life_scene", "emotion_engine", "maintenance", "friendships")]
+                     for 名 in ("记忆学习", "网络梗库", "动作路线", "生活现场", "情绪引擎", "定时维护", "好友关系")]
     else:
         插件文件们 = []
-    for 文件 in [路, _人格目录(看, "配置", "人工维护", "平台配置.yaml") if 看 else "",
-                 _人格目录(看, "配置", "人工维护", "换装皮肤.yaml") if 看 else ""] + 插件文件们:
+    for 文件 in [路, _人格目录(看, "配置", "人工维护", "平台配置.yaml") if 看 else ""] + 插件文件们:
         if 文件 and os.path.isfile(文件):
             # 每条也带上台：一个文件横跨好几家，页面上按 通用 / QQ / 哔哩哔哩 / 抖音 摊。
             # 也带上来源文件名：配置弹层的字段来自好几份 yaml，保存要各写各的文件，
@@ -1910,30 +1908,59 @@ def _插件根():
     return os.path.join(机器根, "source", "core", "plugin")
 
 
+def _插件层表():
+    """插件目录 → 中文层名（读各目录 plugin.json 的「名」，缺就退回目录名）。
+
+    路径英文化后目录叫 memory_learning、meme_bank，而扩展清单的「层」和配置
+    命名空间仍是中文「记忆学习」「网络梗库」。以 plugin.json 为准对接，既不用
+    硬编码中英对照，用户导入的新插件也能自动挂上它的中文名。
+    """
+    出 = {}
+    根 = _插件根()
+    if not os.path.isdir(根):
+        return 出
+    for 条目 in sorted(os.listdir(根)):
+        目录 = os.path.join(根, 条目)
+        if 条目.startswith(("_", ".")) or not os.path.isdir(目录):
+            continue
+        名 = 条目
+        try:
+            with open(os.path.join(目录, "plugin.json"), encoding="utf-8") as f:
+                清 = json.load(f)
+            if isinstance(清, dict) and str(清.get("名") or "").strip():
+                名 = str(清["名"]).strip()
+        except Exception:              # noqa: BLE001
+            pass
+        出[条目] = 名
+    return 出
+
+
 def _扫插件目录(根, 来源):
-    """扫一个插件根目录，返回 [{名,文件,来源,路径,大小,时间}]。不解析内容。"""
+    """扫一个插件根目录，返回 [{名,层,文件,来源,路径,大小,时间}]。不解析源码。"""
     出 = []
     if not 根 or not os.path.isdir(根):
         return 出
+    层表 = _插件层表()
     for 条目 in sorted(os.listdir(根)):
         if 条目.startswith(("_", ".")):
             continue
         全 = os.path.join(根, 条目)
         收 = []
         if os.path.isfile(全) and 条目.endswith(".py"):
-            收.append((条目, 全))
+            收.append((条目, 全, os.path.basename(根)))
         elif os.path.isdir(全):
             for 子 in sorted(os.listdir(全)):
                 子路 = os.path.join(全, 子)
                 if 子.startswith(("_", ".")) or not 子.endswith(".py"):
                     continue
                 if os.path.isfile(子路):
-                    收.append((条目 + "/" + 子, 子路))
-        for 显示, 路 in 收:
+                    收.append((条目 + "/" + 子, 子路, 层表.get(条目, 条目)))
+        for 显示, 路, 层 in 收:
             try:
                 st = os.stat(路)
                 出.append({
                     "名": 显示[:-3] if 显示.endswith(".py") else 显示,
+                    "层": 层,
                     "文件": 显示, "来源": 来源, "路径": 路,
                     "大小": st.st_size, "时间": int(st.st_mtime),
                 })

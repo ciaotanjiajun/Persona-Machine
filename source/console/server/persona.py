@@ -32,10 +32,10 @@ src根 = os.path.dirname(控制台根)                          # 机器/src
 # （见 核心/配置加载.py 的 REQUIRED）：只抄「人设三件套」新人格会 sys.exit(1)。
 # 「照谁抄」抄的就是这一整套；抄完人再改字。
 人工维护 = (
-    "人设卡片.yaml", "行为规则.yaml", "model_config.yaml",
+    "人设卡片.yaml", "行为规则.yaml", "模型配置.yaml",
     "换装皮肤.yaml", "平台配置.yaml",
-    "memory_learning.yaml", "meme_bank.yaml", "action_routes.yaml", "life_scene.yaml",
-    "emotion_engine.yaml", "maintenance.yaml", "friendships.yaml",
+    "记忆学习.yaml", "网络梗库.yaml", "动作路线.yaml", "生活现场.yaml",
+    "情绪引擎.yaml", "定时维护.yaml", "好友关系.yaml",
 )
 
 网络头 = ("# 网络配置 | 自动维护：否 | 监听口 + 端点表（一个号一段：uin/地址/token），"

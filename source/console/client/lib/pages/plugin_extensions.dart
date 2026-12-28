@@ -94,9 +94,13 @@ class _PluginsPageState extends State<PluginsPage> {
           .map((x) => Map<String, dynamic>.from(x))
           .toList();
 
-  /// 这个插件层自己的 .py 文件（目录名 == 层名）
+  /// 这个插件层自己的 .py 文件。
+  /// 目录英文化后，后端 /api/plugins 会按 plugin.json 的「名」补上「层」，
+  /// 所以先认「层」；没带才退回目录名匹配。
   List<Map<String, dynamic>> _filesOf(String layer) => _files
-      .where((f) => ('${f['名'] ?? ''}').split('/').first == layer)
+      .where((f) =>
+          '${f['层'] ?? ''}' == layer ||
+          ('${f['名'] ?? ''}').split('/').first == layer)
       .toList();
 
   bool _hit(Map<String, dynamic> blk) {
@@ -197,16 +201,9 @@ class _PluginsPageState extends State<PluginsPage> {
         const SizedBox(height: 6),
         Expanded(
           child: blks.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.extension_off_outlined, size: 48, color: s.outline),
-                      const SizedBox(height: 12),
-                      Text(_kw.trim().isEmpty ? '还没有插件' : '没搜到「$_kw」',
-                          style: TextStyle(fontSize: 15, color: s.onSurfaceVariant)),
-                    ],
-                  ),
+              ? EmptyState(
+                  _kw.trim().isEmpty ? '还没有插件' : '没搜到「$_kw」',
+                  icon: Icons.extension_outlined,
                 )
               // 宽屏 List-Detail 主从分栏（MD3 Expanded 档 840）：左主列表右详情，
               // 窄屏维持卡片流 + 弹层。正文已铺满侧栏右侧，840 断点可正常触发。
@@ -330,6 +327,7 @@ class _PluginsPageState extends State<PluginsPage> {
       width: width,
       child: CardBox(
         title: '${blk['台'] ?? ''}',
+        icon: _layerIcon('${blk['层'] ?? blk['台'] ?? ''}'),
         actions: [
           Text(swN == 0 ? '${items.length} 项设置' : '$onN/$swN 开着',
               style: TextStyle(fontSize: 11, color: s.outline)),
@@ -343,34 +341,44 @@ class _PluginsPageState extends State<PluginsPage> {
         ]),
         children: [
           if ('${blk['说明'] ?? ''}'.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text('${blk['说明']}',
-                  style: TextStyle(fontSize: 11, color: s.onSurfaceVariant)),
-            ),
+            Text('${blk['说明']}',
+                style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
           if (items.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: 6),
+              padding: const EdgeInsets.only(top: 4),
               child: Wrap(
                   spacing: 6,
-                  runSpacing: 4,
-                  children: [for (final x in items.take(8)) _chip('${x['名'] ?? x['键'] ?? ''}', s)]),
+                  runSpacing: 6,
+                  children: [for (final x in items) _chip('${x['名'] ?? x['键'] ?? ''}', s)]),
             ),
           if (files.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.only(top: 4),
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     for (final f in files)
-                      Text('${f['名'] ?? ''} · ${fmtSize(f['大小'])}',
-                          style: TextStyle(fontSize: 11, color: s.outline)),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text('${f['名'] ?? ''} · ${fmtSize(f['大小'])}',
+                            style: TextStyle(fontSize: 11, color: s.outline)),
+                      ),
                   ]),
             ),
         ]
       ),
     );
   }
+
+  /// 每层插件一枚圆形底板图标，跟其它页的 CardBox 同一个视觉语言。
+  IconData _layerIcon(String layer) => switch (layer) {
+        '记忆学习' => Icons.psychology_outlined,
+        '网络梗库' => Icons.auto_awesome_outlined,
+        '动作路线' => Icons.route_outlined,
+        '生活现场' => Icons.auto_awesome_mosaic_outlined,
+        '情绪引擎' => Icons.mood_outlined,
+        _ => Icons.extension_outlined,
+      };
 
   Widget _chip(String t, ColorScheme s) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -553,7 +561,6 @@ class _InfoDialogState extends State<InfoDialog> {
           break;
         case 'pill':
           final text = '${sourceData[fields['文本']] ?? ''}';
-          final level = '${sourceData[fields['级别']] ?? ''}';
           widgets.add(StatusPill(text, level: switch (text) {
             '平常' => 'on',
             '生气' => 'err',

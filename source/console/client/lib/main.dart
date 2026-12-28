@@ -31,6 +31,10 @@ Future<void> main() async {
   runApp(ConsoleApp(prefs: prefs));
 }
 
+/// 正文与顶栏共用的居中限宽：宽屏两侧留适度边距，不铺满也不散；
+/// 顶栏内容同宽居中，让「本机」标识与页头标题钉在同一条竖线上。
+const kContentMaxWidth = 1440.0;
+
 /// 外观状态：莫奈取色 + 动效档。与 :8000 同一套逻辑。
 class Look extends ChangeNotifier {
   Look(this._prefs) {
@@ -296,14 +300,14 @@ class _ShellState extends State<Shell> {
               children: [
                 TopBar(look: widget.look),
                 Expanded(
-                  // 正文居中限宽 1280：窄窗口照常铺满，宽屏两侧留适度边距（约 175），
-                  // 既不似 960 那样留白过大，也不像全铺满把卡片拉散。
+                  // 正文居中限宽 1440：窄窗口照常铺满，宽屏两侧留适度边距（约 100），
+                  // 既不留白过大，也不像全铺满把卡片拉散；顶栏同宽居中对齐。
                   // 不要包 AnimatedSwitcher/KeyedSubtree(ValueKey(_i))：切页换 key 会把
                   // 整棵 IndexedStack 重建，保活和懒加载都白做，还会每切一次重发一轮请求。
                   child: Align(
                     alignment: Alignment.topCenter,
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1280),
+                      constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
                       child: IndexedStack(
                         index: _i,
                         children: [
@@ -520,52 +524,61 @@ class _TopBarState extends State<TopBar> {
     return Material(
       color: s.surface.withValues(alpha: 0.88),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
           border: Border(
               bottom: BorderSide(color: s.outlineVariant.withValues(alpha: 0.45))),
         ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: s.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(8),
+        // 顶栏内容跟正文共用同一条 1440 居中基准线，左右边距严丝合缝。
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: s.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(_visit,
+                        style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+                  ),
+                  const SizedBox(width: 12),
+                  if (_persona.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: s.primaryContainer.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.face, size: 14, color: s.primary),
+                          const SizedBox(width: 6),
+                          Text(_persona,
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                  color: s.onPrimaryContainer)),
+                        ],
+                      ),
+                    ),
+                  const Spacer(),
+                  if (narrow)
+                    IconButton(
+                      onPressed: () => showDialog<void>(
+                          context: context, builder: (c) => LookDialog(look: widget.look)),
+                      icon: const Icon(Icons.palette_outlined),
+                      tooltip: '外观',
+                    ),
+                ],
               ),
-              child: Text(_visit,
-                  style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
             ),
-            const SizedBox(width: 12),
-            if (_persona.isNotEmpty)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: s.primaryContainer.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.face, size: 14, color: s.primary),
-                    const SizedBox(width: 6),
-                    Text(_persona,
-                        style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            color: s.onPrimaryContainer)),
-                  ],
-                ),
-              ),
-            const Spacer(),
-            if (narrow)
-              IconButton(
-                onPressed: () => showDialog<void>(
-                    context: context, builder: (c) => LookDialog(look: widget.look)),
-                icon: const Icon(Icons.palette_outlined),
-                tooltip: '外观',
-              ),
-          ],
+          ),
         ),
       ),
     );
