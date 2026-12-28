@@ -973,12 +973,20 @@ class StateChip extends StatelessWidget {
         ? s.onSurfaceVariant
         : (on ? s.onSecondaryContainer : s.outline);
     return Chip(
-      avatar: icon == null ? null : Icon(icon, size: 13, color: fg),
-      avatarBoxConstraints: icon == null
-          ? null
-          : const BoxConstraints.tightFor(width: 13, height: 13),
-      label: Text('$label · $state',
-          style: TextStyle(fontSize: 11, height: 1.4, color: fg)),
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 13, color: fg),
+            const SizedBox(width: 4),
+          ],
+          Text('$label · $state',
+              overflow: TextOverflow.visible,
+              softWrap: false,
+              maxLines: 1,
+              style: TextStyle(fontSize: 11, height: 1.4, color: fg)),
+        ],
+      ),
       backgroundColor: bg ?? s.surfaceContainerLow,
       side: bg == null
           ? BorderSide(color: s.outlineVariant.withValues(alpha: 0.6))

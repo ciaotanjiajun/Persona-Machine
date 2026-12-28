@@ -538,8 +538,16 @@ class _TopBarState extends State<TopBar> {
               child: Row(
                 children: [
                   Chip(
-                    label: Text(_visit,
-                        style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+                    label: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_visit,
+                            overflow: TextOverflow.visible,
+                            softWrap: false,
+                            maxLines: 1,
+                            style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+                      ],
+                    ),
                     backgroundColor: s.surfaceContainerHigh,
                     side: BorderSide.none,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -549,14 +557,21 @@ class _TopBarState extends State<TopBar> {
                   const SizedBox(width: 12),
                   if (_persona.isNotEmpty)
                     Chip(
-                      avatar: Icon(Icons.face, size: 14, color: s.primary),
-                      avatarBoxConstraints:
-                          const BoxConstraints.tightFor(width: 14, height: 14),
-                      label: Text(_persona,
-                          style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: s.onPrimaryContainer)),
+                      label: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.face, size: 14, color: s.primary),
+                          const SizedBox(width: 4),
+                          Text(_persona,
+                              overflow: TextOverflow.visible,
+                              softWrap: false,
+                              maxLines: 1,
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                  color: s.onPrimaryContainer)),
+                        ],
+                      ),
                       backgroundColor: s.primaryContainer.withValues(alpha: 0.55),
                       side: BorderSide.none,
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -663,7 +678,16 @@ class _LookDialogState extends State<LookDialog> {
                   children: [
                     for (final (name, hex) in presets)
                       ActionChip(
-                        label: Text(name, style: const TextStyle(fontSize: 13)),
+                        label: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(name,
+                                overflow: TextOverflow.visible,
+                                softWrap: false,
+                                maxLines: 1,
+                                style: const TextStyle(fontSize: 13)),
+                          ],
+                        ),
                         avatar: CircleAvatar(
                             backgroundColor:
                                 Color(0xFF000000 | int.parse(hex, radix: 16)),

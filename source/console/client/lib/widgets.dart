@@ -227,20 +227,34 @@ class StatusPill extends StatelessWidget {
       _ => (null, s.onSurfaceVariant, s.outlineVariant),
     };
     return Chip(
-      avatar: Container(
-        width: 8,
-        height: 8,
-        decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
+      // 状态灯放 label 内嵌 Row：官方 Chip 把 label 包在
+      // DefaultTextStyle(overflow: TextOverflow.fade, softWrap: false, maxLines: 1) 里，
+      // Web CanvasKit 下中文 label 的宽度度量会偏窄，fade 把第二个字及以后渐隐掉
+      // （「在跑」显示成「在」、「通畅」显示成「通」）。Row(mainAxisSize: min) 加
+      // 显式 overflow: visible 让文本按完整宽度排版，绕开这条路径。
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          // 显式关掉 Chip 内置 DefaultTextStyle 的 TextOverflow.fade：
+          // Web CanvasKit 下 fade 会把中文 label 压成一个字宽并渐隐掉后面的字。
+          Text(text,
+              overflow: TextOverflow.visible,
+              softWrap: false,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                letterSpacing: 0.02,
+                color: fg,
+              )),
+        ],
       ),
-      // 默认 avatarBoxConstraints 会把 8dp 状态灯撑进 24dp+ 方形盒且顶左对齐，显式收紧。
-      avatarBoxConstraints: const BoxConstraints.tightFor(width: 8, height: 8),
-      label: Text(text,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
-            letterSpacing: 0.02,
-            color: fg,
-          )),
       backgroundColor: bg ?? s.surfaceContainerLow,
       side: border != null ? BorderSide(color: border) : BorderSide.none,
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -470,12 +484,20 @@ class EventRow extends StatelessWidget {
                       color: s.onSurfaceVariant,
                       fontFeatures: const [FontFeature.tabularFigures()])),
               const SizedBox(width: 8),
-              SizedBox(
-                width: 4.5 * 11.0,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 5.6 * 11.0),
                 child: Chip(
-                  label: Text(kind,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 11, color: fg)),
+                  label: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(kind,
+                          overflow: TextOverflow.visible,
+                          softWrap: false,
+                          maxLines: 1,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 11, color: fg)),
+                    ],
+                  ),
                   backgroundColor: bg,
                   side: BorderSide.none,
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -509,7 +531,15 @@ class Choice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ChoiceChip(
-      label: Text(text),
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(text,
+              overflow: TextOverflow.visible,
+              softWrap: false,
+              maxLines: 1),
+        ],
+      ),
       selected: selected,
       onSelected: onTap == null ? null : (_) => onTap!(),
       showCheckmark: false,
