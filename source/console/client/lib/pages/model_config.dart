@@ -35,9 +35,11 @@ class _ModelPageState extends State<ModelPage> {
   final _addrCtrl = TextEditingController();
   final _maxCtrl = TextEditingController();
   final _ctxCtrl = TextEditingController();
+  final _compressCtrl = TextEditingController();
   String _model = '';
   double _temp = 0.8;
   String _thinking = 'auto';
+  String _quickThinking = 'disabled';
   // 压缩触发阈值：按比例 = 窗口 × warn_ratio（budget_chars 跟着窗口走）；
   // 固定词元 = budget_chars 绝对值、warn_ratio=1.0。_budgetChars 空表示按比例模式。
   double _warnRatio = 0.8;
@@ -52,6 +54,7 @@ class _ModelPageState extends State<ModelPage> {
   String _warnRatioPath = 'context_warn_ratio';
   String _budgetCharsPath = 'context_budget_chars';
   String _thinkPath = '模型.thinking';
+  String _quickThinkPath = '模型.quick_thinking';
 
   // 拉到手的原值：改没改跟它比，只把动过的发上去
   String _initAddr = '';
@@ -62,6 +65,7 @@ class _ModelPageState extends State<ModelPage> {
   String _initWarnRatio = '0.8';
   String _initBudgetChars = '';
   String _initThink = 'auto';
+  String _initQuickThink = 'disabled';
 
   // 模型下拉候选（GET /api/model/models，点「拉取」才去拉）
   List<String> _models = [];
@@ -145,6 +149,7 @@ class _ModelPageState extends State<ModelPage> {
     _vcMaxPerDayCtrl.dispose();
     _maxCtrl.dispose();
     _ctxCtrl.dispose();
+    _compressCtrl.dispose();
     for (final c in _keyCtrls.values) {
       c.dispose();
     }
@@ -215,6 +220,7 @@ class _ModelPageState extends State<ModelPage> {
     _warnRatioPath = _findPath(fields, 'context_warn_ratio', _warnRatioPath);
     _budgetCharsPath = _findPath(fields, 'context_budget_chars', _budgetCharsPath);
     _thinkPath = _findPath(fields, 'thinking', _thinkPath);
+    _quickThinkPath = _findPath(fields, 'quick_thinking', _quickThinkPath);
 
     // 上下文那段在「模型」段外，摘要里是空的 —— 以字段表里的真值为准
     final addr = '${prov['地址'] ?? ''}';
@@ -223,6 +229,8 @@ class _ModelPageState extends State<ModelPage> {
     final maxS = _fieldVal(fields, _maxPath) ?? '${sum['回复上限'] ?? ''}';
     final ctxS = _fieldVal(fields, _ctxPath) ?? '${sum['上下文'] ?? ''}';
     final thinkS = _fieldVal(fields, _thinkPath) ?? '${sum['思考'] ?? ''}';
+    final quickThinkS =
+        _fieldVal(fields, _quickThinkPath) ?? '${sum['判定思考'] ?? ''}';
     final warnS = _fieldVal(fields, _warnRatioPath) ?? '0.8';
     final budgetS = _fieldVal(fields, _budgetCharsPath) ?? '';
     final wr = (double.tryParse(warnS.trim()) ?? 0.8).clamp(0.05, 1.0);
@@ -237,8 +245,10 @@ class _ModelPageState extends State<ModelPage> {
     _model = model;
     _temp = double.tryParse(tempS) ?? 0.8;
     _thinking = _normThink(thinkS);
+    _quickThinking = _normThink(quickThinkS);
     _warnRatio = isFixed ? 0.8 : wr;
     _budgetChars = isFixed ? budgetS.trim() : '';
+    _setText(_compressCtrl, isFixed ? budgetS.trim() : '${(wr * 100).round()}');
     _initAddr = addr;
     _initModel = model;
     _initTemp = _fmtTemp(_temp);
@@ -247,6 +257,7 @@ class _ModelPageState extends State<ModelPage> {
     _initWarnRatio = warnS.trim();
     _initBudgetChars = budgetS.trim();
     _initThink = _normThink(thinkS);
+    _initQuickThink = _normThink(quickThinkS);
     // 密钥字段：后端不回真值（只给掩码），框里从来是空 → 留空＝不改
     _keyFields = keyFields;
     for (final f in keyFields) {
@@ -387,6 +398,9 @@ class _ModelPageState extends State<ModelPage> {
             // 这把 key 是大脑自己的：跟地址、模型放一块，别让人去下面另一张卡里找
             _inlineKey(key: 'brain_key', has: hasKey, s: s),
             const SizedBox(height: 12),
+            // 思考是大脑的推理开关，归这张卡，不放在公用「参数」里
+            _thinkRow(s),
+            const SizedBox(height: 12),
             _testButton('大脑', s),
           ],
         ),
@@ -435,31 +449,12 @@ class _ModelPageState extends State<ModelPage> {
             const SizedBox(height: 12),
             TextField(
               controller: _ctxCtrl,
-              decoration: const InputDecoration(labelText: '上下文上限', hintText: '模型容量，留空不改'),
+              decoration: const InputDecoration(labelText: '上下文token容量', hintText: '模型容量，留空不改'),
               keyboardType: TextInputType.number,
               onChanged: (_) => _edit(() {}),
             ),
-            const SizedBox(height: 12),
-            _compressRuleRow(s),
             const SizedBox(height: 16),
-            Row(
-              children: [
-                SizedBox(
-                  width: 72,
-                  child: Text('思考',
-                      style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
-                ),
-                Seg<String>(
-                  segments: const [
-                    ButtonSegment(value: 'auto', label: Text('auto')),
-                    ButtonSegment(value: 'enabled', label: Text('on')),
-                    ButtonSegment(value: 'disabled', label: Text('off')),
-                  ],
-                  selected: {_thinking},
-                  onSelectionChanged: (v) => _edit(() => _thinking = v.first),
-                ),
-              ],
-            ),
+            _compressRuleBlock(s),
           ],
         ),
       ],
@@ -729,120 +724,144 @@ class _ModelPageState extends State<ModelPage> {
         : '当前规则：当对话内容达到模型容量的 $pct% 时，自动压缩历史上下文。';
   }
 
-  Widget _compressRuleRow(ColorScheme s) {
-    return InkWell(
-      onTap: () => _editCompressRule(s),
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('压缩触发阈值',
-                    style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
-                const SizedBox(height: 3),
-                Text(_compressRuleText(),
-                    style: TextStyle(fontSize: 12, height: 1.4, color: s.onSurfaceVariant)),
-              ],
-            ),
+  /// 思考档位：大脑自己的推理开关，归这张服务商卡，不放在公用「参数」里。
+  /// 主对话 thinking 与判定类短调用 quick_thinking 两档各自独立。
+  Widget _thinkRow(ColorScheme s) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(children: [
+          SizedBox(
+            width: 72,
+            child: Text('思考',
+                style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
           ),
-          const SizedBox(width: 8),
-          Icon(Icons.chevron_right, size: 18, color: s.onSurfaceVariant),
+          Seg<String>(
+            segments: const [
+              ButtonSegment(value: 'auto', label: Text('auto')),
+              ButtonSegment(value: 'enabled', label: Text('on')),
+              ButtonSegment(value: 'disabled', label: Text('off')),
+            ],
+            selected: {_thinking},
+            onSelectionChanged: (v) => _edit(() => _thinking = v.first),
+          ),
         ]),
-      ),
+        const SizedBox(height: 8),
+        Row(children: [
+          SizedBox(
+            width: 72,
+            child: Text('判定思考',
+                style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+          ),
+          Seg<String>(
+            segments: const [
+              ButtonSegment(value: 'auto', label: Text('auto')),
+              ButtonSegment(value: 'enabled', label: Text('on')),
+              ButtonSegment(value: 'disabled', label: Text('off')),
+            ],
+            selected: {_quickThinking},
+            onSelectionChanged: (v) => _edit(() => _quickThinking = v.first),
+          ),
+        ]),
+        const SizedBox(height: 4),
+        Text('auto＝交给模型决定；on＝始终推理；off＝关掉推理。'
+            '判定类短调用建议 off，省时省额度。',
+            style: TextStyle(fontSize: 12, height: 1.4, color: s.onSurfaceVariant)),
+      ],
     );
   }
 
-  Future<void> _editCompressRule(ColorScheme s) async {
-    var mode = _budgetChars.isNotEmpty ? 'fixed' : 'ratio';
-    final pctCtrl = TextEditingController(text: '${(_warnRatio * 100).round()}');
-    final fixedCtrl = TextEditingController(text: _budgetChars);
-    String describe() {
-      if (mode == 'fixed') {
-        final n = fixedCtrl.text.trim();
-        return '当前规则：当对话内容达到 ${n.isEmpty ? '?' : n} 字时，自动压缩历史上下文。';
-      }
-      final p = pctCtrl.text.trim();
-      return '当前规则：当对话内容达到模型容量的 ${p.isEmpty ? '?' : p}% 时，自动压缩历史上下文。';
+  /// 压缩触发阈值：对齐 agent 模型配置 —— 内嵌在参数卡里，单选圆点 + 数值框 +
+  /// 当前规则说明，不再弹窗。用官方 Radio，点一下就切，不会再出现「点不动」。
+  Widget _compressRuleBlock(ColorScheme s) {
+    final fixed = _budgetChars.isNotEmpty;
+    final mode = fixed ? 'fixed' : 'ratio';
+    void setMode(String m) {
+      _edit(() {
+        if (m == 'ratio') {
+          _budgetChars = '';
+          _setText(_compressCtrl, '${(_warnRatio * 100).round()}');
+        } else {
+          // 固定词元就是绝对压缩线，不再按比例打折（enforce_cap 是 budget × warn_ratio）
+          // 别把输入框里的比例值当成字数，取已存的固定值或窗口上限兜底。
+          _warnRatio = 1.0;
+          _budgetChars = _budgetChars.isNotEmpty
+              ? _budgetChars
+              : (_initBudgetChars.isNotEmpty
+                  ? _initBudgetChars
+                  : (_initCtx.isNotEmpty ? _initCtx : '100000'));
+          _setText(_compressCtrl, _budgetChars);
+        }
+      });
     }
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
-        return AlertDialog(
-          title: Row(children: [
-            const Text('压缩触发阈值'),
-            const SizedBox(width: 6),
-            Tooltip(
-              message: '上下文是公用的，满了之后按记忆规则一起压缩，不按群聊/私聊分开设。',
-              child: Icon(Icons.info_outline, size: 18, color: s.onSurfaceVariant),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(children: [
+          Text('压缩触发阈值',
+              style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+          const SizedBox(width: 4),
+          Tooltip(
+            message: '上下文是公用的，满了之后按记忆规则一起压缩，不按群聊/私聊分开设。',
+            child: Icon(Icons.info_outline, size: 16, color: s.onSurfaceVariant),
+          ),
+        ]),
+        const SizedBox(height: 8),
+        Row(children: [
+          Radio<String>(
+            value: 'ratio',
+            groupValue: mode,
+            visualDensity: VisualDensity.compact,
+            onChanged: (v) => setMode(v ?? 'ratio'),
+          ),
+          const Text('按比例（%）', style: TextStyle(fontSize: 13)),
+          const SizedBox(width: 10),
+          Radio<String>(
+            value: 'fixed',
+            groupValue: mode,
+            visualDensity: VisualDensity.compact,
+            onChanged: (v) => setMode(v ?? 'fixed'),
+          ),
+          const Text('固定词元', style: TextStyle(fontSize: 13)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TextField(
+              controller: _compressCtrl,
+              decoration: InputDecoration(
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                suffixText: fixed ? '字' : '%',
+              ),
+              keyboardType: TextInputType.number,
+              onChanged: (v) => _edit(() {
+                final t = v.trim();
+                if (fixed) {
+                  _budgetChars = t;
+                } else {
+                  _warnRatio = ((double.tryParse(t) ?? 80) / 100.0).clamp(0.05, 1.0);
+                }
+              }),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: s.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(children: [
+            Icon(Icons.lightbulb_outline, size: 16, color: s.onSurfaceVariant),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(_compressRuleText(),
+                  style: TextStyle(fontSize: 12, height: 1.4, color: s.onSurfaceVariant)),
             ),
           ]),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Seg<String>(
-                segments: const [
-                  ButtonSegment(value: 'ratio', label: Text('按比例（%）')),
-                  ButtonSegment(value: 'fixed', label: Text('固定词元')),
-                ],
-                selected: {mode},
-                onSelectionChanged: (v) => setS(() => mode = v.first),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: mode == 'fixed' ? fixedCtrl : pctCtrl,
-                decoration: InputDecoration(
-                  labelText: mode == 'fixed' ? '词元数' : '比例',
-                  suffixText: mode == 'fixed' ? '字' : '%',
-                ),
-                keyboardType: TextInputType.number,
-                onChanged: (_) => setS(() {}),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(
-                  color: s.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(children: [
-                  Icon(Icons.lightbulb_outline, size: 16, color: s.onSurfaceVariant),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(describe(),
-                        style: TextStyle(fontSize: 12, height: 1.4, color: s.onSurfaceVariant)),
-                  ),
-                ]),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('取消')),
-            FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('保存')),
-          ],
-        );
-      }),
+        ),
+      ],
     );
-    if (ok != true || !mounted) return;
-    _edit(() {
-      if (mode == 'ratio') {
-        final p = double.tryParse(pctCtrl.text.trim()) ?? 80;
-        _warnRatio = (p / 100).clamp(0.05, 1.0);
-        _budgetChars = '';
-      } else {
-        _budgetChars = fixedCtrl.text.trim();
-        // 固定词元就是绝对压缩线，不再按比例打折（enforce_cap 是 budget × warn_ratio）
-        _warnRatio = 1.0;
-      }
-    });
   }
 
   /// 每张服务商卡各自的「测试连接」：地址/模型/密钥取这张卡当前的值（没保存也能先试），
@@ -932,6 +951,7 @@ class _ModelPageState extends State<ModelPage> {
     // 上下文清空 = 不改（空串进不了整数格），要清就去改文件
     if (ctxS.isNotEmpty && ctxS != _initCtx) changed[_ctxPath] = ctxS;
     if (_thinking != _initThink) changed[_thinkPath] = _thinking;
+    if (_quickThinking != _initQuickThink) changed[_quickThinkPath] = _quickThinking;
     // 压缩触发阈值：两字段一起写，压缩线 = budget_chars × warn_ratio。
     // 按比例 → budget_chars 跟着上下文上限、warn_ratio=比例；
     // 固定词元 → budget_chars=固定值、warn_ratio=1.0。

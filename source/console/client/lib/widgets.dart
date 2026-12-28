@@ -874,6 +874,14 @@ class _RenderCapBar extends RenderBox
     // 只剩外层空胶囊外框（Web 上表现为「筛选行/思考开关一片空白」）。
     defaultPaint(context, offset);
   }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    // RenderBox 默认 hitTestChildren 也不命中子节点；不实现的话整排选项看得见
+    // 却一个都点不动（弹窗里的「按比例/固定词元」、思考档位、筛选行全是死的）。
+    // 逆序命中让上层的选项先吃点击，底层滑块不抢热区。
+    return defaultHitTestChildren(result, position: position);
+  }
 }
 
 /// 胶囊导航栏里的一项：只画文字，实底由 _CapBar 底层那颗共享滑块统一绘制。
