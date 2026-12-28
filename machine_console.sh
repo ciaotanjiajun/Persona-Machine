@@ -25,4 +25,4 @@ fi
 if [ -f "$HERE/../run_bridge.py" ]; then
   exec "$PY" "$HERE/../run_bridge.py" open-machine "$@"
 fi
-exec "$PY" "$HERE/../bridge/source/console/scripts/console_entry.py" 机器人 "$@"
+exec "$PY" "$HERE/../Bridge/source/console/scripts/console_entry.py" 机器人 "$@"

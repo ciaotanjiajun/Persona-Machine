@@ -1,4 +1,4 @@
-/// 机器人控制台（persona-machine 控制台）| Flutter 客户端入口
+/// 机器人控制台（Persona-Machine 控制台）| Flutter 客户端入口
 ///
 /// 老控制台（index.html）的接班人。职责一样：管机器人的人格、插件、模型、参数。
 /// 服务端（服务端/服务.py）一个字没改，还是那一套 /api/*。

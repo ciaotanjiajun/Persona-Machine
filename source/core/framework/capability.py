@@ -12,22 +12,11 @@ _归属前缀 = {
     "记忆.": "记忆学习", "学习.": "记忆学习",
     "情绪.": "情绪引擎", "生活.": "生活现场",
     "好友.": "好友关系", "路线.": "动作路线", "动作.": "动作路线",
-    "换装.": "换装皮肤", "网络.": "网络梗库", "梗.": "网络梗库",
+    "网络.": "网络梗库", "梗.": "网络梗库",
     "冲浪.": "网络梗库", "定时任务.": "定时维护",
     "夜间维护.": "定时维护",
 }
 _当前插件 = ContextVar("扩展能力归属", default="")
-
-_模块归属 = {
-    "core.plugin.memory_learning.memory_learning": "memory_learning",
-    "core.plugin.life_scene.life_scene": "life_scene",
-    "core.plugin.emotion_engine.emotion_engine": "emotion_engine",
-    "core.plugin.meme_bank.meme_bank": "meme_bank",
-    "core.plugin.maintenance.maintenance": "maintenance",
-    "core.plugin.friendships.friend_request": "friendships",
-    "core.plugin.换装皮肤.换装皮肤": "换装皮肤",
-    "core.plugin.action_routes.action_routes": "action_routes",
-}
 
 
 def 注册上下文(插件名: str):

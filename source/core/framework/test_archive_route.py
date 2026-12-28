@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(_here)))  # 让 核心.* 可�
 # 测真函数（不测复制品）——归档kind 是归档分流的单一真相
 from core.framework.chat_archive import 归档kind  # noqa: E402
 
-对话 = os.path.expanduser("~/Downloads/Bot/machine/数据/人格/伊蕾娜/对话")
+对话 = os.path.expanduser("~/Downloads/Bot/Machine/数据/人格/伊蕾娜/对话")
 群档 = os.path.join(对话, "群聊全档.jsonl")
 私档 = os.path.join(对话, "私聊全档.jsonl")
 

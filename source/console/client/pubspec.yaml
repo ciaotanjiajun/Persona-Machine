@@ -1,5 +1,5 @@
 name: persona_machine_console
-description: "机器人控制台（persona-machine 控制台）的 Flutter 客户端 | M3E/MD3 谷歌风格"
+description: "机器人控制台（Persona-Machine 控制台）的 Flutter 客户端 | M3E/MD3 谷歌风格"
 publish_to: 'none'
 
 version: 1.0.0+1
