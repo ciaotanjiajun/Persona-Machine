@@ -168,8 +168,9 @@ class _ModelPageState extends State<ModelPage> {
       _err = '';
       // 模型表不在这里自动拉了：每 5 秒打一次服务商的 /models 既慢又费额度，
       // 拉表改成页面上的「拉取」按钮（2026-12-16 用户：要一个拉取按钮）。
-      final names =
-          ((d['人格们'] as List?) ?? const []).map((e) => e.toString()).toList();
+      final names = ((d['人格们'] as List?) ?? const [])
+          .map((e) => e.toString())
+          .toList();
       if (names.isNotEmpty) _personas = names;
       if (_persona.isEmpty) _persona = '${d['看的'] ?? ''}';
       // 正在编辑就不覆盖表单，免得把没存的改动冲掉
@@ -205,12 +206,14 @@ class _ModelPageState extends State<ModelPage> {
     final sum = ((d['摘要'] ?? const {}) as Map).cast<String, dynamic>();
     final tables = (d['表'] as List? ?? []);
     final fields = [
-      for (final f in (tables.isEmpty ? const [] : (tables[0]['字段'] as List? ?? [])))
-        (f as Map)
+      for (final f
+          in (tables.isEmpty ? const [] : (tables[0]['字段'] as List? ?? [])))
+        (f as Map),
     ];
     final keyFields = [
-      for (final f in (tables.length > 1 ? (tables[1]['字段'] as List? ?? []) : const []))
-        (f as Map).cast<String, dynamic>()
+      for (final f
+          in (tables.length > 1 ? (tables[1]['字段'] as List? ?? []) : const []))
+        (f as Map).cast<String, dynamic>(),
     ];
 
     _addrKey = '${prov['地址键'] ?? _addrKey}';
@@ -219,7 +222,11 @@ class _ModelPageState extends State<ModelPage> {
     _maxPath = _findPath(fields, 'max_tokens', _maxPath);
     _ctxPath = _findPath(fields, 'context_window_tokens', _ctxPath);
     _warnRatioPath = _findPath(fields, 'context_warn_ratio', _warnRatioPath);
-    _budgetCharsPath = _findPath(fields, 'context_budget_chars', _budgetCharsPath);
+    _budgetCharsPath = _findPath(
+      fields,
+      'context_budget_chars',
+      _budgetCharsPath,
+    );
     _thinkPath = _findPath(fields, 'thinking', _thinkPath);
     _quickThinkPath = _findPath(fields, 'quick_thinking', _quickThinkPath);
 
@@ -236,7 +243,8 @@ class _ModelPageState extends State<ModelPage> {
     final budgetS = _fieldVal(fields, _budgetCharsPath) ?? '';
     final wr = (double.tryParse(warnS.trim()) ?? 0.8).clamp(0.05, 1.0);
     // 固定词元：warn_ratio=1.0 且 budget_chars ≠ 窗口；否则按比例
-    final isFixed = wr >= 0.999 &&
+    final isFixed =
+        wr >= 0.999 &&
         budgetS.trim().isNotEmpty &&
         budgetS.trim() != ctxS.trim();
 
@@ -356,9 +364,8 @@ class _ModelPageState extends State<ModelPage> {
   String _fmtTemp(double v) => ((v * 10).round() / 10).toString();
 
   /// 压缩比例写成 0.8 这种（两位小数内，1.0 保留成 1.0）
-  String _fmtRatio(double v) => (v * 100).round() == 100
-      ? '1.0'
-      : ((v * 100).round() / 100).toString();
+  String _fmtRatio(double v) =>
+      (v * 100).round() == 100 ? '1.0' : ((v * 100).round() / 100).toString();
 
   void _edit(void Function() fn) {
     setState(() {
@@ -382,31 +389,28 @@ class _ModelPageState extends State<ModelPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        PageHeader(title: '模型配置', actions: [
-          FilledButton(
-            onPressed: (_dirty && !_busy) ? _save : null,
-            child: Text(_dirty ? '保存' : '没改动'),
-          ),
-        ]),
+        PageHeader(
+          title: '模型配置',
+          actions: [
+            FilledButton(
+              onPressed: (_dirty && !_busy) ? _save : null,
+              child: Text(_dirty ? '保存' : '没改动'),
+            ),
+          ],
+        ),
         const SizedBox(height: 8),
         PersonaBar(names: _personas, selected: _persona, onTap: _switchPersona),
         const SizedBox(height: 6),
         CardBox(
           title: '服务商',
           children: [
-            TextField(
-              controller: _addrCtrl,
-              decoration: const InputDecoration(labelText: '地址', hintText: 'https://…/v1'),
-              onChanged: (_) => _edit(() {}),
-            ),
+            // 顺序对齐 agent 模型配置：API地址 → API密钥 → 模型 → 思考档位
+            _addrRow(_addrCtrl, note: '目前仅支持 openai 兼容协议'),
             const SizedBox(height: 12),
-            // 顺序对齐 agent 模型配置：地址 → 密钥 → 模型 → 思考档位
             _inlineKey(key: 'brain_key', has: hasKey, s: s),
             const SizedBox(height: 12),
             _modelField(),
-            const SizedBox(height: 12),
-            ListRow(label: '协议', value: '${prov['协议'] ?? 'OpenAI 兼容'}'),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             // 思考是大脑的推理档位，归这张卡
             _thinkRow(s),
             const SizedBox(height: 12),
@@ -415,8 +419,10 @@ class _ModelPageState extends State<ModelPage> {
               children: [
                 SizedBox(
                   width: 72,
-                  child: Text('温度',
-                      style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+                  child: Text(
+                    '温度',
+                    style: TextStyle(fontSize: 13, color: s.onSurfaceVariant),
+                  ),
                 ),
                 Expanded(
                   child: Slider(
@@ -430,25 +436,34 @@ class _ModelPageState extends State<ModelPage> {
                 ),
                 SizedBox(
                   width: 44,
-                  child: Text(_fmtTemp(_temp),
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                          fontSize: 13,
-                          fontFeatures: const [FontFeature.tabularFigures()])),
+                  child: Text(
+                    _fmtTemp(_temp),
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 6),
             TextField(
               controller: _maxCtrl,
-              decoration: const InputDecoration(labelText: '回复上限', hintText: '300'),
+              decoration: const InputDecoration(
+                labelText: '回复上限',
+                hintText: '300',
+              ),
               keyboardType: TextInputType.number,
               onChanged: (_) => _edit(() {}),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _ctxCtrl,
-              decoration: const InputDecoration(labelText: '上下文token容量', hintText: '模型容量，留空不改'),
+              decoration: const InputDecoration(
+                labelText: '上下文token容量',
+                hintText: '模型容量，留空不改',
+              ),
               keyboardType: TextInputType.number,
               onChanged: (_) => _edit(() {}),
             ),
@@ -470,7 +485,11 @@ class _ModelPageState extends State<ModelPage> {
   /// （大脑=brain_key / 生图=image_key / 语音=voice_key）。
   /// 样式对齐 agent：默认一排密码点，右侧眼睛解开——解开的只是后端掩码，真值从不到前端。
   /// 留空或没动掩码＝不改；敲了新值才算改动。
-  Widget _inlineKey({required String key, required bool has, required ColorScheme s}) {
+  Widget _inlineKey({
+    required String key,
+    required bool has,
+    required ColorScheme s,
+  }) {
     Map<String, dynamic>? hit;
     for (final f in _keyFields) {
       if ('${f['键'] ?? ''}' == key) {
@@ -480,27 +499,90 @@ class _ModelPageState extends State<ModelPage> {
     }
     final f = hit;
     if (f == null) {
-      return Text('密钥字段没拿到（$key）',
-          style: TextStyle(fontSize: 12, color: s.onSurfaceVariant));
+      return Text(
+        '密钥字段没拿到（$key）',
+        style: TextStyle(fontSize: 12, color: s.onSurfaceVariant),
+      );
     }
     final p = '${f['路径'] ?? ''}';
     final visible = _keyVisible[p] == true;
-    return TextField(
-      controller: _keyCtrls[p],
-      onChanged: (_) => _edit(() {}),
-      obscureText: !visible,
-      enableSuggestions: false,
-      autocorrect: false,
-      decoration: InputDecoration(
-        labelText: '密钥',
-        hintText: has ? null : '未配置',
-        suffixIcon: IconButton(
-          tooltip: visible ? '隐藏' : '显示',
-          icon: Icon(visible ? Icons.visibility_rounded : Icons.visibility_off_rounded,
-              size: 20),
-          onPressed: () => _edit(() => _keyVisible[p] = !visible),
+    return _agentRow(
+      'API密钥',
+      TextField(
+        controller: _keyCtrls[p],
+        onChanged: (_) => _edit(() {}),
+        obscureText: !visible,
+        enableSuggestions: false,
+        autocorrect: false,
+        decoration: InputDecoration(
+          hintText: has ? null : '未配置',
+          suffixIcon: IconButton(
+            tooltip: visible ? '隐藏' : '显示',
+            icon: Icon(
+              visible ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+              size: 20,
+            ),
+            onPressed: () => _edit(() => _keyVisible[p] = !visible),
+          ),
         ),
       ),
+    );
+  }
+
+  /// 对齐 agent 的行式布局：左边标签、右边控件；地址框右侧带清除键，下方一句协议说明。
+  Widget _agentRow(String label, Widget child) {
+    final s = Theme.of(context).colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        SizedBox(
+          width: 88,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: s.onSurface,
+            ),
+          ),
+        ),
+        Expanded(child: child),
+      ],
+    );
+  }
+
+  Widget _addrRow(TextEditingController ctrl, {required String note}) {
+    final s = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _agentRow(
+          'API地址',
+          TextField(
+            controller: ctrl,
+            onChanged: (_) => _edit(() {}),
+            decoration: InputDecoration(
+              hintText: 'https://…/v1',
+              suffixIcon: ctrl.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: '清空',
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () => _edit(() {
+                        ctrl.clear();
+                      }),
+                    ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 88, top: 4),
+          child: Text(
+            note,
+            style: TextStyle(fontSize: 11, color: s.onSurfaceVariant),
+          ),
+        ),
+      ],
     );
   }
 
@@ -516,8 +598,12 @@ class _ModelPageState extends State<ModelPage> {
   /// 大脑=brain_key、生图=image_key、语音=voice_key，三家地址也可能各不相同。
   Widget _modelField({String kind = '大脑'}) {
     final model = kind == '生图' ? _imgModel : (kind == '语音' ? _vcModel : _model);
-    final models = kind == '生图' ? _imgModels : (kind == '语音' ? _vcModels : _models);
-    final busy = kind == '生图' ? _imgFetching : (kind == '语音' ? _vcFetching : _fetching);
+    final models = kind == '生图'
+        ? _imgModels
+        : (kind == '语音' ? _vcModels : _models);
+    final busy = kind == '生图'
+        ? _imgFetching
+        : (kind == '语音' ? _vcFetching : _fetching);
     void setModel(String t) {
       if (kind == '生图') {
         _imgModel = t;
@@ -531,7 +617,7 @@ class _ModelPageState extends State<ModelPage> {
     final items = <String>{if (model.isNotEmpty) model, ...models}.toList();
     final Widget field = items.isEmpty
         ? TextField(
-            decoration: const InputDecoration(labelText: '模型', hintText: '点「拉取」拿模型表，拉不到就手填'),
+            decoration: const InputDecoration(hintText: '点「拉取」拿模型表，拉不到就手填'),
             onChanged: (v) => _edit(() => setModel(v.trim())),
           )
         : InstantSelectField<String>(
@@ -546,38 +632,47 @@ class _ModelPageState extends State<ModelPage> {
               _edit(() => setModel(v));
             },
           );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Expanded(child: field),
-        const SizedBox(width: 8),
-        SizedBox(
-          height: 56,
-          child: OutlinedButton.icon(
-            onPressed: busy ? null : () => _fetchModels(kind),
-            icon: busy
-                ? const SizedBox(
-                    width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.cloud_download_outlined, size: 18),
-            label: Text(busy ? '拉取中' : '拉取'),
+    return _agentRow(
+      '模型',
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(child: field),
+          const SizedBox(width: 8),
+          SizedBox(
+            height: 56,
+            child: OutlinedButton.icon(
+              onPressed: busy ? null : () => _fetchModels(kind),
+              icon: busy
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.cloud_download_outlined, size: 18),
+              label: Text(busy ? '拉取中' : '拉取'),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
   /// 拉这个用途自己的模型表：地址用框里现在的（没保存也算），密钥用同一块里刚填的，
   /// 没填就交给后端读对应那一把（大脑=brain_key、生图=image_key、语音=voice_key）。
   Future<void> _fetchModels(String kind) async {
-    final addr = (kind == '生图'
-            ? _imgAddrCtrl.text
-            : (kind == '语音' ? _vcAddrCtrl.text : _addrCtrl.text))
-        .trim();
+    final addr =
+        (kind == '生图'
+                ? _imgAddrCtrl.text
+                : (kind == '语音' ? _vcAddrCtrl.text : _addrCtrl.text))
+            .trim();
     if (addr.isEmpty) {
       _snack('先把地址填上，再拉模型表', false);
       return;
     }
-    final keyName = kind == '生图' ? 'image_key' : (kind == '语音' ? 'voice_key' : 'brain_key');
+    final keyName = kind == '生图'
+        ? 'image_key'
+        : (kind == '语音' ? 'voice_key' : 'brain_key');
     final key = _keyInput(keyName);
     setState(() {
       if (kind == '生图') {
@@ -588,7 +683,12 @@ class _ModelPageState extends State<ModelPage> {
         _fetching = true;
       }
     });
-    final r = await ConsoleApi.modelModels(_persona, kind: kind, addr: addr, key: key);
+    final r = await ConsoleApi.modelModels(
+      _persona,
+      kind: kind,
+      addr: addr,
+      key: key,
+    );
     if (!mounted) return;
     setState(() {
       if (kind == '生图') {
@@ -623,18 +723,13 @@ class _ModelPageState extends State<ModelPage> {
     return CardBox(
       title: '生图',
       children: [
-        TextField(
-          controller: _imgAddrCtrl,
-          decoration: const InputDecoration(labelText: '地址', hintText: 'https://…/v1'),
-          onChanged: (_) => _edit(() {}),
-        ),
+        // 顺序对齐 agent 模型配置：API地址 → API密钥 → 模型
+        _addrRow(_imgAddrCtrl, note: 'OpenAI 兼容（images）'),
         const SizedBox(height: 12),
-        // 顺序对齐 agent 模型配置：地址 → 密钥 → 模型
         _inlineKey(key: 'image_key', has: _imgHasKey, s: s),
         const SizedBox(height: 12),
         _modelField(kind: '生图'),
         const SizedBox(height: 12),
-        ListRow(label: '协议', value: 'OpenAI 兼容（images）'),
         if (_imgSize.isNotEmpty) ...[
           const SizedBox(height: 8),
           ListRow(label: '出图尺寸', value: _imgSize),
@@ -650,30 +745,33 @@ class _ModelPageState extends State<ModelPage> {
     return CardBox(
       title: '语音',
       children: [
-        TextField(
-          controller: _vcAddrCtrl,
-          decoration: const InputDecoration(labelText: '地址', hintText: 'https://…/v1'),
-          onChanged: (_) => _edit(() {}),
-        ),
+        // 顺序对齐 agent 模型配置：API地址 → API密钥 → 模型
+        _addrRow(_vcAddrCtrl, note: 'OpenAI 兼容（chat/audio）'),
         const SizedBox(height: 12),
-        // 顺序对齐 agent 模型配置：地址 → 密钥 → 模型
         _inlineKey(key: 'voice_key', has: _vcHasKey, s: s),
         const SizedBox(height: 12),
         _modelField(kind: '语音'),
         const SizedBox(height: 12),
         Row(
           children: [
-            Expanded(child: TextField(
-              controller: _vcVoiceCtrl,
-              decoration: const InputDecoration(labelText: '音色'),
-              onChanged: (v) => _edit(() => _vcVoice = v.trim()),
-            )),
+            Expanded(
+              child: TextField(
+                controller: _vcVoiceCtrl,
+                decoration: const InputDecoration(labelText: '音色'),
+                onChanged: (v) => _edit(() => _vcVoice = v.trim()),
+              ),
+            ),
             const SizedBox(width: 12),
-            Expanded(child: TextField(
-              controller: _vcFormatCtrl,
-              decoration: const InputDecoration(labelText: '格式', hintText: 'wav'),
-              onChanged: (v) => _edit(() => _vcFormat = v.trim()),
-            )),
+            Expanded(
+              child: TextField(
+                controller: _vcFormatCtrl,
+                decoration: const InputDecoration(
+                  labelText: '格式',
+                  hintText: 'wav',
+                ),
+                onChanged: (v) => _edit(() => _vcFormat = v.trim()),
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 12),
@@ -685,19 +783,23 @@ class _ModelPageState extends State<ModelPage> {
         const SizedBox(height: 12),
         Row(
           children: [
-            Expanded(child: TextField(
-              controller: _vcMaxCharsCtrl,
-              decoration: const InputDecoration(labelText: '单条最大字数'),
-              keyboardType: TextInputType.number,
-              onChanged: (v) => _edit(() => _vcMaxChars = v.trim()),
-            )),
+            Expanded(
+              child: TextField(
+                controller: _vcMaxCharsCtrl,
+                decoration: const InputDecoration(labelText: '单条最大字数'),
+                keyboardType: TextInputType.number,
+                onChanged: (v) => _edit(() => _vcMaxChars = v.trim()),
+              ),
+            ),
             const SizedBox(width: 12),
-            Expanded(child: TextField(
-              controller: _vcMaxPerDayCtrl,
-              decoration: const InputDecoration(labelText: '每天上限'),
-              keyboardType: TextInputType.number,
-              onChanged: (v) => _edit(() => _vcMaxPerDay = v.trim()),
-            )),
+            Expanded(
+              child: TextField(
+                controller: _vcMaxPerDayCtrl,
+                decoration: const InputDecoration(labelText: '每天上限'),
+                keyboardType: TextInputType.number,
+                onChanged: (v) => _edit(() => _vcMaxPerDay = v.trim()),
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 4),
@@ -721,12 +823,12 @@ class _ModelPageState extends State<ModelPage> {
   /// 关 / low / medium / high / max，对齐 reasoning_effort；主对话 thinking 与
   /// 判定类短调用 quick_thinking 两档各自独立。
   List<ButtonSegment<String>> get _thinkSegments => const [
-        ButtonSegment(value: 'disabled', label: Text('关')),
-        ButtonSegment(value: 'low', label: Text('low')),
-        ButtonSegment(value: 'medium', label: Text('medium')),
-        ButtonSegment(value: 'high', label: Text('high')),
-        ButtonSegment(value: 'max', label: Text('max')),
-      ];
+    ButtonSegment(value: 'disabled', label: Text('关')),
+    ButtonSegment(value: 'low', label: Text('low')),
+    ButtonSegment(value: 'medium', label: Text('medium')),
+    ButtonSegment(value: 'high', label: Text('high')),
+    ButtonSegment(value: 'max', label: Text('max')),
+  ];
 
   Widget _thinkRow(ColorScheme s) {
     return Column(
@@ -782,62 +884,79 @@ class _ModelPageState extends State<ModelPage> {
           _budgetChars = _budgetChars.isNotEmpty
               ? _budgetChars
               : (_initBudgetChars.isNotEmpty
-                  ? _initBudgetChars
-                  : (_initCtx.isNotEmpty ? _initCtx : '100000'));
+                    ? _initBudgetChars
+                    : (_initCtx.isNotEmpty ? _initCtx : '100000'));
           _setText(_compressCtrl, _budgetChars);
         }
       });
     }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(children: [
-          Text('压缩触发阈值',
-              style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
-          const SizedBox(width: 4),
-          Tooltip(
-            message: '上下文是公用的，满了之后按记忆规则一起压缩，不按群聊/私聊分开设。',
-            child: Icon(Icons.info_outline, size: 16, color: s.onSurfaceVariant),
-          ),
-        ]),
-        const SizedBox(height: 8),
-        Row(children: [
-          Radio<String>(
-            value: 'ratio',
-            groupValue: mode,
-            visualDensity: VisualDensity.compact,
-            onChanged: (v) => setMode(v ?? 'ratio'),
-          ),
-          const Text('按比例（%）', style: TextStyle(fontSize: 13)),
-          const SizedBox(width: 10),
-          Radio<String>(
-            value: 'fixed',
-            groupValue: mode,
-            visualDensity: VisualDensity.compact,
-            onChanged: (v) => setMode(v ?? 'fixed'),
-          ),
-          const Text('固定词元', style: TextStyle(fontSize: 13)),
-          const SizedBox(width: 10),
-          Expanded(
-            child: TextField(
-              controller: _compressCtrl,
-              decoration: InputDecoration(
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                suffixText: fixed ? '字' : '%',
-              ),
-              keyboardType: TextInputType.number,
-              onChanged: (v) => _edit(() {
-                final t = v.trim();
-                if (fixed) {
-                  _budgetChars = t;
-                } else {
-                  _warnRatio = ((double.tryParse(t) ?? 80) / 100.0).clamp(0.05, 1.0);
-                }
-              }),
+        Row(
+          children: [
+            Text(
+              '压缩触发阈值',
+              style: TextStyle(fontSize: 13, color: s.onSurfaceVariant),
             ),
-          ),
-        ]),
+            const SizedBox(width: 4),
+            Tooltip(
+              message: '上下文是公用的，满了之后按记忆规则一起压缩，不按群聊/私聊分开设。',
+              child: Icon(
+                Icons.info_outline,
+                size: 16,
+                color: s.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Radio<String>(
+              value: 'ratio',
+              groupValue: mode,
+              visualDensity: VisualDensity.compact,
+              onChanged: (v) => setMode(v ?? 'ratio'),
+            ),
+            const Text('按比例（%）', style: TextStyle(fontSize: 13)),
+            const SizedBox(width: 10),
+            Radio<String>(
+              value: 'fixed',
+              groupValue: mode,
+              visualDensity: VisualDensity.compact,
+              onChanged: (v) => setMode(v ?? 'fixed'),
+            ),
+            const Text('固定词元', style: TextStyle(fontSize: 13)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: _compressCtrl,
+                decoration: InputDecoration(
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  suffixText: fixed ? '字' : '%',
+                ),
+                keyboardType: TextInputType.number,
+                onChanged: (v) => _edit(() {
+                  final t = v.trim();
+                  if (fixed) {
+                    _budgetChars = t;
+                  } else {
+                    _warnRatio = ((double.tryParse(t) ?? 80) / 100.0).clamp(
+                      0.05,
+                      1.0,
+                    );
+                  }
+                }),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 10),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -845,14 +964,26 @@ class _ModelPageState extends State<ModelPage> {
             color: s.surfaceContainerLow,
             borderRadius: BorderRadius.circular(8),
           ),
-          child: Row(children: [
-            Icon(Icons.lightbulb_outline, size: 16, color: s.onSurfaceVariant),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(_compressRuleText(),
-                  style: TextStyle(fontSize: 12, height: 1.4, color: s.onSurfaceVariant)),
-            ),
-          ]),
+          child: Row(
+            children: [
+              Icon(
+                Icons.lightbulb_outline,
+                size: 16,
+                color: s.onSurfaceVariant,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _compressRuleText(),
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: s.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -882,8 +1013,14 @@ class _ModelPageState extends State<ModelPage> {
               StatusPill(lv == 'on' ? '通了' : '没通', level: lv),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(txt,
-                    style: TextStyle(fontSize: 13, height: 1.5, color: s.onSurfaceVariant)),
+                child: Text(
+                  txt,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.5,
+                    color: s.onSurfaceVariant,
+                  ),
+                ),
               ),
             ],
           ),
@@ -918,11 +1055,14 @@ class _ModelPageState extends State<ModelPage> {
         final used = r['用时'] ?? '?';
         final m = r['模型'] ?? model;
         if (kind == '生图') {
-          _testText[kind] = '用时 $used 秒，出图 ${r['张数'] ?? '?'} 张（${r['尺寸'] ?? '?'}），模型 $m';
+          _testText[kind] =
+              '用时 $used 秒，出图 ${r['张数'] ?? '?'} 张（${r['尺寸'] ?? '?'}），模型 $m';
         } else if (kind == '语音') {
-          _testText[kind] = '用时 $used 秒，音频 ${r['音频字节'] ?? '?'} 字节（${r['格式'] ?? '?'}），模型 $m';
+          _testText[kind] =
+              '用时 $used 秒，音频 ${r['音频字节'] ?? '?'} 字节（${r['格式'] ?? '?'}），模型 $m';
         } else {
-          _testText[kind] = '用时 $used 秒，她回了「${r['回话'] ?? '（空）'}」，'
+          _testText[kind] =
+              '用时 $used 秒，她回了「${r['回话'] ?? '（空）'}」，'
               '${r['tokens'] ?? '?'} token，模型 $m';
         }
       } else {
@@ -945,7 +1085,8 @@ class _ModelPageState extends State<ModelPage> {
     // 上下文清空 = 不改（空串进不了整数格），要清就去改文件
     if (ctxS.isNotEmpty && ctxS != _initCtx) changed[_ctxPath] = ctxS;
     if (_thinking != _initThink) changed[_thinkPath] = _thinking;
-    if (_quickThinking != _initQuickThink) changed[_quickThinkPath] = _quickThinking;
+    if (_quickThinking != _initQuickThink)
+      changed[_quickThinkPath] = _quickThinking;
     // 压缩触发阈值：两字段一起写，压缩线 = budget_chars × warn_ratio。
     // 按比例 → budget_chars 跟着上下文上限、warn_ratio=比例；
     // 固定词元 → budget_chars=固定值、warn_ratio=1.0。
@@ -971,8 +1112,10 @@ class _ModelPageState extends State<ModelPage> {
     if (_vcVoice != _initVcVoice) vcChanged[_vcVoicePath] = _vcVoice;
     if (_vcStyle != _initVcStyle) vcChanged[_vcStylePath] = _vcStyle;
     if (_vcFormat != _initVcFormat) vcChanged[_vcFormatPath] = _vcFormat;
-    if (_vcMaxChars != _initVcMaxChars) vcChanged[_vcMaxCharsPath] = _vcMaxChars;
-    if (_vcMaxPerDay != _initVcMaxPerDay) vcChanged[_vcMaxPerDayPath] = _vcMaxPerDay;
+    if (_vcMaxChars != _initVcMaxChars)
+      vcChanged[_vcMaxCharsPath] = _vcMaxChars;
+    if (_vcMaxPerDay != _initVcMaxPerDay)
+      vcChanged[_vcMaxPerDayPath] = _vcMaxPerDay;
 
     // 密钥：框里留空或没动掩码＝不改（后端不回真值，只有掩码）；敲了新值才算改动
     final keyChanged = <String, dynamic>{};
@@ -983,7 +1126,10 @@ class _ModelPageState extends State<ModelPage> {
       if (v.isNotEmpty) keyChanged[p] = v;
     }
 
-    if (changed.isEmpty && imgChanged.isEmpty && vcChanged.isEmpty && keyChanged.isEmpty) {
+    if (changed.isEmpty &&
+        imgChanged.isEmpty &&
+        vcChanged.isEmpty &&
+        keyChanged.isEmpty) {
       setState(() => _dirty = false);
       return;
     }
@@ -999,9 +1145,9 @@ class _ModelPageState extends State<ModelPage> {
       });
       if (!mounted) return;
       ok = ok && r['ok'] == true;
-      parts.add(r['ok'] == true
-          ? '${r['输出'] ?? '存好了'}'
-          : '保存失败：${r['message'] ?? ''}');
+      parts.add(
+        r['ok'] == true ? '${r['输出'] ?? '存好了'}' : '保存失败：${r['message'] ?? ''}',
+      );
     }
     if (imgChanged.isNotEmpty) {
       final r = await ConsoleApi.saveParams({
@@ -1012,9 +1158,11 @@ class _ModelPageState extends State<ModelPage> {
       });
       if (!mounted) return;
       ok = ok && r['ok'] == true;
-      parts.add(r['ok'] == true
-          ? '生图${r['输出'] ?? '存好了'}'
-          : '生图保存失败：${r['message'] ?? ''}');
+      parts.add(
+        r['ok'] == true
+            ? '生图${r['输出'] ?? '存好了'}'
+            : '生图保存失败：${r['message'] ?? ''}',
+      );
     }
     if (vcChanged.isNotEmpty) {
       final r = await ConsoleApi.saveParams({
@@ -1025,9 +1173,11 @@ class _ModelPageState extends State<ModelPage> {
       });
       if (!mounted) return;
       ok = ok && r['ok'] == true;
-      parts.add(r['ok'] == true
-          ? '语音${r['输出'] ?? '存好了'}'
-          : '语音保存失败：${r['message'] ?? ''}');
+      parts.add(
+        r['ok'] == true
+            ? '语音${r['输出'] ?? '存好了'}'
+            : '语音保存失败：${r['message'] ?? ''}',
+      );
     }
     if (keyChanged.isNotEmpty) {
       final r = await ConsoleApi.saveParams({
@@ -1038,9 +1188,9 @@ class _ModelPageState extends State<ModelPage> {
       });
       if (!mounted) return;
       ok = ok && r['ok'] == true;
-      parts.add(r['ok'] == true
-          ? '${r['输出'] ?? '存好了'}'
-          : '保存失败：${r['message'] ?? ''}');
+      parts.add(
+        r['ok'] == true ? '${r['输出'] ?? '存好了'}' : '保存失败：${r['message'] ?? ''}',
+      );
     }
     setState(() => _busy = false);
     _snack(parts.join('；'), ok);
@@ -1054,9 +1204,11 @@ class _ModelPageState extends State<ModelPage> {
     final s = Theme.of(context).colorScheme;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(text),
-        backgroundColor: ok ? null : s.errorContainer,
-      ));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(text),
+          backgroundColor: ok ? null : s.errorContainer,
+        ),
+      );
   }
 }
