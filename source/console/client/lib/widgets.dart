@@ -5,6 +5,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import 'theme.dart';
 
@@ -671,8 +672,9 @@ class _CapEntry {
 /// NavigationBar 的 NavigationIndicator 只服务页面级等宽导航，套不到可变宽中文筛选行。
 /// 所以保留自绘（官方确无等价能力），切换时滑块从旧项平滑滑到新项，不是各自淡入淡出。
 ///
-/// Web 字体异步加载，首帧按回退字体量出的宽度偏窄会让滑块错位；故首帧后与字体
-/// 稳定后再补量一次选中项的实际位置，滑块始终贴合文字。
+/// 滑块位置在【布局阶段】由 _CapBarLayout 与各选项同一趟 layout 算出，不用
+/// GlobalKey 事后测量：Web CanvasKit 下字体异步加载会改变中文宽度，postFrame 补量
+/// 总慢半拍导致滑块与文字错位。布局阶段算则字体一变就跟着重排，永远贴合文字。
 class _CapBar extends StatefulWidget {
   const _CapBar({super.key, required this.entries});
   final List<_CapEntry> entries;
@@ -681,62 +683,38 @@ class _CapBar extends StatefulWidget {
   State<_CapBar> createState() => _CapBarState();
 }
 
-class _CapBarState extends State<_CapBar> {
-  final _stackKey = GlobalKey();
-  final _itemKeys = <GlobalKey>[];
-  double? _left;
-  double? _width;
+class _CapBarState extends State<_CapBar> with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+  );
+  int _from = 0;
+  int _to = 0;
+  double _anim = 1.0;
 
   @override
   void initState() {
     super.initState();
-    _syncKeys();
-    _scheduleMeasure();
-    Future<void>.delayed(const Duration(milliseconds: 350), () {
-      if (mounted) _measure();
-    });
+    final i = widget.entries.indexWhere((e) => e.selected);
+    _from = _to = i < 0 ? 0 : i;
   }
 
   @override
   void didUpdateWidget(_CapBar old) {
     super.didUpdateWidget(old);
-    if (old.entries.length != widget.entries.length) _syncKeys();
-    _scheduleMeasure();
+    final i = widget.entries.indexWhere((e) => e.selected);
+    final next = i < 0 ? 0 : i;
+    if (next != _to) {
+      _from = _to;
+      _to = next;
+      _ctrl.forward(from: 0);
+    }
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _scheduleMeasure();
-  }
-
-  void _syncKeys() {
-    _itemKeys
-      ..clear()
-      ..addAll(List.generate(widget.entries.length, (_) => GlobalKey()));
-  }
-
-  void _scheduleMeasure() {
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
-  }
-
-  void _measure() {
-    if (!mounted) return;
-    final idx = widget.entries.indexWhere((e) => e.selected);
-    if (idx < 0 || idx >= _itemKeys.length) return;
-    final stackCtx = _stackKey.currentContext;
-    final itemCtx = _itemKeys[idx].currentContext;
-    if (stackCtx == null || itemCtx == null) return;
-    final outer = stackCtx.findRenderObject() as RenderBox?;
-    final inner = itemCtx.findRenderObject() as RenderBox?;
-    if (outer == null || inner == null || !outer.hasSize || !inner.hasSize) return;
-    final pos = inner.localToGlobal(Offset.zero, ancestor: outer);
-    if (pos.dx != _left || inner.size.width != _width) {
-      setState(() {
-        _left = pos.dx;
-        _width = inner.size.width;
-      });
-    }
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
   }
 
   @override
@@ -751,44 +729,143 @@ class _CapBarState extends State<_CapBar> {
           borderRadius: BorderRadius.circular(Shape.pill),
           border: Border.all(color: s.outlineVariant),
         ),
-        child: Stack(
-          key: _stackKey,
-          children: [
-            if (_left != null && _width != null)
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                left: _left!,
-                top: 0,
-                width: _width!,
-                height: 26,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
+        child: AnimatedBuilder(
+          animation: _ctrl,
+          builder: (context, _) {
+            _anim = Curves.easeOutCubic.transform(_ctrl.value);
+            return _CapBarRender(
+              from: _from,
+              to: _to,
+              t: _anim,
+              children: [
+                Container(
                   decoration: BoxDecoration(
                     color: s.secondaryContainer,
                     borderRadius: BorderRadius.circular(Shape.pill),
                   ),
                 ),
-              ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
                 for (var i = 0; i < widget.entries.length; i++)
-                  KeyedSubtree(
-                    key: _itemKeys[i],
-                    child: _CapItem(
-                      label: widget.entries[i].label,
-                      selected: widget.entries[i].selected,
-                      onTap: widget.entries[i].onTap,
-                    ),
+                  _CapItem(
+                    label: widget.entries[i].label,
+                    selected: widget.entries[i].selected,
+                    onTap: widget.entries[i].onTap,
                   ),
               ],
-            ),
-          ],
+            );
+          },
         ),
       ),
     );
+  }
+}
+
+/// 一趟 layout 排完所有选项，并算出共享滑块在 from→to 之间的位置/宽度。
+/// 第 0 个 child 是滑块，其余依次是选项；滑块与文字出自同一趟布局，字体异步
+/// 加载改变宽度时会一起重排，永远贴合，不会错位。
+class _CapBarRender extends MultiChildRenderObjectWidget {
+  const _CapBarRender({
+    super.key,
+    required this.from,
+    required this.to,
+    required this.t,
+    required List<Widget> children,
+  }) : super(children: children);
+
+  final int from;
+  final int to;
+  final double t;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderCapBar(from: from, to: to, t: t);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderCapBar ro) {
+    ro
+      ..from = from
+      ..to = to
+      ..t = t;
+  }
+}
+
+class _CapBarParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderCapBar extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _CapBarParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _CapBarParentData> {
+  _RenderCapBar({required int from, required int to, required double t})
+      : _from = from,
+        _to = to,
+        _t = t;
+
+  int _from;
+  int get from => _from;
+  set from(int v) {
+    if (_from == v) return;
+    _from = v;
+    markNeedsLayout();
+  }
+
+  int _to;
+  int get to => _to;
+  set to(int v) {
+    if (_to == v) return;
+    _to = v;
+    markNeedsLayout();
+  }
+
+  double _t;
+  double get t => _t;
+  set t(double v) {
+    if (_t == v) return;
+    _t = v;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _CapBarParentData) {
+      child.parentData = _CapBarParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    const h = 26.0;
+    final totalH = constraints.constrainHeight(32);
+    final lefts = <double>[];
+    final widths = <double>[];
+    RenderBox? slide;
+    var x = 0.0;
+    var idx = 0;
+    var child = firstChild;
+    while (child != null) {
+      final pd = child.parentData! as _CapBarParentData;
+      if (idx == 0) {
+        slide = child;
+      } else {
+        child.layout(BoxConstraints(maxHeight: h), parentUsesSize: true);
+        lefts.add(x);
+        widths.add(child.size.width);
+        pd.offset = Offset(x, (totalH - h) / 2);
+        x += child.size.width;
+      }
+      child = pd.nextSibling;
+      idx++;
+    }
+    final count = lefts.length;
+    if (slide != null && count > 0) {
+      final a = _from.clamp(0, count - 1);
+      final b = _to.clamp(0, count - 1);
+      final left = lefts[a] + (lefts[b] - lefts[a]) * _t;
+      final width = widths[a] + (widths[b] - widths[a]) * _t;
+      slide.layout(BoxConstraints.tightFor(width: width, height: h),
+          parentUsesSize: true);
+      (slide.parentData! as _CapBarParentData).offset =
+          Offset(left, (totalH - h) / 2);
+    }
+    size = Size(x, totalH);
   }
 }
 
