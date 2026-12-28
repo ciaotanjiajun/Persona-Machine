@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import threading
 import time
@@ -325,6 +326,10 @@ TIMEOUT = int(cfg_get("框架.超时.视频解析"))
 
 
 def _run(cmd):
+    # ffmpeg/ffprobe 是外部可选命令（Win 上是 .exe、MAC 上可能在 /opt/homebrew/bin）：
+    # 动态查 PATH，找不到就 None，由 available() 优雅降级
+    if cmd and not shutil.which(cmd[0]):
+        return None
     try:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=TIMEOUT)
     except FileNotFoundError:

@@ -41,6 +41,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import signal
 import socket
 import subprocess
@@ -1278,13 +1279,18 @@ def 启动本体(人):
     日志路 = os.path.join(日志根, 单元名 + ".log")
     环境 = dict(os.environ)
     环境["PYTHONUNBUFFERED"] = "1"
+    # 脱离会话：Linux 用 start_new_session；Windows 用 DETACHED_PROCESS +
+    # CREATE_NEW_PROCESS_GROUP（Popen 在 Windows 不接受 start_new_session/close_fds）
+    启动参数 = dict(cwd=os.path.join(机器根, "source"),
+                 stdin=subprocess.DEVNULL, stdout=日志, stderr=subprocess.STDOUT, env=环境)
+    if os.name == "nt":
+        启动参数["creationflags"] = (subprocess.DETACHED_PROCESS
+                                     | subprocess.CREATE_NEW_PROCESS_GROUP)
+    else:
+        启动参数["start_new_session"] = True
+        启动参数["close_fds"] = True
     with open(日志路, "ab") as 日志:
-        进程 = subprocess.Popen(
-            [sys.executable, 入口, "--人格", 人],
-            cwd=os.path.join(机器根, "source"),
-            stdin=subprocess.DEVNULL, stdout=日志, stderr=subprocess.STDOUT,
-            start_new_session=True, close_fds=True, env=环境,
-        )
+        进程 = subprocess.Popen([sys.executable, 入口, "--人格", 人], **启动参数)
     try:
         with open(_pid文件(单元名), "w", encoding="utf-8") as f:
             f.write(str(进程.pid))
@@ -1331,7 +1337,7 @@ def 停止本体(人):
         time.sleep(0.2)
     if _进程活(pid):
         try:
-            os.kill(pid, signal.SIGKILL)
+            os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))
         except OSError:
             pass
         for _ in range(10):
@@ -2394,6 +2400,11 @@ def 取色(强制=False):
     if not 强制 and _取色["值"] is not None and 现在 - _取色["时候"] < 10:
         return _取色["值"]
     出 = {"ok": False, "源": "", "壁纸": "", "种子": "", "种子浅": "", "种子深": ""}
+    # busctl + 深度/UOS 外观服务只在 Linux 桌面存在；其它平台安静降级到前端默认色
+    if os.name != "posix" or not shutil.which("busctl"):
+        _取色["时候"] = 现在
+        _取色["值"] = 出
+        return 出
     壁纸 = _bus串(_跑(["busctl", "--user", "call", _外观服务, _外观对象,
                        _外观服务, "GetCurrentWorkspaceBackground"]))
     if 壁纸.startswith("file:"):

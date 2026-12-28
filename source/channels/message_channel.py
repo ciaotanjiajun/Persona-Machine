@@ -1857,11 +1857,22 @@ PROTO_WATCH = {"fail": 0, "last_fix": 0.0, "ticks": 0, "alerted": 0.0}
 
 
 def _desktop_alert(title, body):
-    """在桌面上弹一条通知（她就在这台机器前面，这是最快的通道）。"""
+    """在桌面上弹一条通知（她就在这台机器前面，这是最快的通道）。
+
+    Linux 走 notify-send；Windows/macOS 没有对应后端时安静降级到日志，
+    不因缺外部命令刷异常。
+    """
     try:
-        subprocess.run(["notify-send", "-u", "critical", "-t", "0", title, body],
-                       env={**os.environ, "DISPLAY": os.environ.get("DISPLAY") or ":0"},
-                       timeout=10)
+        from system.platform_factory import 当前后端
+        通知 = 当前后端().外部命令("notify-send")
+        if not 通知:
+            log("[看门狗] 桌面通知：当前平台无 notify-send，仅记日志 | %s %s" % (title, body))
+            return
+        环境 = dict(os.environ)
+        if 当前后端().名称 == "linux":
+            环境["DISPLAY"] = os.environ.get("DISPLAY") or ":0"
+        subprocess.run([通知, "-u", "critical", "-t", "0", title, body],
+                       env=环境, timeout=10)
     except Exception as e:                            # noqa: BLE001
         log("[看门狗] 桌面通知没发出去：%s" % e)
 

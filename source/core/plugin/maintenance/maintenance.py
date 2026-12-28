@@ -1711,12 +1711,40 @@ def create_backup():
 
 
 def backup_size(path):
-    """这份快照实占多少（硬链接只算一次）。"""
+    """这份快照实占多少（硬链接只算一次）。
+
+    Linux 有 du；Windows/macOS 没有就用 os.walk 按 (st_dev, st_ino) 去重累加，
+    跨平台都给出人类可读大小，不依赖外部命令。
+    """
+    du = shutil.which("du")
+    if du:
+        try:
+            out = subprocess.run([du, "-sh", path], capture_output=True,
+                                 text=True, timeout=600).stdout
+            return out.split()[0]
+        except Exception:                         # noqa: BLE001
+            pass
     try:
-        out = subprocess.run(["du", "-sh", path], capture_output=True, text=True, timeout=600).stdout
-        return out.split()[0]
+        见 = set()
+        总 = 0
+        for 根, _目录们, 文件们 in os.walk(path):
+            for 名 in 文件们:
+                try:
+                    st = os.stat(os.path.join(根, 名))
+                except OSError:
+                    continue
+                键 = (st.st_dev, st.st_ino)
+                if 键 in 见:
+                    continue
+                见.add(键)
+                总 += st.st_size
+        for 单位 in ("B", "K", "M", "G", "T"):
+            if 总 < 1024 or 单位 == "T":
+                return "%.1f%s" % (总, 单位)
+            总 /= 1024.0
     except Exception:                             # noqa: BLE001
-        return "?"
+        pass
+    return "?"
 
 
 

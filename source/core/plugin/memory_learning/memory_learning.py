@@ -15,6 +15,7 @@ import threading
 import time
 import argparse
 import os
+import tempfile
 import sys
 from ruamel.yaml import YAML
 
@@ -2178,12 +2179,13 @@ def summarize(force=False):
     data = _解析总结JSON(raw)
     if data is None:
         # 解析不了就把原样记下来：以前这里静默 return 0，样本一直堆着没人知道为什么
+        原样路 = os.path.join(tempfile.gettempdir(), "learn_raw.txt")
         try:
-            open("/tmp/learn_raw.txt", "w", encoding="utf-8").write(raw)
+            open(原样路, "w", encoding="utf-8").write(raw)
         except Exception:                     # noqa: BLE001
             pass
-        log("[学习] 总结的 JSON 解析失败（原文 %d 字，已存 /tmp/learn_raw.txt）：%s"
-            % (len(raw), raw[:120]))
+        log("[学习] 总结的 JSON 解析失败（原文 %d 字，已存 %s）：%s"
+            % (len(raw), 原样路, raw[:120]))
         return 0
 
     know = []

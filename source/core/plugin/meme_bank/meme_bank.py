@@ -7,6 +7,7 @@ import hashlib
 import html as html_lib
 import json
 import re
+import shutil
 import subprocess
 import time
 import urllib.parse
@@ -44,7 +45,7 @@ query 里支持 site: / -site: / -词 / "精确短语" / lang:zh,en / after:2025
 
 
 
-UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/120 Safari/537.36")
 _CACHE = {}
 CACHE_TTL = 600
@@ -53,14 +54,28 @@ CACHE_TTL = 600
 #### 抓网页 ####
 
 def _get(url, timeout=12, extra=None):
-    """curl 抓一页（文本）。失败返回空串。"""
-    cmd = ["curl", "-sL", "--compressed", "--max-time", str(timeout), "-A", UA]
-    for h in (extra or []):
-        cmd += ["-H", h]
+    """抓一页文本：优先 curl（有就保持现网行为），没装 curl 用标准库 urllib 降级。"""
+    curl = shutil.which("curl")
+    if curl:
+        cmd = [curl, "-sL", "--compressed", "--max-time", str(timeout), "-A", UA]
+        for h in (extra or []):
+            cmd += ["-H", h]
+        try:
+            r = subprocess.run(cmd + [url], capture_output=True, text=True,
+                               timeout=timeout + 3)
+            return r.stdout or ""
+        except Exception as e:                        # noqa: BLE001
+            log("[抓取] 失败 %s：%s" % (url[:60], e))
+            return ""
     try:
-        r = subprocess.run(cmd + [url], capture_output=True, text=True,
-                           timeout=timeout + 3)
-        return r.stdout or ""
+        头 = {"User-Agent": UA}
+        for h in (extra or []):
+            if ":" in h:
+                k, v = h.split(":", 1)
+                头[k.strip()] = v.strip()
+        with urllib.request.urlopen(urllib.request.Request(url, headers=头),
+                                    timeout=timeout) as resp:
+            return resp.read().decode("utf-8", "replace")
     except Exception as e:                            # noqa: BLE001
         log("[抓取] 失败 %s：%s" % (url[:60], e))
         return ""

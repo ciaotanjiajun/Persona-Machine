@@ -17,6 +17,7 @@ from collections import deque
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from system import desktop_capability as gui
+from system.platform_factory import 当前后端
 
 # 情绪能力走「能力表」（彻底解耦：不再 import core.plugin.情绪，可插拔/拆仓）。
 # 取不到（情绪插件停用/拆仓没装）就优雅降级。顶部 3 个走代理（函数内裸用能找到）。
@@ -1041,8 +1042,12 @@ def read_document(path, max_chars=4000):
     cap = max(200, int(max_chars or 4000))
     ext = os.path.splitext(full)[1].lower()
     if ext == ".pdf":
+        # pdftotext 是外部可选命令（Poppler），不在 PATH 时明确降级，不硬崩
+        pdftotext = 当前后端().外部命令("pdftotext")
+        if not pdftotext:
+            return "这台电脑没装 pdftotext，暂时读不了 PDF"
         try:
-            out = subprocess.run(["pdftotext", "-layout", full, "-"],
+            out = subprocess.run([pdftotext, "-layout", full, "-"],
                                  capture_output=True, text=True, timeout=30).stdout
             return (out or "").strip()[:cap] or "这个 PDF 里没提出文字（可能是扫描件）"
         except Exception as e:                    # noqa: BLE001
@@ -1135,7 +1140,7 @@ TOOLS = [{
     "type": "function",
     "function": {
         "name": "run_command",
-        "description": "在这台 Linux 电脑上执行一条 bash 命令并拿到输出。",
+        "description": 当前后端().终端命令描述() + "并拿到输出。",
         "parameters": {"type": "object", "properties": {
             "command": {"type": "string"},
             "reason": {"type": "string"}
@@ -1382,12 +1387,13 @@ def web_search_tool_run(query):
                       r"石家庄|贵阳|南宁|兰州|乌鲁木齐|呼和浩特|拉萨|银川|西宁|海口|三亚)", q)
         if m:
             city = m.group(1)
+        # 走 urllib（跨平台标准库），不依赖外部 curl
         try:
-            r = subprocess.run(["curl", "-s", "--max-time", "10",
-                                "-A", "curl/8.0",
-                                "https://wttr.in/%s?format=3&lang=zh" % urllib.parse.quote(city)],
-                               capture_output=True, text=True, timeout=15)
-            txt = (r.stdout or "").strip()
+            req = urllib.request.Request(
+                "https://wttr.in/%s?format=3&lang=zh" % urllib.parse.quote(city),
+                headers={"User-Agent": "curl/8.0"})
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                txt = resp.read().decode("utf-8", "replace").strip()
         except Exception:
             txt = ""
         SEARCH_GATE["ts"] = time.time()
@@ -2048,8 +2054,10 @@ def agent_turn(messages, key, mtype, target_id, uid="", goal=""):
                 return ("这条有点狠 「%s」\n回 y 确认 九十秒内有效" % cmd), True
             out = run_shell(cmd)
             low = cmd.lower()
-            if any(x in low for x in ("xdg-open", "gtk-launch", ".desktop",
-                                      "elevator.sh", "/bin/bilibili", "dingtalk")):
+            # 这组关键词是这台 Linux 机器上打开客户端的命令，换平台不该按它截图
+            if 当前后端().名称 == "linux" and any(
+                    x in low for x in ("xdg-open", "gtk-launch", ".desktop",
+                                       "elevator.sh", "/bin/bilibili", "dingtalk")):
                 path, err = take_screenshot()
                 if not err:
                     send_image(mtype, target_id, path)

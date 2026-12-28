@@ -12,7 +12,9 @@
    给一个从没聊过的人分享，面板里根本没有那一行 —— 所以先发一句话，再分享。
 """
 
+import os
 import re
+import tempfile
 import threading
 import time
 from contextlib import contextmanager
@@ -216,7 +218,7 @@ def 看懂(作品="", 张=4, 看评论=True):
     if not _开("frames"):
         raise RuntimeError("看懂视频这件本事关着（auto.douyin.frames.enable）")
     答 = _调("douyin_frames", video_id=作品, count=max(2, min(8, int(张 or 4))),
-             质量=70, dir="/tmp", 超时=180) or {}
+             质量=70, dir=tempfile.gettempdir(), 超时=180) or {}
     帧们 = list(答.get("帧们") or [])
     描述们 = []
     for 帧 in 帧们[:6]:
