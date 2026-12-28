@@ -867,6 +867,13 @@ class _RenderCapBar extends RenderBox
     }
     size = Size(x, totalH);
   }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    // RenderBox 默认 paint 是空的；不实现的话滑块和所有选项文字一个都不画，
+    // 只剩外层空胶囊外框（Web 上表现为「筛选行/思考开关一片空白」）。
+    defaultPaint(context, offset);
+  }
 }
 
 /// 胶囊导航栏里的一项：只画文字，实底由 _CapBar 底层那颗共享滑块统一绘制。
