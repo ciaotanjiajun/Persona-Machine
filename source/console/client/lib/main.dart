@@ -358,8 +358,37 @@ class _ShellState extends State<Shell> {
   }
 }
 
+/// 侧栏顶部标题：应用内左上角只保留文字，不显示品牌图形（系统图标、关于页、登录页不受影响）。
+/// 内边距与行高保持不变，标题靠左从 20dp 开始。
+class SideNavHeader extends StatelessWidget {
+  const SideNavHeader({super.key, required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: s.onSurface)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// 常驻侧栏：对齐 Music 的 216 宽侧栏，自绘导航项（选中胶囊 + 平滑过渡）。
-/// 顶部品牌标与标题、底部外观入口，导航项圆角 12、选中 secondaryContainer、
+/// 顶部纯文字标题、底部外观入口，导航项圆角 12、选中 secondaryContainer、
 /// 未选中 onSurfaceVariant，选中字 w700。
 class _SideNav extends StatefulWidget {
   const _SideNav({
@@ -391,29 +420,8 @@ class _SideNavState extends State<_SideNav> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 顶部品牌标与标题固定，不随导航滚动。
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
-            child: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.asset('assets/logo.png',
-                      width: 28, height: 28, fit: BoxFit.cover),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(widget.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: s.onSurface)),
-                ),
-              ],
-            ),
-          ),
+          // 左上角只保留了文字标题，不显示应用图标；标题固定，不随导航滚动。
+          SideNavHeader(title: widget.title),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.symmetric(horizontal: 12),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:persona_machine_console/main.dart';
 import 'package:persona_machine_console/theme.dart';
 import 'package:persona_machine_console/widgets.dart';
 
@@ -215,6 +216,19 @@ void main() {
         expect(tester.takeException(), isNull,
             reason: '$brightness / $scale 倍字体下不应有 overflow');
       }
+    }
+  });
+
+  testWidgets('侧栏左上角只保留文字标题，不出现品牌图形', (tester) async {
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(MaterialApp(
+        theme: buildTheme(brightness: brightness),
+        home: Scaffold(body: SideNavHeader(title: '机器人控制台')),
+      ));
+      expect(find.text('机器人控制台'), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
+      expect(find.byType(ClipRRect), findsNothing);
+      expect(tester.takeException(), isNull);
     }
   });
 }
