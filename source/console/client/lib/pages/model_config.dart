@@ -81,7 +81,6 @@ class _ModelPageState extends State<ModelPage> {
   String _initImgAddr = '';
   String _initImgModel = '';
   bool _imgHasKey = false;
-  bool _imgHasFile = false;
   List<String> _imgModels = [];
   bool _fetching = false;
   bool _imgFetching = false;
@@ -116,7 +115,6 @@ class _ModelPageState extends State<ModelPage> {
   String _initVcMaxChars = '';
   String _initVcMaxPerDay = '';
   bool _vcHasKey = false;
-  bool _vcHasFile = false;
   List<String> _vcModels = [];
   bool _vcFetching = false;
 
@@ -272,7 +270,6 @@ class _ModelPageState extends State<ModelPage> {
     _imgModelKey = '${img['模型键'] ?? _imgModelKey}';
     _imgSize = '${img['尺寸'] ?? ''}';
     _imgHasKey = img['密钥'] == true;
-    _imgHasFile = img['有文件'] == true;
     final iAddr = '${img['地址'] ?? ''}';
     final iModel = '${img['模型'] ?? ''}';
     _setText(_imgAddrCtrl, iAddr);
@@ -295,7 +292,6 @@ class _ModelPageState extends State<ModelPage> {
     _vcMaxChars = '${vc['最大字数'] ?? ''}';
     _vcMaxPerDay = '${vc['每天上限'] ?? ''}';
     _vcHasKey = vc['密钥'] == true;
-    _vcHasFile = vc['有文件'] == true;
     final vAddr = '${vc['地址'] ?? ''}';
     final vModel = '${vc['模型'] ?? ''}';
     _setText(_vcAddrCtrl, vAddr);
@@ -337,10 +333,13 @@ class _ModelPageState extends State<ModelPage> {
     return null;
   }
 
-  /// 思考开关三档：auto / enabled / disabled（不是这三档就不选中）
+  /// 思考档位：关 / low / medium / high / max（对齐 reasoning_effort）。
+  /// 旧值 auto/enabled 归一到 low（开思考）、disabled/none 归一到 disabled（关）。
   String _normThink(String v) {
     final x = v.trim().toLowerCase();
-    return const {'auto', 'enabled', 'disabled'}.contains(x) ? x : '';
+    if (x == 'disabled' || x == 'none' || x == 'off') return 'disabled';
+    if (x == 'auto' || x == 'enabled') return 'low';
+    return const {'low', 'medium', 'high', 'max'}.contains(x) ? x : 'disabled';
   }
 
   /// 滑杆值写成短数字：0.8 → 0.8、1 → 1.0（跟文件里的写法对得上）
@@ -391,27 +390,17 @@ class _ModelPageState extends State<ModelPage> {
               onChanged: (_) => _edit(() {}),
             ),
             const SizedBox(height: 12),
+            // 顺序对齐 agent 模型配置：地址 → 密钥 → 模型 → 思考档位
+            _inlineKey(key: 'brain_key', has: hasKey, s: s),
+            const SizedBox(height: 12),
             _modelField(),
             const SizedBox(height: 12),
             ListRow(label: '协议', value: '${prov['协议'] ?? 'OpenAI 兼容'}'),
             const SizedBox(height: 12),
-            // 这把 key 是大脑自己的：跟地址、模型放一块，别让人去下面另一张卡里找
-            _inlineKey(key: 'brain_key', has: hasKey, s: s),
-            const SizedBox(height: 12),
-            // 思考是大脑的推理开关，归这张卡，不放在公用「参数」里
+            // 思考是大脑的推理档位，归这张卡
             _thinkRow(s),
             const SizedBox(height: 12),
-            _testButton('大脑', s),
-          ],
-        ),
-        const SizedBox(height: 12),
-        _imageCard(s),
-        const SizedBox(height: 12),
-        _voiceCard(s),
-        const SizedBox(height: 12),
-        CardBox(
-          title: '参数',
-          children: [
+            // 采样参数、上下文与压缩阈值都是大脑这一路的事，归这张卡
             Row(
               children: [
                 SizedBox(
@@ -455,8 +444,14 @@ class _ModelPageState extends State<ModelPage> {
             ),
             const SizedBox(height: 16),
             _compressRuleBlock(s),
+            const SizedBox(height: 12),
+            _testButton('大脑', s),
           ],
         ),
+        const SizedBox(height: 12),
+        _imageCard(s),
+        const SizedBox(height: 12),
+        _voiceCard(s),
       ],
     );
   }
@@ -610,14 +605,14 @@ class _ModelPageState extends State<ModelPage> {
     return CardBox(
       title: '生图',
       children: [
-        Text('画图是另一路：地址、模型、密钥都可能跟对话不是同一个服务商。',
-            style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
-        const SizedBox(height: 10),
         TextField(
           controller: _imgAddrCtrl,
           decoration: const InputDecoration(labelText: '地址', hintText: 'https://…/v1'),
           onChanged: (_) => _edit(() {}),
         ),
+        const SizedBox(height: 12),
+        // 顺序对齐 agent 模型配置：地址 → 密钥 → 模型
+        _inlineKey(key: 'image_key', has: _imgHasKey, s: s),
         const SizedBox(height: 12),
         _modelField(kind: '生图'),
         const SizedBox(height: 12),
@@ -626,15 +621,6 @@ class _ModelPageState extends State<ModelPage> {
           const SizedBox(height: 8),
           ListRow(label: '出图尺寸', value: _imgSize),
         ],
-        const SizedBox(height: 12),
-        // 生图自己的 key（image_key）也归这张卡：地址、模型、密钥一眼凑齐
-        _inlineKey(key: 'image_key', has: _imgHasKey, s: s),
-        const SizedBox(height: 8),
-        Text(
-            _imgHasFile
-                ? '尺寸和开关在「插件扩展」页；上面这把就是生图用的 image_key。'
-                : '这个人格还没有 网络梗库.yaml，生图配置存不了。',
-            style: TextStyle(fontSize: 12, height: 1.5, color: s.onSurfaceVariant)),
         const SizedBox(height: 12),
         _testButton('生图', s),
       ],
@@ -646,14 +632,14 @@ class _ModelPageState extends State<ModelPage> {
     return CardBox(
       title: '语音',
       children: [
-        Text('语音使用 OpenAI 兼容的模型 TTS。地址、模型、音色、风格、格式和开关都直接显示；只有 voice_key 保留掩码。',
-            style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
-        const SizedBox(height: 10),
         TextField(
           controller: _vcAddrCtrl,
           decoration: const InputDecoration(labelText: '地址', hintText: 'https://…/v1'),
           onChanged: (_) => _edit(() {}),
         ),
+        const SizedBox(height: 12),
+        // 顺序对齐 agent 模型配置：地址 → 密钥 → 模型
+        _inlineKey(key: 'voice_key', has: _vcHasKey, s: s),
         const SizedBox(height: 12),
         _modelField(kind: '语音'),
         const SizedBox(height: 12),
@@ -698,17 +684,6 @@ class _ModelPageState extends State<ModelPage> {
         ),
         const SizedBox(height: 4),
         ListRow(label: '协议', value: 'OpenAI 兼容（chat/audio）'),
-        const SizedBox(height: 8),
-        Text('启用语音、允许群聊等开关在「机器参数」页的「框架（机器自己的规矩）」里；'
-            '一个数只有一处，这里只管服务地址、模型与密钥。',
-            style: TextStyle(fontSize: 12, height: 1.5, color: s.onSurfaceVariant)),
-        const SizedBox(height: 12),
-        _inlineKey(key: 'voice_key', has: _vcHasKey, s: s),
-        const SizedBox(height: 8),
-        Text(
-            _vcHasFile ? '以上字段直接对应行为规则.yaml 的 框架.voice。voice_key 只显示掩码，留空＝不改。'
-                       : '这个人格还没有 行为规则.yaml，语音配置存不了。',
-            style: TextStyle(fontSize: 12, height: 1.5, color: s.onSurfaceVariant)),
         const SizedBox(height: 12),
         _testButton('语音', s),
       ],
@@ -724,8 +699,17 @@ class _ModelPageState extends State<ModelPage> {
         : '当前规则：当对话内容达到模型容量的 $pct% 时，自动压缩历史上下文。';
   }
 
-  /// 思考档位：大脑自己的推理开关，归这张服务商卡，不放在公用「参数」里。
-  /// 主对话 thinking 与判定类短调用 quick_thinking 两档各自独立。
+  /// 思考档位：大脑自己的推理强度，归这张服务商卡，不放在公用「参数」里。
+  /// 关 / low / medium / high / max，对齐 reasoning_effort；主对话 thinking 与
+  /// 判定类短调用 quick_thinking 两档各自独立。
+  List<ButtonSegment<String>> get _thinkSegments => const [
+        ButtonSegment(value: 'disabled', label: Text('关')),
+        ButtonSegment(value: 'low', label: Text('low')),
+        ButtonSegment(value: 'medium', label: Text('medium')),
+        ButtonSegment(value: 'high', label: Text('high')),
+        ButtonSegment(value: 'max', label: Text('max')),
+      ];
+
   Widget _thinkRow(ColorScheme s) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -737,11 +721,7 @@ class _ModelPageState extends State<ModelPage> {
                 style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
           ),
           Seg<String>(
-            segments: const [
-              ButtonSegment(value: 'auto', label: Text('auto')),
-              ButtonSegment(value: 'enabled', label: Text('on')),
-              ButtonSegment(value: 'disabled', label: Text('off')),
-            ],
+            segments: _thinkSegments,
             selected: {_thinking},
             onSelectionChanged: (v) => _edit(() => _thinking = v.first),
           ),
@@ -754,19 +734,11 @@ class _ModelPageState extends State<ModelPage> {
                 style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
           ),
           Seg<String>(
-            segments: const [
-              ButtonSegment(value: 'auto', label: Text('auto')),
-              ButtonSegment(value: 'enabled', label: Text('on')),
-              ButtonSegment(value: 'disabled', label: Text('off')),
-            ],
+            segments: _thinkSegments,
             selected: {_quickThinking},
             onSelectionChanged: (v) => _edit(() => _quickThinking = v.first),
           ),
         ]),
-        const SizedBox(height: 4),
-        Text('auto＝交给模型决定；on＝始终推理；off＝关掉推理。'
-            '判定类短调用建议 off，省时省额度。',
-            style: TextStyle(fontSize: 12, height: 1.4, color: s.onSurfaceVariant)),
       ],
     );
   }

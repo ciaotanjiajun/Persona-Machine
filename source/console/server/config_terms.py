@@ -629,10 +629,10 @@ _四字名 = {
     "生活现场.模式": ("预设", "model_judge"),
     "网络梗库.模式": ("预设", "model_judge"),
 
-    # ---- 模型：要不要思考 / 判定时要不要思考 | 见 核心/框架/对话大脑.py 的 _thinking_param ----
-    # 三个值：enabled / disabled / auto
-    "模型.thinking": ("auto", "enabled", "disabled"),
-    "模型.quick_thinking": ("auto", "enabled", "disabled"),
+    # ---- 模型：思考档位 / 判定时思考档位 | 见 核心/框架/对话大脑.py 的 _thinking_param ----
+    # disabled=关；low/medium/high/max=强度档（顶层 reasoning_effort）；auto/enabled 兼容旧值
+    "模型.thinking": ("disabled", "low", "medium", "high", "max"),
+    "模型.quick_thinking": ("disabled", "low", "medium", "high", "max"),
     "网络梗库.image.desc_thinking": ("disabled", "enabled", "auto"),
 
     # ---- 看图：描述详略 | 见 核心/框架/媒体处理.py：effort 是 OpenRouter/DeepSeek 的参数 ----

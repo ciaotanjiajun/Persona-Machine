@@ -574,7 +574,7 @@ def llm_chat(messages, max_tokens=None):
     }
     _th = _thinking_param(CFG["模型"].get("thinking", "auto"))
     if _th:
-        payload["thinking"] = _th
+        payload.update(_th)
     try:
         data = http_json(url, payload, key, timeout=CFG["模型"]["timeout"])
         _记用量(data, "chat")
@@ -594,17 +594,22 @@ def llm_chat(messages, max_tokens=None):
         return "（网络异常，暂时没问到模型接口，稍后再试）"
 
 def _thinking_param(mode):
-    """要不要关掉"思考"。
+    """思考档位：关 / low / medium / high / max（对齐 OpenAI reasoning_effort）。
 
     推理模型（带思考的那类）在中转站上会把 max_tokens 全用在推理上，
-    判定只要两个字的场景正文就是空的。支持 {"thinking":{"type":"disabled"}}。
+    判定只要两个字的场景正文就是空的。关掉用 {"thinking":{"type":"disabled"}}；
+    强度档除了 thinking 开关，还带顶层 reasoning_effort —— 官方 MiMo 实测
+    none/low/medium/high 合法、max 被归一到 high、xhigh/ultra 报 400。
+    返回要并入 payload 的补丁字典，调用方 payload.update(...)。
     """
     mode = str(mode or "auto").strip().lower()
-    if mode == "disabled":
-        return {"type": "disabled"}
+    if mode in ("disabled", "none", "off"):
+        return {"thinking": {"type": "disabled"}}
     if mode == "enabled":
-        return {"type": "enabled"}
-    return None
+        return {"thinking": {"type": "enabled"}}
+    if mode in ("low", "medium", "high", "max"):
+        return {"thinking": {"type": "enabled"}, "reasoning_effort": mode}
+    return {}
 
 
 def _name_fixed(text):
@@ -739,7 +744,7 @@ def llm_quick(prompt, max_tokens=8, temperature=0.2):
     }
     _th = _thinking_param(CFG["模型"].get("quick_thinking", "disabled"))
     if _th:
-        payload["thinking"] = _th
+        payload.update(_th)
     # 502/503/504/断连是中转站抖一下，过几秒就活 —— 主回复路径 _调模型带重试 早就在退避重试，
     # 这条判断路径以前一次失败就返回空（读空气拿到空 → 兜底「不接」），等于她一抖就装死。
     # 2026-12-05 用户：「我发消息都不回复」——81 次 llm_quick 失败里大半是 502。
@@ -1564,7 +1569,7 @@ def llm_raw(messages, tools=None):
     }
     _th = _thinking_param(CFG["模型"].get("thinking", "auto"))
     if _th:
-        payload["thinking"] = _th
+        payload.update(_th)
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
