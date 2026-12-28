@@ -144,6 +144,15 @@ class _ParamsPageState extends State<ParamsPage> {
 
   bool _isSwitch(Map fld) => '${fld['类型'] ?? ''}' == '开关';
 
+  /// 出话.gate_chance.<类> 只在对应 出话.gate.<类> 选「预设」时才露出来。
+  /// 选「模型判断」的那类没有概率可抽，收起来省得误调（2026-12-28 用户：「每类独立概率」）。
+  bool _visible(String file, Map fld) {
+    final path = '${fld['路径'] ?? ''}';
+    if (!path.startsWith('出话.gate_chance.')) return true;
+    final cls = path.substring('出话.gate_chance.'.length);
+    return (_dd['$file|出话.gate.$cls'] ?? '') == '预设';
+  }
+
   List<String> _options(Map fld) {
     final o = fld['选项'];
     return o is List ? [for (final x in o) '$x'] : const [];
@@ -204,6 +213,7 @@ class _ParamsPageState extends State<ParamsPage> {
     final order = <String>[];
     final groups = <String, List<Map<String, dynamic>>>{};
     for (final fld in fields) {
+      if (!_visible(name, fld)) continue;
       final path = '${fld['路径'] ?? ''}';
       final seg = path.contains('.') ? path.split('.').first : '顶层';
       (groups[seg] ??= []).add(fld);
@@ -323,6 +333,7 @@ class _ParamsPageState extends State<ParamsPage> {
       for (final raw2 in (file['字段'] as List? ?? [])) {
         final fld = (raw2 as Map).cast<String, dynamic>();
         if (fld['只读'] == true) continue;
+        if (!_visible(name, fld)) continue;
         final path = '${fld['路径'] ?? ''}';
         final key = '$name|$path';
         final old = _init[key] ?? '';

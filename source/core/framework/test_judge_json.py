@@ -203,6 +203,43 @@ def 测_空回包记为模型没回而不是格式错():
        "非空但不是 JSON 的回包仍要记原文：%r" % (记2,))
 
 
+def 测_判断提示词固定前缀在前():
+    """判断提示词必须「固定骨架在前、每轮动态在后」，否则前缀缓存吃不到。
+
+    中转站按前缀缓存，llm_quick 又是单条 user message；把每轮变的现场插在骨架
+    中间，前缀到第二行就断。这里对每类判断换两次动态输入，要求公共前缀占大头，
+    且动态内容落在末尾（2026-12-28 判断提示词优化）。
+    """
+    def 公共前缀(a, b):
+        i = 0
+        while i < min(len(a), len(b)) and a[i] == b[i]:
+            i += 1
+        return i
+
+    def 两次(名, f1, f2):
+        _, 记 = _用假脑('{"do": true, "reason": "ok", "msgs": [{"text": "好", "gap": 0}]}',
+                      lambda: (f1(), f2()))
+        是(len(记) == 2, "%s 调用了两次模型" % 名)
+        a, b = 记[0]["prompt"], 记[1]["prompt"]
+        n = 公共前缀(a, b)
+        是(n >= 0.7 * max(len(a), len(b)),
+           "%s 公共前缀应占 >=70%%，实测 %d/%d (%.1f%%)"
+           % (名, n, max(len(a), len(b)), n * 100.0 / max(len(a), 1)))
+
+    两次("should_reply",
+         lambda: M.should_reply("private", {"phase": "free", "mood": "normal", "activity": "发呆"}, "在吗"),
+         lambda: M.should_reply("private", {"phase": "busy", "mood": "tired", "activity": "写东西"}, "晚饭吃什么"))
+    两次("want_picture",
+         lambda: M.want_picture("今天路上看到一只橘猫"),
+         lambda: M.want_picture("这主管喜欢搞人"))
+    两次("delay_seconds",
+         lambda: M.delay_seconds("哈哈真的吗", "在吗", sit={"phase": "free", "mood": "normal"}),
+         lambda: M.delay_seconds("我晚点再说", "忙不忙", sit={"phase": "busy", "mood": "tired"}))
+    两次("拆条",
+         lambda: M.拆条("好家伙还整上门了呀"),
+         lambda: M.拆条("行吧明天见"))
+
+
 def main():
     for 名, 函数 in list(globals().items()):
         if 名.startswith("测_") and callable(函数):

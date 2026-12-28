@@ -85,12 +85,15 @@ def 测_插件模式切换():
 
 
 def 测_回复闸门两档与概率规则():
-    with 临时配置({"出话.gate.private": "预设", "出话.chance": 1.0}):
+    with 临时配置({"出话.gate.private": "预设",
+                   "出话.gate_chance.private": None, "出话.chance": 1.0}):
         是(R.reply_gate("private") == "预设", "出话闸门读到预设档")
         是(R.过闸("private") is True, "预设档 chance=1.0 必过")
-    with 临时配置({"出话.gate.private": "预设", "出话.chance": 0.0}):
+    with 临时配置({"出话.gate.private": "预设",
+                   "出话.gate_chance.private": None, "出话.chance": 0.0}):
         是(R.过闸("private") is False, "预设档 chance=0.0 必不过")
-    with 临时配置({"出话.gate.private": "预设", "出话.chance": 0.5}):
+    with 临时配置({"出话.gate.private": "预设",
+                   "出话.gate_chance.private": None, "出话.chance": 0.5}):
         random.seed(20261227)
         旧log = R.log
         R.log = lambda s: None
@@ -104,6 +107,30 @@ def 测_回复闸门两档与概率规则():
         是(R.过闸("private") is None, "模型判断档交给 AI 判断链（返回 None），不掷概率")
     with 临时配置({"出话.gate.private": "未知"}):
         是(R.reply_gate("private") == "预设", "出话闸门写错按预设（行为可预测）")
+
+
+def 测_每类独立概率():
+    # 各类各掷各的，互不串；没配的类回退 出话.chance
+    with 临时配置({"出话.gate.private": "预设", "出话.gate.group_at": "预设",
+                   "出话.gate_chance.private": 1.0,
+                   "出话.gate_chance.group_at": 0.0,
+                   "出话.gate_chance.poke": None,
+                   "出话.chance": 0.7}):
+        是(R.类概率("private") == 1.0, "私聊读自己那档概率")
+        是(R.类概率("group_at") == 0.0, "点名读自己那档概率")
+        是(R.类概率("poke") == 0.7, "未配的类回退兜底 chance")
+        是(R.过闸("private") is True, "private=1.0 必过")
+        是(R.过闸("group_at") is False, "group_at=0.0 必不过")
+    with 临时配置({"出话.gate.group_free": "预设",
+                   "出话.gate_chance.group_free": 0.25, "出话.chance": 1.0}):
+        random.seed(20261228)
+        旧log = R.log
+        R.log = lambda s: None
+        try:
+            过 = sum(1 for _ in range(2000) if R.过闸("group_free") is True)
+        finally:
+            R.log = 旧log
+        是(400 <= 过 <= 600, "插话独立概率 0.25 过闸率应接近 25%%，实测 %d/2000" % 过)
 
 
 def 测_插件行为随档位切换():

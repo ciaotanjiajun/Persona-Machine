@@ -9,10 +9,12 @@
 from core.framework.loose_json import 解析JSON对象
 from core.framework.runtime_state import log, persona_name
 
+# 判断提示词统一「固定骨架在前、每轮动态在后」：
+# 中转站按前缀缓存，llm_quick 又是单条 user message，所以只有从头开始的最长相同段
+# 才吃得到缓存。dynamic= 里装每轮会变的现场/输入，一律拼在最后；
+# 学习经验仍由 学习.learning_prompt 每轮动态取，不固化进静态段（插件是动态的）。
 ASK_WANT_PIC = (
-    "你刚写好一句话，准备发出去：\n"
-    "%s\n"
-    "\n"
+    "你刚写好一句话，准备发出去。\n"
     "要不要再配一张插画一起发？能想出画面（在某个地方、看见什么、手上拿着什么、心情特别）就配，\n"
     "纯吐槽一句、什么画面都没有就不用——配了也别是凑数的一张。"
 )
@@ -27,8 +29,12 @@ def _extract_json(text):
     return 解析JSON对象(text)
 
 
-def _query(instruction, format_hint, max_tokens=300):
-    """问模型要一个 JSON 结论；失败返回 None。"""
+def _query(instruction, format_hint, max_tokens=300, dynamic=""):
+    """问模型要一个 JSON 结论；失败返回 None。
+
+    instruction 是固定骨架（人设 + 规矩 + 输出契约），dynamic 是每轮会变的现场/输入，
+    拼在最后，别插进骨架中间——否则前缀到第一行就断，缓存命中率永远上不去。
+    """
     try:
         from core.framework.brain import llm_quick          # 延迟导入，避免循环
     except Exception:                             # noqa: BLE001
@@ -45,6 +51,8 @@ def _query(instruction, format_hint, max_tokens=300):
                 prompt = _lessons + "\n" + prompt
     except Exception:                       # noqa: BLE001
         pass
+    if dynamic:
+        prompt = prompt + "\n\n" + dynamic
     try:
         text = llm_quick(prompt, max_tokens=max_tokens, temperature=0.7)
     except Exception as e:                        # noqa: BLE001
@@ -63,7 +71,7 @@ def _query(instruction, format_hint, max_tokens=300):
     return data
 
 
-def ask(instruction, max_tokens=300):
+def ask(instruction, max_tokens=300, dynamic=""):
     """问模型一个"做不做"的问题；失败返回 None。
 
     max_tokens 300：do/reason/extra（配图画面的描述）常超过 120 token，
@@ -71,7 +79,7 @@ def ask(instruction, max_tokens=300):
     """
     return _query(instruction,
                   '{"do": true 或 false, "reason": "一句话", "extra": "可选"}',
-                  max_tokens)
+                  max_tokens, dynamic=dynamic)
 
 
 def should_reply(kind, sit, text, extra=""):
@@ -79,6 +87,7 @@ def should_reply(kind, sit, text, extra=""):
 
     这里只摆事实：她在干什么、忙不忙、心情如何、对方说了什么。
     "这时候该不该应声"是她自己的分寸，写在她攒下的经验里——不在代码里替她定调。
+    固定人设与问法在前，每轮变的现场/消息放 dynamic 末尾，前缀缓存才吃得到。
     """
     phase = sit.get("phase")
     scene = {"sleep": "你正睡着，被这条消息吵醒", "busy": "你正忙着手上的事",
@@ -87,13 +96,17 @@ def should_reply(kind, sit, text, extra=""):
     where = "群聊" if kind == "group" else "私聊"
     instruction = (
         "你是 %s，有点自恋、毒舌但心软的旅行魔女。\n"
-        "%s；心情 %s；手头在「%s」。\n"
-        "这是%s里刚收到的一条：%s\n%s\n"
+        "这是%s里刚收到的一条消息。要不要回，照你自己攒的经验拿分寸；\n"
         "问题：这条消息你现在要回吗？"
-        % (persona_name(), scene, sit.get("mood"), sit.get("activity") or "发呆",
-           where, str(text or "").replace("\n", " "), extra))
+        % (persona_name(), where))
+    dynamic = (
+        "%s；心情 %s；手头在「%s」。\n"
+        "消息：%s%s"
+        % (scene, sit.get("mood"), sit.get("activity") or "发呆",
+           str(text or "").replace("\n", " "),
+           ("\n" + str(extra)) if extra else ""))
 
-    data = ask(instruction, max_tokens=300)
+    data = ask(instruction, max_tokens=300, dynamic=dynamic)
     if not data or "do" not in data:
         return None, "模型不可用"
     decision = bool(data.get("do"))
@@ -127,9 +140,9 @@ def pick_index(question, count, tag=""):
     return idx
 
 
-def yes_no(instruction, tag=""):
+def yes_no(instruction, tag="", dynamic=""):
     """是非判断：模型说做就做，说不做就不做；模型没答返回 None（这次不做）。"""
-    data = ask(instruction, max_tokens=240)
+    data = ask(instruction, max_tokens=240, dynamic=dynamic)
     if not data or "do" not in data:
         log("[判断] %s → 模型没答" % (tag or "是非"))
         return None
@@ -145,7 +158,7 @@ def want_picture(text, tag="配图"):
     说说、主动开口都用这一处：值不值得配，她最清楚；掷概率就会"想配的没配上、
     随口一句却配了图"。
     """
-    return yes_no(ASK_WANT_PIC % (str(text or ""),), tag=tag)
+    return yes_no(ASK_WANT_PIC, dynamic=("你刚写好：「%s」" % str(text or "")), tag=tag)
 
 
 def delay_seconds(reply, incoming="", sit=None, cap=90.0, floor=0.4):
@@ -156,15 +169,17 @@ def delay_seconds(reply, incoming="", sit=None, cap=90.0, floor=0.4):
     sit = sit or situation()
     data = _query(
         "你是 %s，正在 QQ 上回消息。\n"
-        "对方发来：%s（%d 字）\n你要回：%s（%d 字）\n"
-        "你此刻%s，心情 %s。\n"
         "估算你读完再敲完需要多少秒。忙或懒就慢些，顺手就快些；"
         "别超过 %.0f 秒。"
-        % (persona_name(), str(incoming or ""), len(incoming or ""),
-           str(reply or ""), len(reply or ""),
-           {"sleep": "在睡觉", "busy": "正忙"}.get(sit.get("phase"), "闲着"),
-           sit.get("mood"), cap),
-        '{"delay": 秒数（数字）, "reason": "一句话"}', max_tokens=80)
+        % (persona_name(), cap),
+        '{"delay": 秒数（数字）, "reason": "一句话"}', max_tokens=80,
+        dynamic=(
+            "对方发来：%s（%d 字）\n你要回：%s（%d 字）\n"
+            "你此刻%s，心情 %s。"
+            % (str(incoming or ""), len(incoming or ""),
+               str(reply or ""), len(reply or ""),
+               {"sleep": "在睡觉", "busy": "正忙"}.get(sit.get("phase"), "闲着"),
+               sit.get("mood"))))
 
     wait = None
     if isinstance(data, dict) and isinstance(data.get("delay"), (int, float)):
@@ -193,10 +208,9 @@ def 拆条(text, cap=6.0):
         "每条给一个到下一条的间隔秒数（最后一条给 0）。\n"
         "拆条要求：按语义断句，一条一个意思，别把「好家伙，还整上门了」这种完整感叹硬拆；\n"
         "句尾重复堆叠的笑声（哈哈/哈哈哈/呜呜呜）去掉，单个语气词（呀/啦/吗）留着；\n"
-        "表情（😂）和问号感叹号保留。间隔别超过 %.0f 秒。\n"
-        "要发的回复：「%s」" % (6, cap, raw),
+        "表情（😂）和问号感叹号保留。间隔别超过 %.0f 秒。" % (6, cap),
         '{"msgs": [{"text": "这条内容", "gap": 到下一条的秒数}], "reason": "一句话"}',
-        max_tokens=800)
+        max_tokens=800, dynamic=("要发的回复：「%s」" % raw))
 
     msgs = data.get("msgs") if isinstance(data, dict) else None
     if not isinstance(msgs, list) or not msgs:

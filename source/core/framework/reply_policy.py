@@ -25,6 +25,7 @@ from core.framework.persona_prompt import rules_prompt
 # 旧模板第 2 个 %s 就是群聊、经验又追加在末尾，前缀每次都不一样 → 命中率永远 0%。
 # 改序后同样的文字，前缀稳定，中转站的前缀缓存才吃得到。
 #   TAIL 的 %s 位：1. ctx（群聊快照） 2. busy_note 3. self_note 4. pace_note 5. focus_note
+#   "现场提示：" 挪到 ctx 之前，紧跟经验块，也算进稳定前缀。
 ASK_INTERJECT_HEAD = (
     "这是 QQ 群的最近聊天，你在群里，叫伊蕾娜。\n"
     "\n"
@@ -42,9 +43,8 @@ ASK_INTERJECT_HEAD = (
 )
 ASK_INTERJECT_TAIL = (
     "\n"
-    "%s\n"
-    "\n"
     "现场提示：\n"
+    "%s\n"
     "%s"
     "%s"
     "%s"
@@ -171,7 +171,8 @@ def _just_spoke(gid):
 # 她说出去的话分几类，每类一颗开关（2026-11-26 用户：「所有的回复类型都加上这个设置」）。
 #   预设 / 模型判断 —— 两选一（2026-12-04 用户：「必回是什么，100% 概率不就是必回吗」，
 #   旧的「必回」就是「预设 + 概率 100%」的特例，去掉它，跟插件的 模式 一致）。
-#   预设     = 按 出话.chance 的概率掷（=1.0 就必回，=0.4 就 40%）
+#   预设     = 按 出话.gate_chance.<类> 的概率掷（=1.0 就必回，=0.4 就 40%；
+#              该类没配回退 出话.chance）
 #   模型判断 = 每次问模型
 回复类型名 = {"private": "私聊", "group_at": "群里点名", "group_at_soft": "群里认人",
               "group_free": "群里插话",
@@ -202,14 +203,22 @@ def 过闸(哪类):
     """
     档 = reply_gate(哪类)
     if 档 == "预设":
-        return chance_pass("%s这条" % 回复类型名.get(哪类, ""))
+        return chance_pass("%s这条" % 回复类型名.get(哪类, ""), 哪类=哪类)
     return None
 
 
-def chance_pass(where=""):
-    """预设档：按 出话.chance 的概率掷一次。=1.0 时每次都过（=旧的「必回」）。"""
-    概 = cfg_get("出话.chance")
-    概 = 1.0 if 概 is None else max(0.0, min(1.0, float(概)))
+def 类概率(哪类):
+    """预设档这一类用的概率：先看 出话.gate_chance.<类>，没配回退 出话.chance。"""
+    表 = cfg_get("出话.gate_chance")
+    概 = (表 or {}).get(哪类) if isinstance(表, dict) else None
+    if 概 is None:
+        概 = cfg_get("出话.chance")
+    return 1.0 if 概 is None else max(0.0, min(1.0, float(概)))
+
+
+def chance_pass(where="", 哪类=""):
+    """预设档：按这一类自己的概率掷一次。=1.0 时每次都过（=旧的「必回」）。"""
+    概 = 类概率(哪类)
     if 概 < 1.0 and random.random() >= 概:
         log("[节奏] %s没轮到（预设 %d%%），不回" % (where or "", round(概 * 100)))
         return False
@@ -282,8 +291,8 @@ def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
                        "他要是接着聊自己的事，你就不用接。\n")
     if hint:
         focus_note += str(hint).strip() + "\n"
-    focus_note += ("再强调一遍：先看清这条是谁说的、@ 的是谁、引用的是谁——"
-                   "@ 别人不是在叫你；别人互相聊得好好的你更别插。\n")
+    # 「@ 别人不是在叫你、别人聊得好好的别插」已写在 HEAD 固定前缀里，
+    # 以前每轮在 focus_note 末尾再抄一遍，白烧 token 还把动态尾巴拉长。
     # 静态块（说明+规矩+经验）固定在前，动态块（群聊快照、现场提示）全放在后：
     # 中转站按前缀缓存，这样每轮只有尾部在变，命中率才上得去
     _static = ASK_INTERJECT_HEAD % rules_prompt("group_tone", "unknown_slang")
