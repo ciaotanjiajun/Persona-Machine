@@ -382,8 +382,6 @@ class _ModelPageState extends State<ModelPage> {
         const SizedBox(height: 12),
         _voiceCard(s),
         const SizedBox(height: 12),
-        _keyCard(s),
-        const SizedBox(height: 12),
         CardBox(
           title: '参数',
           children: [
@@ -489,40 +487,6 @@ class _ModelPageState extends State<ModelPage> {
             ],
           ],
         ),
-      ],
-    );
-  }
-
-  /// 剩下的密钥卡：大脑/生图/语音三把已经并进各自的服务商卡，这里只留搜索这类。
-  /// 后端只回掩码（值字段已清空）——输入框留空＝不改，填了才往 /api/params 写。
-  Widget _keyCard(ColorScheme s) {
-    const moved = {'brain_key', 'image_key', 'voice_key'};
-    final rest = [
-      for (final f in _keyFields)
-        if (!moved.contains('${f['键'] ?? ''}')) f,
-    ];
-    if (rest.isEmpty) return const SizedBox.shrink();
-    final onlySearch = rest.length == 1 && '${rest.first['键'] ?? ''}' == 'search_key';
-    return CardBox(
-      title: onlySearch ? '搜索密钥' : '其他密钥',
-      children: [
-        Text(
-            onlySearch
-                ? '官方搜索/抓取用的 key，机器级、各人格共用；对话走中转站时可以先不填。留空＝不改。'
-                : '密钥是机器级的，各人格共用一份。留空＝不改；只写填过的字段。',
-            style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
-        const SizedBox(height: 10),
-        for (final f in rest) ...[
-          TextField(
-            controller: _keyCtrls['${f['路径'] ?? ''}'],
-            onChanged: (_) => _edit(() {}),
-            decoration: InputDecoration(
-              labelText: '${f['名'] ?? f['键'] ?? f['路径'] ?? ''}',
-              hintText: _keyHint(f),
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
       ],
     );
   }

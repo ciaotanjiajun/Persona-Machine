@@ -15,7 +15,6 @@ import os
 import sqlite3
 import random
 import threading
-from core.framework.secret import 取密钥
 from core.framework.runtime_state import CFG, STICKER_LAST, log, 机器根, _data_path, yaml_dump, yaml_load, AUTO_LIKE_HIST, GLOBAL, GROUP_RECENT, HELP_STATE, SESSIONS, SESS_LOCK, cfg_get, check_can_trigger, rules_prompt, set_active_lock, touch_qzone, TS_FMT
 from system import desktop_capability as gui
 from core.framework.command_parse import find_app, gui_action, gui_help, is_browser_intent, local_client_for
@@ -34,16 +33,13 @@ from core.framework.model_judge import want_picture as _want_picture
 
 #### ===== 网络搜索 ===== ####
 
-"""网络搜索与抓取：按 DeepSeek 官方 /v1/tools/search、/v1/tools/fetch 的规格实现。
+"""网络搜索与抓取：自建 B 站视频 + Bing，正文用 trafilatura 抽取。
 
     search(query, count, need_content, ori_question) -> [{title,url,snippet,summary,content}]
     fetch(url) -> 正文 Markdown
 
 query 里支持 site: / -site: / -词 / "精确短语" / lang:zh,en / after:2025 / before:2026-06-01，
 这些写法会原样带给搜索引擎（Bing 认 site: 和引号，lang 我们转成 setlang）。
-
-配了官方 key（数据/密钥配置.yaml 的 search_key）就走官方接口；
-没配就自建：B 站视频 + Bing，正文用 trafilatura 抽取。
 """
 
 
@@ -86,58 +82,14 @@ def _extract(html, max_chars=4000):
 
 
 def fetch(url, timeout=25, max_chars=4000):
-    """抓一个网页，返回 Markdown 正文。配了官方 key 就走官方 /v1/tools/fetch。"""
+    """抓一个网页，返回 Markdown 正文（自建抓取）。"""
     u = str(url or "").strip()
     if not u.startswith("http"):
         return ""
-    if 取密钥("搜索"):
-        try:
-            req = urllib.request.Request(
-                "https://api.deepseek.com/v1/tools/fetch",
-                data=json.dumps({"url": u}).encode("utf-8"),
-                headers={"Content-Type": "application/json",
-                         "Authorization": "Bearer " + 取密钥("搜索")})
-            with urllib.request.urlopen(req, timeout=max(timeout, 20)) as r:
-                doc = json.loads(r.read().decode("utf-8", "replace"))
-        except Exception as e:                        # noqa: BLE001
-            log("[抓取] 官方接口失败：%s" % e)
-            return ""
-        return str((doc or {}).get("content") or "").strip()[:max_chars]
     return _extract(_get(u, timeout=timeout), max_chars=max_chars)
 
 
 #### 搜索 ####
-
-def _official_search(q, count, need_content, ori_question, timeout=20):
-    key = 取密钥("搜索")
-    if not key:
-        return []
-    payload = {"query": q[:128], "count": max(1, min(50, int(count or 5))),
-               "need_content": bool(need_content)}
-    if ori_question:
-        payload["ori_question"] = str(ori_question)[:128]
-    try:
-        req = urllib.request.Request(
-            "https://api.deepseek.com/v1/tools/search",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json",
-                     "Authorization": "Bearer " + key})
-        with urllib.request.urlopen(req, timeout=max(timeout, 20)) as r:
-            doc = json.loads(r.read().decode("utf-8", "replace"))
-    except Exception as e:                            # noqa: BLE001
-        log("[搜索] 官方接口失败：%s" % e)
-        return []
-    rows = []
-    for it in (doc.get("results") or []):
-        if not isinstance(it, dict):
-            continue
-        rows.append({"title": " ".join(str(it.get("title") or "").split()),
-                     "url": str(it.get("url") or ""),
-                     "snippet": " ".join(str(it.get("snippet") or "").split()),
-                     "summary": " ".join(str(it.get("summary") or "").split()),
-                     "content": str(it.get("content") or "")})
-    return rows
-
 
 def _parse_ops(q):
     """把 lang: 这种我们得自己处理的语法挑出来，其余原样留给搜索引擎。"""
@@ -235,15 +187,10 @@ def search(query, count=5, need_content=False, ori_question="", timeout=12):
     hit = _CACHE.get(ck)
     if hit and time.time() - hit[0] < CACHE_TTL:
         return hit[1]
-    if 取密钥("搜索"):
-        rows = _official_search(q, count, need_content, ori_question, timeout)
-        src = "官方"
-    else:
-        rows = _local_search(q, count, need_content, timeout)
-        src = "自建"
+    rows = _local_search(q, count, need_content, timeout)
     if rows:
         _CACHE[ck] = (time.time(), rows)
-        log("[搜索] %s → %d 条（%s）" % (q, len(rows), src))
+        log("[搜索] %s → %d 条" % (q, len(rows)))
     return rows
 
 

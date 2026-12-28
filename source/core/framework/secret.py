@@ -3,10 +3,10 @@
 """密钥钩子 —— 需要密钥的功能按名字取，不用管密钥存哪。
 
 from __future__ import annotations
-以前散着：生图的在 image_gen.api_key、搜索的在 search_key、对话的在
+以前散着：生图的在 image_gen.api_key、语音的在 框架.voice.api_key、对话的在
 模型.api_key，每处各记各的 CFG 路径，新插件想用一把 key 还得翻源码找它塞哪了。
 
-这里收口成一把钩子 `取密钥(名)`：按功能名（生图 / 搜索 / 对话 / 自定义）取，
+这里收口成一把钩子 `取密钥(名)`：按功能名（生图 / 语音 / 对话 / 自定义）取，
 底层认的是 CFG 里那几个字段。功能和插件只认名字，不认它存哪 ——
 以后密钥搬到哪儿、加了哪把新 key，只改这张表，用的人不用动。
 
@@ -15,7 +15,7 @@ from __future__ import annotations
     key = 取密钥("生图")          # 没配返回空串
 
 用法（插件侧，走 API 门面）：
-    self.API.密钥("搜索")          # 同一把钩子
+    self.API.密钥("生图")          # 同一把钩子
 
 自定义密钥：在 数据/密钥配置.yaml 里加一个字段（如 my_key: 'xxx'），
 按名 取密钥("my_key") 就能取到，不用改这张表。
@@ -27,7 +27,6 @@ from __future__ import annotations
 字段表 = {
     "对话": "模型.api_key",
     "生图": "image_gen.api_key",
-    "搜索": "search_key",
     "语音": "框架.voice.api_key",
 }
 

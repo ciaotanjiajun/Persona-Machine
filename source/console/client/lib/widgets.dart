@@ -543,14 +543,23 @@ class EventRow extends StatelessWidget {
   }
 }
 
-/// 单选筛选片 —— 官方 ChoiceChip（主题 chipTheme 统一压紧密度与配色）。
-/// 单选筛选片 —— 自绘 Pill，选中态用 secondaryContainer 区分。
+/// 单选筛选片 —— 独立使用时是一颗自绘 Pill（选中 secondaryContainer）。
+/// 放进 FilterRow 时交给 _CapBar，选中态由那颗共享滑块绘制。
+///
+/// 不用官方 ChoiceChip：Web CanvasKit 下中文 label 宽度度量偏窄约一个汉字，
+/// 底色胶囊裁切、文字溢出并与相邻胶囊错位（见 Pill 注释）。
 class Choice extends StatelessWidget {
   const Choice(this.text, {super.key, required this.selected, this.onTap});
 
   final String text;
   final bool selected;
   final VoidCallback? onTap;
+
+  _CapEntry _entry() => _CapEntry(
+        label: Text(text),
+        selected: selected,
+        onTap: onTap,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -572,10 +581,7 @@ class Choice extends StatelessWidget {
   }
 }
 
-/// 筛选行：左边组名 + 右边官方 ChoiceChip 横排，窄屏横向滚动不折行不溢出。
-///
-/// 组名定宽与旧版一致（2.6 × 13），选项用 SingleChildScrollView 承载 ——
-/// 官方 Chip 没有共享滑块，选中态由 ChoiceChip 自己按主题 secondaryContainer 呈现。
+/// 筛选行：左边组名 + 右边一条胶囊导航栏（共享滑块），窄屏横向滚动不折行不溢出。
 class FilterRow extends StatelessWidget {
   const FilterRow({super.key, required this.label, required this.children});
 
@@ -584,6 +590,10 @@ class FilterRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final entries = [
+      for (final c in children)
+        if (c is Choice) c._entry(),
+    ];
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(children: [
@@ -596,13 +606,20 @@ class FilterRow extends StatelessWidget {
                   color: Theme.of(context).colorScheme.onSurfaceVariant)),
         ),
         const SizedBox(width: 8),
-        Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final c in children) ...[c, const SizedBox(width: 6)],
-              ],
+        // 导航栏宽度跟内容走（有多少项就多宽），一律顶左对齐，各行左边缘钉在同一竖线上。
+        Flexible(
+          fit: FlexFit.loose,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: entries.length == children.length
+                  ? _CapBar(entries: entries)
+                  : Row(
+                      children: [
+                        for (final c in children) ...[c, const SizedBox(width: 6)],
+                      ],
+                    ),
             ),
           ),
         ),
@@ -611,8 +628,7 @@ class FilterRow extends StatelessWidget {
   }
 }
 
-/// 分段选择 —— 官方 `SegmentedButton<T>`，直接透传 ButtonSegment 与选中集合。
-/// 主题 segmentedButtonTheme 统一胶囊形状与压紧密度。
+/// 分段选择 —— 走同一条胶囊导航栏（共享滑块），外观与筛选行一致。
 class Seg<T> extends StatelessWidget {
   const Seg({
     super.key,
@@ -627,15 +643,194 @@ class Seg<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SegmentedButton<T>(
-      segments: segments,
-      selected: selected,
-      // 官方 SegmentedButton 点已选项会回调空集合；单选语义下忽略，避免调用方 v.first 抛异常。
-      onSelectionChanged: (v) {
-        if (v.isEmpty) return;
-        onSelectionChanged(v);
-      },
-      showSelectedIcon: false,
+    return _CapBar(
+      entries: [
+        for (final seg in segments)
+          _CapEntry(
+            label: seg.label ?? Text('${seg.value}'),
+            selected: selected.contains(seg.value),
+            // 单选语义下忽略空集合，避免调用方 v.first 抛异常。
+            onTap: () => onSelectionChanged({seg.value}),
+          ),
+      ],
+    );
+  }
+}
+
+/// 胶囊导航栏里的一条选项数据。
+class _CapEntry {
+  const _CapEntry({required this.label, required this.selected, this.onTap});
+  final Widget label;
+  final bool selected;
+  final VoidCallback? onTap;
+}
+
+/// 胶囊导航栏 | 一条胶囊外框包住整排选项，当前项是框里的一颗共享滑块。
+///
+/// 官方库没有等价物：SegmentedButton 是各段各自高亮、没有跨选项滑动的滑块；
+/// NavigationBar 的 NavigationIndicator 只服务页面级等宽导航，套不到可变宽中文筛选行。
+/// 所以保留自绘（官方确无等价能力），切换时滑块从旧项平滑滑到新项，不是各自淡入淡出。
+///
+/// Web 字体异步加载，首帧按回退字体量出的宽度偏窄会让滑块错位；故首帧后与字体
+/// 稳定后再补量一次选中项的实际位置，滑块始终贴合文字。
+class _CapBar extends StatefulWidget {
+  const _CapBar({super.key, required this.entries});
+  final List<_CapEntry> entries;
+
+  @override
+  State<_CapBar> createState() => _CapBarState();
+}
+
+class _CapBarState extends State<_CapBar> {
+  final _stackKey = GlobalKey();
+  final _itemKeys = <GlobalKey>[];
+  double? _left;
+  double? _width;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncKeys();
+    _scheduleMeasure();
+    Future<void>.delayed(const Duration(milliseconds: 350), () {
+      if (mounted) _measure();
+    });
+  }
+
+  @override
+  void didUpdateWidget(_CapBar old) {
+    super.didUpdateWidget(old);
+    if (old.entries.length != widget.entries.length) _syncKeys();
+    _scheduleMeasure();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scheduleMeasure();
+  }
+
+  void _syncKeys() {
+    _itemKeys
+      ..clear()
+      ..addAll(List.generate(widget.entries.length, (_) => GlobalKey()));
+  }
+
+  void _scheduleMeasure() {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+  }
+
+  void _measure() {
+    if (!mounted) return;
+    final idx = widget.entries.indexWhere((e) => e.selected);
+    if (idx < 0 || idx >= _itemKeys.length) return;
+    final stackCtx = _stackKey.currentContext;
+    final itemCtx = _itemKeys[idx].currentContext;
+    if (stackCtx == null || itemCtx == null) return;
+    final outer = stackCtx.findRenderObject() as RenderBox?;
+    final inner = itemCtx.findRenderObject() as RenderBox?;
+    if (outer == null || inner == null || !outer.hasSize || !inner.hasSize) return;
+    final pos = inner.localToGlobal(Offset.zero, ancestor: outer);
+    if (pos.dx != _left || inner.size.width != _width) {
+      setState(() {
+        _left = pos.dx;
+        _width = inner.size.width;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    return ConstrainedBox(
+      constraints: const BoxConstraints.tightFor(height: 32),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        decoration: BoxDecoration(
+          color: s.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(Shape.pill),
+          border: Border.all(color: s.outlineVariant),
+        ),
+        child: Stack(
+          key: _stackKey,
+          children: [
+            if (_left != null && _width != null)
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                left: _left!,
+                top: 0,
+                width: _width!,
+                height: 26,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  decoration: BoxDecoration(
+                    color: s.secondaryContainer,
+                    borderRadius: BorderRadius.circular(Shape.pill),
+                  ),
+                ),
+              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < widget.entries.length; i++)
+                  KeyedSubtree(
+                    key: _itemKeys[i],
+                    child: _CapItem(
+                      label: widget.entries[i].label,
+                      selected: widget.entries[i].selected,
+                      onTap: widget.entries[i].onTap,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 胶囊导航栏里的一项：只画文字，实底由 _CapBar 底层那颗共享滑块统一绘制。
+class _CapItem extends StatelessWidget {
+  const _CapItem({
+    super.key,
+    required this.label,
+    required this.selected,
+    this.onTap,
+  });
+
+  final Widget label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    const dur = Duration(milliseconds: 220);
+    // 用 GestureDetector + AnimatedContainer，不用 Material/InkWell —— InkWell 的
+    // 点按热区会把整颗顶高、连带把胶囊外框撑大，跟左边组名对不齐。
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: AnimatedContainer(
+        duration: dur,
+        curve: Curves.easeOutCubic,
+        height: 26,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        alignment: Alignment.center,
+        child: AnimatedDefaultTextStyle(
+          duration: dur,
+          curve: Curves.easeOutCubic,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            color: selected ? s.onSecondaryContainer : s.onSurfaceVariant,
+          ),
+          child: label,
+        ),
+      ),
     );
   }
 }

@@ -64,7 +64,6 @@
     # 密钥
     "brain_key": "对话模型密钥",
     "image_key": "生图密钥",
-    "search_key": "搜索密钥",
     "voice_key": "语音模型密钥",
     "bilibili_sessdata": "B 站登录态",
     # 人设卡
@@ -573,7 +572,7 @@ _四字名 = {
     "plan_minutes": "规划间隔 分钟", "steps": "步数", "max_steps": "步数上限",
     "min_steps": "步数下限", "confirm_ttl": "确认有效期 秒",
     "bilibili_sessdata": "B 站登录态", "brain_key": "对话模型密钥",
-    "image_key": "生图密钥", "search_key": "搜索密钥", "voice_key": "语音模型密钥",
+    "image_key": "生图密钥", "voice_key": "语音模型密钥",
 }
 
 # ---------------------------------------------------------------- 分组（<details> 标题）

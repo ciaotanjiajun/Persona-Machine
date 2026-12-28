@@ -143,7 +143,6 @@ def read_secrets(path):
     每个用途一个字段：
         brain_key: Bot脑子，对话、判断、读图、日程、记忆提炼
         image_key: Bot生图，绘图
-        search_key: 官方搜索/抓取
         voice_key: 语音合成（行为规则.yaml 的 框架.voice，OpenAI 兼容模型 TTS）
     """
     out = {}
@@ -180,12 +179,6 @@ def merge(layers, secrets, network):
     img_key = sec.get("image_key") or ""
     if img_key:
         cfg.setdefault("image_gen", {})["api_key"] = str(img_key)
-
-    # 官方搜索/抓取 key：对话走中转站时可以不填；填了搜索就只走
-    # api.deepseek.com 的 /v1/tools/search 与 /v1/tools/fetch。
-    search_key = sec.get("search_key") or ""
-    if search_key:
-        cfg["search_key"] = str(search_key).strip()
 
     # 语音合成 key：统一落在框架.voice.api_key，tts_say 从框架.voice读取。
     voice_key = sec.get("voice_key") or ""

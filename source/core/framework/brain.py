@@ -461,11 +461,7 @@ def status_text():
             % (h, m, today_n, total, CFG["模型"]["model"]))
 
 def web_search(query, top=3, timeout=12):
-    """搜网页：配了官方 key 走官方接口，否则自建（B站 + Bing + DDG）。返回 [(标题, 摘要)]。
-
-    实现在 核心/网络搜索.py —— 那边照官方 /v1/tools/search 的规格做的，
-    中转站上不了官方接口时自己抓，接口和字段都对齐，换 key 不用改调用方。
-    """
+    """搜网页：自建（B站 + Bing + DDG）。返回 [(标题, 摘要)]。"""
     try:
         from core.framework.capability import 取能力
         _search = 取能力("网络.search")
@@ -480,7 +476,7 @@ def web_search(query, top=3, timeout=12):
 
 
 def web_fetch(url, timeout=30):
-    """抓一个网页的正文（Markdown）。配了官方 key 走 /v1/tools/fetch。"""
+    """抓一个网页的正文（Markdown，自建抓取）。"""
     try:
         from core.framework.capability import 取能力
         _fetch = 取能力("网络.fetch")
