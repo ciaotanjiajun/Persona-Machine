@@ -35,11 +35,13 @@ class _ModelPageState extends State<ModelPage> {
   final _addrCtrl = TextEditingController();
   final _maxCtrl = TextEditingController();
   final _ctxCtrl = TextEditingController();
-  final _grpCtrl = TextEditingController();
-  final _hisCtrl = TextEditingController();
   String _model = '';
   double _temp = 0.8;
   String _thinking = 'auto';
+  // 压缩触发阈值：按比例 = 窗口 × warn_ratio（budget_chars 跟着窗口走）；
+  // 固定词元 = budget_chars 绝对值、warn_ratio=1.0。_budgetChars 空表示按比例模式。
+  double _warnRatio = 0.8;
+  String _budgetChars = '';
 
   // 存盘用的真路径（模型配置.yaml 里的键：服务商回「地址键/模型键」，其余从字段表里认）
   String _addrKey = '模型.base_url';
@@ -47,8 +49,8 @@ class _ModelPageState extends State<ModelPage> {
   String _tempPath = '模型.temperature';
   String _maxPath = '模型.max_tokens';
   String _ctxPath = 'context_window_tokens';
-  String _grpPath = 'context_group_chars';
-  String _hisPath = 'context_history_chars';
+  String _warnRatioPath = 'context_warn_ratio';
+  String _budgetCharsPath = 'context_budget_chars';
   String _thinkPath = '模型.thinking';
 
   // 拉到手的原值：改没改跟它比，只把动过的发上去
@@ -57,8 +59,8 @@ class _ModelPageState extends State<ModelPage> {
   String _initTemp = '0.8';
   String _initMax = '';
   String _initCtx = '';
-  String _initGrp = '';
-  String _initHis = '';
+  String _initWarnRatio = '0.8';
+  String _initBudgetChars = '';
   String _initThink = 'auto';
 
   // 模型下拉候选（GET /api/model/models，点「拉取」才去拉）
@@ -118,10 +120,10 @@ class _ModelPageState extends State<ModelPage> {
   List<Map<String, dynamic>> _keyFields = [];
   final Map<String, TextEditingController> _keyCtrls = {};
 
-  // 试连通的结果（StatusPill + 一句话）
-  bool _testing = false;
-  String _testLevel = '';
-  String _testText = '';
+  // 试连通的结果：三张服务商卡各测各的，按「大脑/生图/语音」分开记，互不串台
+  String _testingKind = '';
+  final Map<String, String> _testLevel = {};
+  final Map<String, String> _testText = {};
 
   @override
   void initState() {
@@ -143,8 +145,6 @@ class _ModelPageState extends State<ModelPage> {
     _vcMaxPerDayCtrl.dispose();
     _maxCtrl.dispose();
     _ctxCtrl.dispose();
-    _grpCtrl.dispose();
-    _hisCtrl.dispose();
     for (final c in _keyCtrls.values) {
       c.dispose();
     }
@@ -182,8 +182,9 @@ class _ModelPageState extends State<ModelPage> {
       _models = [];
       _imgModels = [];
       _vcModels = [];
-      _testText = '';
-      _testLevel = '';
+      _testingKind = '';
+      _testText.clear();
+      _testLevel.clear();
       for (final c in _keyCtrls.values) {
         c.dispose();
       }
@@ -211,8 +212,8 @@ class _ModelPageState extends State<ModelPage> {
     _tempPath = _findPath(fields, 'temperature', _tempPath);
     _maxPath = _findPath(fields, 'max_tokens', _maxPath);
     _ctxPath = _findPath(fields, 'context_window_tokens', _ctxPath);
-    _grpPath = _findPath(fields, 'context_group_chars', _grpPath);
-    _hisPath = _findPath(fields, 'context_history_chars', _hisPath);
+    _warnRatioPath = _findPath(fields, 'context_warn_ratio', _warnRatioPath);
+    _budgetCharsPath = _findPath(fields, 'context_budget_chars', _budgetCharsPath);
     _thinkPath = _findPath(fields, 'thinking', _thinkPath);
 
     // 上下文那段在「模型」段外，摘要里是空的 —— 以字段表里的真值为准
@@ -222,24 +223,29 @@ class _ModelPageState extends State<ModelPage> {
     final maxS = _fieldVal(fields, _maxPath) ?? '${sum['回复上限'] ?? ''}';
     final ctxS = _fieldVal(fields, _ctxPath) ?? '${sum['上下文'] ?? ''}';
     final thinkS = _fieldVal(fields, _thinkPath) ?? '${sum['思考'] ?? ''}';
-    final grpS = _fieldVal(fields, _grpPath) ?? '';
-    final hisS = _fieldVal(fields, _hisPath) ?? '';
+    final warnS = _fieldVal(fields, _warnRatioPath) ?? '0.8';
+    final budgetS = _fieldVal(fields, _budgetCharsPath) ?? '';
+    final wr = (double.tryParse(warnS.trim()) ?? 0.8).clamp(0.05, 1.0);
+    // 固定词元：warn_ratio=1.0 且 budget_chars ≠ 窗口；否则按比例
+    final isFixed = wr >= 0.999 &&
+        budgetS.trim().isNotEmpty &&
+        budgetS.trim() != ctxS.trim();
 
     _setText(_addrCtrl, addr);
     _setText(_maxCtrl, maxS);
     _setText(_ctxCtrl, ctxS);
-    _setText(_grpCtrl, grpS);
-    _setText(_hisCtrl, hisS);
     _model = model;
     _temp = double.tryParse(tempS) ?? 0.8;
     _thinking = _normThink(thinkS);
+    _warnRatio = isFixed ? 0.8 : wr;
+    _budgetChars = isFixed ? budgetS.trim() : '';
     _initAddr = addr;
     _initModel = model;
     _initTemp = _fmtTemp(_temp);
     _initMax = maxS.trim();
     _initCtx = ctxS.trim();
-    _initGrp = grpS.trim();
-    _initHis = hisS.trim();
+    _initWarnRatio = warnS.trim();
+    _initBudgetChars = budgetS.trim();
     _initThink = _normThink(thinkS);
     // 密钥字段：后端不回真值（只给掩码），框里从来是空 → 留空＝不改
     _keyFields = keyFields;
@@ -329,6 +335,11 @@ class _ModelPageState extends State<ModelPage> {
   /// 滑杆值写成短数字：0.8 → 0.8、1 → 1.0（跟文件里的写法对得上）
   String _fmtTemp(double v) => ((v * 10).round() / 10).toString();
 
+  /// 压缩比例写成 0.8 这种（两位小数内，1.0 保留成 1.0）
+  String _fmtRatio(double v) => (v * 100).round() == 100
+      ? '1.0'
+      : ((v * 100).round() / 100).toString();
+
   void _edit(void Function() fn) {
     setState(() {
       fn();
@@ -375,6 +386,8 @@ class _ModelPageState extends State<ModelPage> {
             const SizedBox(height: 12),
             // 这把 key 是大脑自己的：跟地址、模型放一块，别让人去下面另一张卡里找
             _inlineKey(key: 'brain_key', has: hasKey, s: s),
+            const SizedBox(height: 12),
+            _testButton('大脑', s),
           ],
         ),
         const SizedBox(height: 12),
@@ -422,28 +435,12 @@ class _ModelPageState extends State<ModelPage> {
             const SizedBox(height: 12),
             TextField(
               controller: _ctxCtrl,
-              decoration: const InputDecoration(labelText: '上下文', hintText: '留空不改'),
+              decoration: const InputDecoration(labelText: '上下文上限', hintText: '模型容量，留空不改'),
               keyboardType: TextInputType.number,
               onChanged: (_) => _edit(() {}),
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: _grpCtrl,
-              decoration: const InputDecoration(
-                  labelText: '群聊预算',
-                  hintText: '群近况最多多少字，留空不限'),
-              keyboardType: TextInputType.number,
-              onChanged: (_) => _edit(() {}),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _hisCtrl,
-              decoration: const InputDecoration(
-                  labelText: '历史预算',
-                  hintText: '会话历史最多多少字，留空不限'),
-              keyboardType: TextInputType.number,
-              onChanged: (_) => _edit(() {}),
-            ),
+            _compressRuleRow(s),
             const SizedBox(height: 16),
             Row(
               children: [
@@ -463,28 +460,6 @@ class _ModelPageState extends State<ModelPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.tonal(
-                onPressed: _testing ? null : _test,
-                child: Text(_testing ? '测试中…' : '测试连接'),
-              ),
-            ),
-            if (_testText.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  StatusPill(_testLevel == 'on' ? '通了' : '没通', level: _testLevel),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(_testText,
-                        style: TextStyle(fontSize: 13, height: 1.5, color: s.onSurfaceVariant)),
-                  ),
-                ],
-              ),
-            ],
           ],
         ),
       ],
@@ -665,6 +640,8 @@ class _ModelPageState extends State<ModelPage> {
                 ? '尺寸和开关在「插件扩展」页；上面这把就是生图用的 image_key。'
                 : '这个人格还没有 网络梗库.yaml，生图配置存不了。',
             style: TextStyle(fontSize: 12, height: 1.5, color: s.onSurfaceVariant)),
+        const SizedBox(height: 12),
+        _testButton('生图', s),
       ],
     );
   }
@@ -737,27 +714,207 @@ class _ModelPageState extends State<ModelPage> {
             _vcHasFile ? '以上字段直接对应行为规则.yaml 的 框架.voice。voice_key 只显示掩码，留空＝不改。'
                        : '这个人格还没有 行为规则.yaml，语音配置存不了。',
             style: TextStyle(fontSize: 12, height: 1.5, color: s.onSurfaceVariant)),
+        const SizedBox(height: 12),
+        _testButton('语音', s),
       ],
     );
   }
 
-  Future<void> _test() async {
-    setState(() => _testing = true);
+  /// 上下文满了按记忆规则一起压缩 —— 不分群聊/私聊/历史各设一道闸，
+  /// 只留一个「压缩触发阈值」：按比例（模型容量的 80%）或固定词元。
+  String _compressRuleText() {
+    final pct = (_warnRatio * 100).round();
+    return _budgetChars.isNotEmpty
+        ? '当前规则：当对话内容达到 $_budgetChars 字时，自动压缩历史上下文。'
+        : '当前规则：当对话内容达到模型容量的 $pct% 时，自动压缩历史上下文。';
+  }
+
+  Widget _compressRuleRow(ColorScheme s) {
+    return InkWell(
+      onTap: () => _editCompressRule(s),
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('压缩触发阈值',
+                    style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+                const SizedBox(height: 3),
+                Text(_compressRuleText(),
+                    style: TextStyle(fontSize: 12, height: 1.4, color: s.onSurfaceVariant)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Icon(Icons.chevron_right, size: 18, color: s.onSurfaceVariant),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _editCompressRule(ColorScheme s) async {
+    var mode = _budgetChars.isNotEmpty ? 'fixed' : 'ratio';
+    final pctCtrl = TextEditingController(text: '${(_warnRatio * 100).round()}');
+    final fixedCtrl = TextEditingController(text: _budgetChars);
+    String describe() {
+      if (mode == 'fixed') {
+        final n = fixedCtrl.text.trim();
+        return '当前规则：当对话内容达到 ${n.isEmpty ? '?' : n} 字时，自动压缩历史上下文。';
+      }
+      final p = pctCtrl.text.trim();
+      return '当前规则：当对话内容达到模型容量的 ${p.isEmpty ? '?' : p}% 时，自动压缩历史上下文。';
+    }
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
+        return AlertDialog(
+          title: Row(children: [
+            const Text('压缩触发阈值'),
+            const SizedBox(width: 6),
+            Tooltip(
+              message: '上下文是公用的，满了之后按记忆规则一起压缩，不按群聊/私聊分开设。',
+              child: Icon(Icons.info_outline, size: 18, color: s.onSurfaceVariant),
+            ),
+          ]),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Seg<String>(
+                segments: const [
+                  ButtonSegment(value: 'ratio', label: Text('按比例（%）')),
+                  ButtonSegment(value: 'fixed', label: Text('固定词元')),
+                ],
+                selected: {mode},
+                onSelectionChanged: (v) => setS(() => mode = v.first),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: mode == 'fixed' ? fixedCtrl : pctCtrl,
+                decoration: InputDecoration(
+                  labelText: mode == 'fixed' ? '词元数' : '比例',
+                  suffixText: mode == 'fixed' ? '字' : '%',
+                ),
+                keyboardType: TextInputType.number,
+                onChanged: (_) => setS(() {}),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: s.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(children: [
+                  Icon(Icons.lightbulb_outline, size: 16, color: s.onSurfaceVariant),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(describe(),
+                        style: TextStyle(fontSize: 12, height: 1.4, color: s.onSurfaceVariant)),
+                  ),
+                ]),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('取消')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('保存')),
+          ],
+        );
+      }),
+    );
+    if (ok != true || !mounted) return;
+    _edit(() {
+      if (mode == 'ratio') {
+        final p = double.tryParse(pctCtrl.text.trim()) ?? 80;
+        _warnRatio = (p / 100).clamp(0.05, 1.0);
+        _budgetChars = '';
+      } else {
+        _budgetChars = fixedCtrl.text.trim();
+        // 固定词元就是绝对压缩线，不再按比例打折（enforce_cap 是 budget × warn_ratio）
+        _warnRatio = 1.0;
+      }
+    });
+  }
+
+  /// 每张服务商卡各自的「测试连接」：地址/模型/密钥取这张卡当前的值（没保存也能先试），
+  /// 结果单独记在这一类下，三张卡互不串台。
+  Widget _testButton(String kind, ColorScheme s) {
+    final busy = _testingKind == kind;
+    final txt = _testText[kind] ?? '';
+    final lv = _testLevel[kind] ?? '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.tonal(
+            onPressed: busy ? null : () => _test(kind),
+            child: Text(busy ? '测试中…' : '测试连接'),
+          ),
+        ),
+        if (txt.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              StatusPill(lv == 'on' ? '通了' : '没通', level: lv),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(txt,
+                    style: TextStyle(fontSize: 13, height: 1.5, color: s.onSurfaceVariant)),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _test(String kind) async {
+    // 三张卡各自的地址/模型/密钥，页面没保存的值也一并带过去先试
+    final addr = kind == '生图'
+        ? _imgAddrCtrl.text.trim()
+        : (kind == '语音' ? _vcAddrCtrl.text.trim() : _addrCtrl.text.trim());
+    final model = kind == '生图' ? _imgModel : (kind == '语音' ? _vcModel : _model);
+    final keyName = kind == '生图'
+        ? 'image_key'
+        : (kind == '语音' ? 'voice_key' : 'brain_key');
+    final key = (_keyCtrls[keyName]?.text ?? '').trim();
+    setState(() => _testingKind = kind);
     final r = await ConsoleApi.testModel({
       '人格': _persona,
-      '址': _addrCtrl.text.trim(),
-      '模型': _model,
+      '类': kind,
+      '址': addr,
+      '模型': model,
+      '密钥': key,
     });
     if (!mounted) return;
     setState(() {
-      _testing = false;
+      _testingKind = '';
       if (r['ok'] == true) {
-        _testLevel = 'on';
-        _testText = '用时 ${r['用时'] ?? '?'} 秒，她回了「${r['回话'] ?? '（空）'}」，'
-            '${r['tokens'] ?? '?'} token，模型 ${r['模型'] ?? _model}';
+        _testLevel[kind] = 'on';
+        final used = r['用时'] ?? '?';
+        final m = r['模型'] ?? model;
+        if (kind == '生图') {
+          _testText[kind] = '用时 $used 秒，出图 ${r['张数'] ?? '?'} 张（${r['尺寸'] ?? '?'}），模型 $m';
+        } else if (kind == '语音') {
+          _testText[kind] = '用时 $used 秒，音频 ${r['音频字节'] ?? '?'} 字节（${r['格式'] ?? '?'}），模型 $m';
+        } else {
+          _testText[kind] = '用时 $used 秒，她回了「${r['回话'] ?? '（空）'}」，'
+              '${r['tokens'] ?? '?'} token，模型 $m';
+        }
       } else {
-        _testLevel = 'err';
-        _testText = '${r['message'] ?? '没通'}';
+        _testLevel[kind] = 'err';
+        _testText[kind] = '${r['message'] ?? '没通'}';
       }
     });
   }
@@ -775,15 +932,15 @@ class _ModelPageState extends State<ModelPage> {
     // 上下文清空 = 不改（空串进不了整数格），要清就去改文件
     if (ctxS.isNotEmpty && ctxS != _initCtx) changed[_ctxPath] = ctxS;
     if (_thinking != _initThink) changed[_thinkPath] = _thinking;
-    // 群聊预算：清空 = 不额外限制。空串得能写回去，所以跟别的字段不一样，
-    // 只在「原标题非空」时才发空值（从没填过的老配置不凭空加一行）
-    final grpS = _grpCtrl.text.trim();
-    if (grpS != _initGrp && (grpS.isNotEmpty || _initGrp.isNotEmpty)) {
-      changed[_grpPath] = grpS;
-    }
-    final hisS = _hisCtrl.text.trim();
-    if (hisS != _initHis && (hisS.isNotEmpty || _initHis.isNotEmpty)) {
-      changed[_hisPath] = hisS;
+    // 压缩触发阈值：两字段一起写，压缩线 = budget_chars × warn_ratio。
+    // 按比例 → budget_chars 跟着上下文上限、warn_ratio=比例；
+    // 固定词元 → budget_chars=固定值、warn_ratio=1.0。
+    final fixed = _budgetChars.isNotEmpty;
+    final wrS = _fmtRatio(fixed ? 1.0 : _warnRatio);
+    final budgetS = fixed ? _budgetChars : (ctxS.isNotEmpty ? ctxS : _initCtx);
+    if (wrS != _initWarnRatio) changed[_warnRatioPath] = wrS;
+    if (budgetS.isNotEmpty && budgetS != _initBudgetChars) {
+      changed[_budgetCharsPath] = budgetS;
     }
 
     // 生图那份改动：写回 网络梗库.yaml（跟大脑不是一个文件、也不是一个服务商）

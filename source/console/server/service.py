@@ -1016,23 +1016,82 @@ def 模型候选(要求人格="", 址="", 类="大脑", 密钥=""):
             "模型": sorted(set(名们)), "数": len(set(名们))}
 
 
-def 模型试连(要求人格="", 址="", 模型="", 密钥=""):
-    """发一次真请求（就问一句「回一个字：好」），报用时、她那句话、花了几个 token。
+def 模型试连(要求人格="", 址="", 模型="", 密钥="", 类="大脑"):
+    """按用途发一次真请求，报用时与回包要点 —— 配完到底通不通，只认这一下。
 
-    这是「配完到底通不通」的唯一实话：按钮点下去走的是跟正式对话同一条路 ——
-    同一个地址、同一把钥匙、同一个模型，只是 max_tokens 很小。
+    三张服务商卡各测各的：走的就是正式那条路（同一个地址、同一把钥匙、同一个模型，
+    生图走 images/generations、语音走模型 TTS 的 chat/completions+audio），
+    所以页面没保存的地址/模型也能先试。
     """
-    看, 址, 模, 钥 = _模型接口(要求人格, 址, 模型, 密钥)
+    看, 址, 模, 钥 = _模型接口(要求人格, 址, 模型, 密钥, 类=类)
     if not 址:
         raise ValueError("还没填接口地址")
     if not 模:
         raise ValueError("还没填模型名")
     if not 钥:
-        raise ValueError("还没有密钥：去这张卡的「密钥」那一段填对话模型密钥")
-    体 = {"model": 模, "messages": [{"role": "user", "content": "回一个字：好"}],
-          "max_tokens": 16, "stream": False}
+        raise ValueError("还没有密钥：去这张卡的「密钥」那一段填对应那把 key")
+    类 = str(类 or "大脑").strip()
+    是生图 = 类 in ("生图", "绘图", "image", "image_gen")
+    是语音 = 类 in ("语音", "voice", "tts", "语音合成")
     import urllib.request as _rq
     起 = time.time()
+    if 是生图:
+        # 跟 media_process.画一张图 同一条路：images/generations，一张小图即可
+        深 = _生图段(读状态(_人格目录(看, "配置", "人工维护", "网络梗库.yaml")))
+        尺寸 = str(深.get("size") or "1024x1024")
+        体 = {"model": 模, "prompt": "一只橘猫", "n": 1, "size": 尺寸}
+        路 = 址.rstrip("/") + "/images/generations"
+        try:
+            with _rq.urlopen(_rq.Request(
+                    路, data=json.dumps(体).encode("utf-8"),
+                    headers={"Content-Type": "application/json",
+                             "Authorization": "Bearer " + 钥}, method="POST"),
+                    timeout=60) as r:
+                答 = json.loads(r.read().decode("utf-8", "replace") or "{}")
+        except Exception as e:                     # noqa: BLE001
+            raise RuntimeError(_接口错(e, "连不上")) from e
+        用时 = round(time.time() - 起, 2)
+        张 = (答.get("data") or []) if isinstance(答, dict) else []
+        if not 张:
+            raise RuntimeError("生图接口没返回图：%s" % json.dumps(答, ensure_ascii=False)[:200])
+        return {"ok": True, "类": "生图", "看的": 看, "址": 址,
+                "模型": str(答.get("model") or 模), "用时": 用时,
+                "张数": len(张), "尺寸": 尺寸}
+    if 是语音:
+        # 跟 media_process._tts_model 同一条路：chat/completions + audio，回包取 audio.data
+        深 = _语音段(读状态(_人格目录(看, "配置", "人工维护", "行为规则.yaml")))
+        音色 = str(深.get("voice") or "").strip()
+        风格 = str(深.get("style") or "").strip()
+        格式 = str(深.get("format") or "wav").strip().lower()
+        消息 = []
+        if 风格:
+            消息.append({"role": "user", "content": 风格})
+        消息.append({"role": "assistant", "content": "好"})
+        音频 = {"format": 格式}
+        if 音色:
+            音频["voice"] = 音色
+        体 = {"model": 模, "messages": 消息, "audio": 音频, "stream": False}
+        路 = openai_chat_url(址)
+        try:
+            with _rq.urlopen(_rq.Request(
+                    路, data=json.dumps(体, ensure_ascii=False).encode("utf-8"),
+                    headers={"Content-Type": "application/json",
+                             "Authorization": "Bearer " + 钥, "api-key": 钥},
+                    method="POST"), timeout=60) as r:
+                答 = json.loads(r.read().decode("utf-8", "replace") or "{}")
+        except Exception as e:                     # noqa: BLE001
+            raise RuntimeError(_接口错(e, "连不上")) from e
+        用时 = round(time.time() - 起, 2)
+        音频数据 = ((((答.get("choices") or [{}])[0] or {}).get("message") or {})
+                    .get("audio") or {}).get("data") or ""
+        if not 音频数据:
+            raise RuntimeError("语音接口没返回音频：%s" % json.dumps(答, ensure_ascii=False)[:200])
+        return {"ok": True, "类": "语音", "看的": 看, "址": 址,
+                "模型": str(答.get("model") or 模), "用时": 用时,
+                "音频字节": len(音频数据), "格式": 格式}
+    # 大脑：chat/completions，问一句「回一个字：好」
+    体 = {"model": 模, "messages": [{"role": "user", "content": "回一个字：好"}],
+          "max_tokens": 16, "stream": False}
     try:
         with _rq.urlopen(_rq.Request(
                 openai_chat_url(址), data=json.dumps(体).encode("utf-8"),
@@ -1045,7 +1104,7 @@ def 模型试连(要求人格="", 址="", 模型="", 密钥=""):
     用时 = round(time.time() - 起, 2)
     选 = (((答.get("choices") or [{}])[0] or {}).get("message") or {}).get("content") or ""
     用 = 答.get("usage") if isinstance(答.get("usage"), dict) else {}
-    return {"ok": True, "看的": 看, "址": 址, "模型": str(答.get("model") or 模),
+    return {"ok": True, "类": "大脑", "看的": 看, "址": 址, "模型": str(答.get("model") or 模),
             "用时": 用时, "回话": str(选).strip()[:80],
             "tokens": 用.get("total_tokens"), "她说": True}
 
@@ -2758,7 +2817,8 @@ def 网页(端口=0, 地址="", 开浏览器=True):
                 # 用页面上还没保存的地址/模型也能先试 —— 配完到底通不通，只认这一下。
                 try:
                     出 = 模型试连(体.get("人格") or "", 体.get("址") or "",
-                                  体.get("模型") or "", 体.get("密钥") or "")
+                                  体.get("模型") or "", 体.get("密钥") or "",
+                                  类=体.get("类") or "大脑")
                 except Exception as e:  # noqa: BLE001
                     return self._回(json.dumps(
                         {"ok": False, "message": str(e)}, ensure_ascii=False))
