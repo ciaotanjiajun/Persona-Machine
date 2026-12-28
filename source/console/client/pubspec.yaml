@@ -10,11 +10,11 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  material_ui: ^1.1.0
+  # 莫奈取色（桌面端读系统强调色；Web 端走 /api/monet 的壁纸种子）
+  # Flutter 官方没有等价 API，保留
   dynamic_color: ^2.1.0
   http: ^1.2.0
   shared_preferences: ^2.3.0
-  cupertino_icons: ^1.0.8
 
 dev_dependencies:
   flutter_test:

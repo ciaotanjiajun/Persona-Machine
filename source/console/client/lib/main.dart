@@ -537,35 +537,31 @@ class _TopBarState extends State<TopBar> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: s.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(_visit,
+                  Chip(
+                    label: Text(_visit,
                         style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+                    backgroundColor: s.surfaceContainerHigh,
+                    side: BorderSide.none,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    visualDensity: VisualDensity.compact,
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
                   const SizedBox(width: 12),
                   if (_persona.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: s.primaryContainer.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.face, size: 14, color: s.primary),
-                          const SizedBox(width: 6),
-                          Text(_persona,
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w500,
-                                  color: s.onPrimaryContainer)),
-                        ],
-                      ),
+                    Chip(
+                      avatar: Icon(Icons.face, size: 14, color: s.primary),
+                      avatarBoxConstraints:
+                          const BoxConstraints.tightFor(width: 14, height: 14),
+                      label: Text(_persona,
+                          style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: s.onPrimaryContainer)),
+                      backgroundColor: s.primaryContainer.withValues(alpha: 0.55),
+                      side: BorderSide.none,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                      labelPadding: const EdgeInsets.only(left: 4, right: 8),
                     ),
                   const Spacer(),
                   if (narrow)

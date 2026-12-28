@@ -188,8 +188,15 @@ ThemeData buildTheme({
     ),
     chipTheme: ChipThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Shape.pill)),
-      labelStyle: const TextStyle(fontSize: 13),
+      labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
       showCheckmark: false,
+      // 压紧到与旧自绘药丸接近的密度；visualDensity / materialTapTargetSize
+      // 由各 Chip 实例显式传（本 SDK 的 ChipThemeData 无这两项）。
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      labelPadding: const EdgeInsets.symmetric(horizontal: 8),
+      backgroundColor: surfaceLow,
+      selectedColor: scheme.secondaryContainer,
+      side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
     ),
 
     // —— 按钮：全胶囊 + ≥42dp 高 + w600（对齐 Music 桌面密度）——

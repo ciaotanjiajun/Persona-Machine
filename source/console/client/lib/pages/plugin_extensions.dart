@@ -279,29 +279,22 @@ class _PluginsPageState extends State<PluginsPage> {
         final onN = items.where((x) => x['只设置'] != true && x['开'] == true).length;
         final swN = items.where((x) => x['只设置'] != true).length;
         final sel = i == _sel;
-        return InkWell(
-          borderRadius: BorderRadius.circular(16),
+        return ListTile(
+          selected: sel,
+          selectedTileColor: s.secondaryContainer,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          visualDensity: VisualDensity.compact,
           onTap: () => setState(() => _sel = i),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: sel ? s.secondaryContainer : null,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Row(children: [
-              Expanded(
-                child: Text('${blk['台'] ?? ''}',
-                    style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: sel ? FontWeight.w600 : FontWeight.w400,
-                        color: sel ? s.onSecondaryContainer : s.onSurface)),
-              ),
-              Text(swN == 0 ? '${items.length} 项设置' : '$onN/$swN 开着',
-                  style: TextStyle(
-                      fontSize: 11,
-                      color: sel ? s.onSecondaryContainer : s.outline)),
-            ]),
-          ),
+          title: Text('${blk['台'] ?? ''}',
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: sel ? FontWeight.w600 : FontWeight.w400,
+                  color: sel ? s.onSecondaryContainer : s.onSurface)),
+          trailing: Text(swN == 0 ? '${items.length} 项设置' : '$onN/$swN 开着',
+              style: TextStyle(
+                  fontSize: 11,
+                  color: sel ? s.onSecondaryContainer : s.outline)),
         );
       },
     );
@@ -979,21 +972,20 @@ class StateChip extends StatelessWidget {
     final Color fg = onlySetting
         ? s.onSurfaceVariant
         : (on ? s.onSecondaryContainer : s.outline);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(999),
-        border: bg == null ? Border.all(color: s.outlineVariant) : null,
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (icon != null) ...[
-          Icon(icon, size: 13, color: fg),
-          const SizedBox(width: 4),
-        ],
-        Text('$label · $state',
-            style: TextStyle(fontSize: 11, height: 1.4, color: fg)),
-      ]),
+    return Chip(
+      avatar: icon == null ? null : Icon(icon, size: 13, color: fg),
+      avatarBoxConstraints: icon == null
+          ? null
+          : const BoxConstraints.tightFor(width: 13, height: 13),
+      label: Text('$label · $state',
+          style: TextStyle(fontSize: 11, height: 1.4, color: fg)),
+      backgroundColor: bg ?? s.surfaceContainerLow,
+      side: bg == null
+          ? BorderSide(color: s.outlineVariant.withValues(alpha: 0.6))
+          : BorderSide.none,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.compact,
+      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
     );
   }
 }

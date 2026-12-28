@@ -53,13 +53,12 @@ class BigNumberCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-      decoration: BoxDecoration(
-        color: s.surfaceContainer,
-        borderRadius: BorderRadius.circular(Shape.lg),
-      ),
-      child: Column(
+    return Card(
+      color: s.surfaceContainer,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Shape.lg)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -85,6 +84,7 @@ class BigNumberCard extends StatelessWidget {
                 color: s.onSurface,
               )),
         ],
+        ),
       ),
     );
   }
@@ -97,6 +97,10 @@ class BigNumberCard extends StatelessWidget {
 /// 236 截标签、连接侧胶囊贴内容高矮参差，两边看着不是一个风格。
 /// 这里**不用 GridView**：等高格子的高度是「宽 ÷ 比例」算出来的，窗口一宽
 /// 格子就跟着变高，一行字被撑在格子下半截、越看越歪。
+///
+/// **官方库无等价组件，保留自绘**：Material 3 没有「固定两列、等宽、按对换行、
+/// 标签定宽值截断」的键值网格（Table/GridView 都会按内容或纵横比撑高，DataTables
+/// 面向表格语义且带页眉/排序）。内部文字与 Tooltip 一律走官方组件。
 class KvGrid extends StatelessWidget {
   const KvGrid({super.key, required this.pairs, this.indent = 42});
 
@@ -175,7 +179,7 @@ class KvGrid extends StatelessWidget {
   }
 }
 
-/// 一行「标签 …… 数值」（本机信息那两列清单）。
+/// 一行「标签 …… 数值」（本机信息那两列清单）—— 官方 ListTile。
 class ListRow extends StatelessWidget {
   const ListRow({super.key, required this.label, required this.value});
 
@@ -185,22 +189,21 @@ class ListRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 9),
-      child: Row(
-        children: [
-          Text(label, style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
-          const Spacer(),
-          Flexible(
-            child: Text(value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    fontFeatures: const [FontFeature.tabularFigures()])),
-          ),
-        ],
+    return ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      visualDensity: VisualDensity.compact,
+      title: Text(label, style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+      trailing: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 180),
+        child: Text(value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.end,
+            style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                fontFeatures: const [FontFeature.tabularFigures()])),
       ),
     );
   }
@@ -223,32 +226,27 @@ class StatusPill extends StatelessWidget {
       'err' => (s.errorContainer, s.onErrorContainer, null),
       _ => (null, s.onSurfaceVariant, s.outlineVariant),
     };
-    return Container(
-      height: 28,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(Shape.pill),
-        border: border != null ? Border.all(color: border) : null,
+    return Chip(
+      avatar: Container(
+        width: 8,
+        height: 8,
+        decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            margin: const EdgeInsets.only(right: 6),
-            decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
-          ),
-          Text(text,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                letterSpacing: 0.02,
-                color: fg,
-              )),
-        ],
-      ),
+      // 默认 avatarBoxConstraints 会把 8dp 状态灯撑进 24dp+ 方形盒且顶左对齐，显式收紧。
+      avatarBoxConstraints: const BoxConstraints.tightFor(width: 8, height: 8),
+      label: Text(text,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            letterSpacing: 0.02,
+            color: fg,
+          )),
+      backgroundColor: bg ?? s.surfaceContainerLow,
+      side: border != null ? BorderSide(color: border) : BorderSide.none,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.compact,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      labelPadding: const EdgeInsets.only(left: 4, right: 8),
     );
   }
 }
@@ -302,15 +300,13 @@ class CardBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = Theme.of(context).colorScheme;
-    return Container(
+    return SizedBox(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
-      decoration: BoxDecoration(
-        color: s.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(Shape.xl),
-      ),
-      child: Column(
+      child: Card(
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
+          child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
@@ -331,6 +327,8 @@ class CardBox extends StatelessWidget {
           ...children,
           if (foot != null) ...[const SizedBox(height: 16), foot!],
         ],
+          ),
+        ),
       ),
     );
   }
@@ -457,49 +455,50 @@ class EventRow extends StatelessWidget {
       '错' => (s.error.withValues(alpha: 0.18), s.error),
       _ => (s.onSurface.withValues(alpha: 0.08), s.onSurfaceVariant),
     };
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      decoration: BoxDecoration(
-        border:
-            Border(bottom: BorderSide(color: s.outlineVariant.withValues(alpha: 0.28))),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          Text(time,
-              style: TextStyle(
-                  fontSize: 11,
-                  fontFamily: 'monospace',
-                  color: s.onSurfaceVariant,
-                  fontFeatures: const [FontFeature.tabularFigures()])),
-          const SizedBox(width: 8),
-          Container(
-            width: 4.5 * 11.0,
-            padding: const EdgeInsets.symmetric(horizontal: 7),
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(kind,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11, height: 18 / 11, color: fg)),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text(time,
+                  style: TextStyle(
+                      fontSize: 11,
+                      fontFamily: 'monospace',
+                      color: s.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()])),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 4.5 * 11.0,
+                child: Chip(
+                  label: Text(kind,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 11, color: fg)),
+                  backgroundColor: bg,
+                  side: BorderSide.none,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(text,
+                    style: TextStyle(fontSize: 13, height: 1.55, color: s.onSurface)),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(text,
-                style: TextStyle(fontSize: 13, height: 1.55, color: s.onSurface)),
-          ),
-        ],
-      ),
+        ),
+        const Divider(height: 1),
+      ],
     );
   }
 }
 
-/// 胶囊导航栏里的一条选项数据（标签 + 是否选中 + 点按）。
-///
-/// 「胶囊导航栏」= 一条胶囊外框包住整排选项，当前项是框里的实底小胶囊
-/// （一颗共享的滑块，切换时平滑滑过去），其余是纯文字。
+/// 单选筛选片 —— 官方 ChoiceChip（主题 chipTheme 统一压紧密度与配色）。
 class Choice extends StatelessWidget {
   const Choice(this.text, {super.key, required this.selected, this.onTap});
 
@@ -507,17 +506,29 @@ class Choice extends StatelessWidget {
   final bool selected;
   final VoidCallback? onTap;
 
-  /// 交给 _CapBar 排成胶囊栏里的一项。
-  _CapEntry _entry() => _CapEntry(label: Text(text), selected: selected, onTap: onTap);
-
   @override
-  Widget build(BuildContext context) => _entry().item();
+  Widget build(BuildContext context) {
+    return ChoiceChip(
+      label: Text(text),
+      selected: selected,
+      onSelected: onTap == null ? null : (_) => onTap!(),
+      showCheckmark: false,
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      labelPadding: const EdgeInsets.symmetric(horizontal: 8),
+      side: selected
+          ? BorderSide.none
+          : BorderSide(
+              color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.6)),
+    );
+  }
 }
 
-/// 一条胶囊导航栏：左边组名，右边一条胶囊外框把整排选项包住，挤了横向滚。
+/// 筛选行：左边组名 + 右边官方 ChoiceChip 横排，窄屏横向滚动不折行不溢出。
 ///
-/// 老面板 .logrow 的排法（定高 44、不换行不折行），但现在整排选项收进
-/// 一条胶囊外框里 —— 当前项是框里的实底小胶囊（滑块），其余是文字。
+/// 组名定宽与旧版一致（2.6 × 13），选项用 SingleChildScrollView 承载 ——
+/// 官方 Chip 没有共享滑块，选中态由 ChoiceChip 自己按主题 secondaryContainer 呈现。
 class FilterRow extends StatelessWidget {
   const FilterRow({super.key, required this.label, required this.children});
 
@@ -526,49 +537,35 @@ class FilterRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 整行 32 高，底部再垫 8 留白 —— 筛选一行行挨着排时行与行之间不挤、
-    // 有呼吸空间（老面板 .logrow 那样的行间距）。对齐不受影响：内容仍居中于 32。
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: SizedBox(
-        height: 32,
-        child: Row(children: [
-          SizedBox(
-            width: 2.6 * 13,
-            child: Text(label,
-                style: TextStyle(
-                    fontSize: 13, height: 1.3,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
-          ),
-          const SizedBox(width: 8),
-          // 导航栏宽度跟着里面内容走（有多少选项就多宽），不拉伸占满整行；
-          // 并且一律顶左对齐，宽窄不同的胶囊栏左边缘都钉在同一竖线上，不参差。
-          Flexible(
-            fit: FlexFit.loose,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: SizedBox(
-                height: 32,
-                child: _CapBar(
-                entries: [
-                  for (final c in children)
-                    if (c is Choice) c._entry(),
-                ],
-                ),
-              ),
+      child: Row(children: [
+        SizedBox(
+          width: 2.6 * 13,
+          child: Text(label,
+              style: TextStyle(
+                  fontSize: 13,
+                  height: 1.3,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final c in children) ...[c, const SizedBox(width: 6)],
+              ],
             ),
           ),
-        ]),
-      ),
+        ),
+      ]),
     );
   }
 }
 
-/// 胶囊导航栏 | 一条胶囊外框包住整排选项，当前项是框里的实底小胶囊。
-///
-/// 全站统一的「胶囊导航栏」——筛选条、外观弹层里的分段都走这一套。
-/// 整体是一颗大胶囊（圆角药丸、浅底、细描边），里面横排选项；当前项在框里
-/// 是实底小胶囊，其余是纯文字。跟机器端(:8100)同一套。
+/// 分段选择 —— 官方 `SegmentedButton<T>`，直接透传 ButtonSegment 与选中集合。
+/// 主题 segmentedButtonTheme 统一胶囊形状与压紧密度。
 class Seg<T> extends StatelessWidget {
   const Seg({
     super.key,
@@ -583,135 +580,15 @@ class Seg<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _CapBar(
-      entries: [
-        for (final seg in segments)
-          _CapEntry(
-            label: seg.label ?? Text('${seg.value}'),
-            selected: selected.contains(seg.value),
-            onTap: () => onSelectionChanged({seg.value}),
-          ),
-      ],
-    );
-  }
-}
-
-/// 胶囊导航栏里的一条选项数据。
-class _CapEntry {
-  const _CapEntry({required this.label, required this.selected, required this.onTap});
-  final Widget label;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  /// 纯文字一层（滑块在 _CapBar 的底层）。
-  Widget item() => _CapItem(label: label, selected: selected, onTap: onTap);
-}
-
-/// 胶囊导航栏 | 一条胶囊外框包住整排选项，当前项是框里的一颗实底小胶囊。
-///
-/// 全站统一的「胶囊导航栏」——筛选条（FilterRow）、外观弹层里的分段（Seg）
-/// 都走这一套。整体是一颗紧凑大胶囊（圆角药丸、浅底、细描边、高 32），
-/// 里面横排选项；**当前项的实底小胶囊是一颗共享的滑块**（AnimatedPositioned），
-/// 切换时从旧项平滑滑到新项，不是各自淡入淡出。
-/// 跟机器端(:8100)同一套。
-class _CapBar extends StatefulWidget {
-  const _CapBar({required this.entries});
-  final List<_CapEntry> entries;
-
-  @override
-  State<_CapBar> createState() => _CapBarState();
-}
-
-class _CapBarState extends State<_CapBar> {
-  final _itemKeys = <GlobalKey>[];
-
-  @override
-  void initState() {
-    super.initState();
-    _syncKeys();
-  }
-
-  @override
-  void didUpdateWidget(_CapBar old) {
-    super.didUpdateWidget(old);
-    if (old.entries.length != widget.entries.length) _syncKeys();
-  }
-
-  void _syncKeys() {
-    _itemKeys
-      ..clear()
-      ..addAll(List.generate(widget.entries.length, (_) => GlobalKey()));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = Theme.of(context).colorScheme;
-    return ConstrainedBox(
-      // tightFor 硬约束钉死 32 高 —— 不让里面撑破行高（胶囊栏要和组名对齐）。
-      constraints: const BoxConstraints.tightFor(height: 32),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 3),
-        decoration: BoxDecoration(
-          color: s.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(Shape.pill),
-          border: Border.all(color: s.outlineVariant),
-        ),
-        // 宽度 shrink-wrap 到内容（Row min）：内容多宽就多宽，不拉伸占满。
-        // 选中实底由每个 _CapItem 自己画（AnimatedContainer 过渡），不搞共享滑块
-        // —— 共享滑块要测量各选项宽度，web 上字体没加载完量不准，实底会错位/撑满。
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          for (var i = 0; i < widget.entries.length; i++)
-            KeyedSubtree(
-              key: _itemKeys[i],
-              child: widget.entries[i].item(),
-            ),
-        ]),
-      ),
-    );
-  }
-}
-
-/// 胶囊导航栏里的一项：只画文字（选中态换字色），实底滑块在 _CapBar 底层。
-class _CapItem extends StatelessWidget {
-  const _CapItem({required this.label, required this.selected, required this.onTap});
-
-  final Widget label;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = Theme.of(context).colorScheme;
-    const dur = Duration(milliseconds: 220);
-    // 用 GestureDetector + AnimatedContainer，不用 Material/InkWell —— InkWell 的
-    // 点按热区（tap target）会把整颗顶高，连带把胶囊外框撑大，跟左边组名文字对不齐。
-    // 每颗选项自己画实底胶囊（选中实底、不选透明），用 AnimatedContainer 过渡：
-    // 切换时实底淡入淡出、字色跟着换，平滑不闪；实底永远贴着自己内容的宽，
-    // 不会像共享滑块那样因测量不准而错位/撑满。
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
-        duration: dur,
-        curve: Curves.easeOutCubic,
-        height: 26,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected ? s.secondaryContainer : Colors.transparent,
-          borderRadius: BorderRadius.circular(Shape.pill),
-        ),
-        child: AnimatedDefaultTextStyle(
-          duration: dur,
-          curve: Curves.easeOutCubic,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
-            color: selected ? s.onSecondaryContainer : s.onSurfaceVariant,
-          ),
-          child: label,
-        ),
-      ),
+    return SegmentedButton<T>(
+      segments: segments,
+      selected: selected,
+      // 官方 SegmentedButton 点已选项会回调空集合；单选语义下忽略，避免调用方 v.first 抛异常。
+      onSelectionChanged: (v) {
+        if (v.isEmpty) return;
+        onSelectionChanged(v);
+      },
+      showSelectedIcon: false,
     );
   }
 }
