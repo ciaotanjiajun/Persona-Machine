@@ -751,21 +751,29 @@ class InstantSelectField<T> extends StatelessWidget {
         ],
       ),
     );
-    return PopupMenuButton<T>(
-      enabled: enabled,
-      initialValue: value,
-      tooltip: '',
-      position: PopupMenuPosition.under,
-      popUpAnimationStyle: AnimationStyle.noAnimation,
-      itemBuilder: (context) => [
-        for (final option in options)
-          PopupMenuItem<T>(
-            value: option.value,
-            child: Text(option.label, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
-      ],
-      onSelected: (next) => onChanged?.call(next),
-      child: isExpanded ? SizedBox(width: double.infinity, child: field) : field,
+    // PopupMenuButton 内部 InkWell 的悬停高亮是直角且带默认 splashRadius，
+    // 会溢出 InputDecorator 的圆角 22 输入框（灰块比框还大、四角外冒）。
+    // 外面套一层同圆角的 Material 并裁切，把高亮限制在框内。
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(22),
+      clipBehavior: Clip.antiAlias,
+      child: PopupMenuButton<T>(
+        enabled: enabled,
+        initialValue: value,
+        tooltip: '',
+        position: PopupMenuPosition.under,
+        popUpAnimationStyle: AnimationStyle.noAnimation,
+        itemBuilder: (context) => [
+          for (final option in options)
+            PopupMenuItem<T>(
+              value: option.value,
+              child: Text(option.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+        ],
+        onSelected: (next) => onChanged?.call(next),
+        child: isExpanded ? SizedBox(width: double.infinity, child: field) : field,
+      ),
     );
   }
 }
