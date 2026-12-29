@@ -97,9 +97,36 @@ class _假连接:
 
 
 class _假项:
-    def __init__(self):
+    def __init__(self, 慢动作=None):
         self.状态 = "running"
         self.连接 = _假连接()
+        self.慢动作 = 慢动作
+
+
+def 测_manifest自声明慢动作():
+    """插件可在 plugin.json 用「慢动作」自声明超时档，未声明则回退兜底名单。"""
+    from core.framework import plugin_policy as P
+    声明 = P.慢动作名单({"慢动作": {"活动": ["my_auto"], "维护": ["my_night"]}})
+    是(声明 == (frozenset(("my_auto",)), frozenset(("my_night",))), "自声明应解析为活动/维护两组")
+    是(P.慢动作名单({}) is None, "未声明应返回 None 走兜底")
+    是(P.慢动作名单(None) is None, "空 manifest 应返回 None")
+    是(L.调用时限("my_auto", 声明) == 120.0, "自声明活动动作要放宽")
+    是(L.调用时限("my_night", 声明) == 120.0, "自声明维护动作要放宽")
+    是(L.调用时限("read_air", 声明) == L.调用超时, "自声明名单外仍是主链 30s")
+    是(L.调用时限("do_auto_qzone", 声明) == L.调用超时, "自声明覆盖兜底，不自动继承兜底的旧动作")
+    # 四个内置插件的 manifest 声明与历史兜底名单一致，切换过去行为不变
+    声明活动, 声明维护 = set(), set()
+    import json, os
+    插件根 = os.path.join(os.path.dirname(os.path.dirname(本层)), "core", "plugin")
+    for 目 in sorted(os.listdir(插件根)):
+        路 = os.path.join(插件根, 目, "plugin.json")
+        if not os.path.isfile(路):
+            continue
+        d = P.慢动作名单(json.load(open(路, encoding="utf-8")))
+        if d:
+            声明活动.update(d[0]); 声明维护.update(d[1])
+    是(声明活动 == set(L.活动动作) and 声明维护 == set(L.维护动作),
+       "各插件 manifest 自声明应与历史兜底名单完全一致（零行为变更）")
 
 
 def 测_路由扩展按调用时限():
@@ -118,6 +145,13 @@ def 测_路由扩展按调用时限():
     是(项.连接.叫[-1][1] == L.调用超时, "消息主链用的 is_sleep 跨宿主仍按 30s 等")
     加载._路由扩展({"op": "扩展.属性", "插件": "网络梗库", "名": "db_meta"})
     是(项.连接.叫[-1][1] == L.调用超时, "扩展.属性仍按 30s 等，不放宽")
+    # 插件自声明经路由扩展同样生效
+    from core.framework import plugin_policy as P
+    项2 = _假项(P.慢动作名单({"慢动作": {"活动": ["my_auto"]}}))
+    加载.插件们["自声明插件"] = 项2
+    加载._路由扩展({"op": "扩展.调用", "插件": "自声明插件",
+                     "名": "my_auto", "参数": [], "关键字": {}})
+    是(项2.连接.叫[-1][1] == 120.0, "自声明慢动作经路由扩展也要放宽")
 
 
 def main():

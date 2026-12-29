@@ -8,5 +8,20 @@
   "依赖": [
     "记忆学习",
     "生活现场"
-  ]
+  ],
+  "慢动作": {
+    "活动": [
+      "do_auto_qzone_comment",
+      "do_auto_qzone",
+      "do_auto_qzone_browse",
+      "do_auto_profile_like",
+      "do_auto_bili",
+      "do_auto_douyin",
+      "do_auto_play"
+    ],
+    "维护": [
+      "label_recent",
+      "update_db"
+    ]
+  }
 }

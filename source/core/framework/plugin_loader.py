@@ -29,7 +29,7 @@ from .plugin_rpc import (宿主连接, 宿主超时, 宿主已死, 远程异常,
 from . import capability as _能力表
 from . import service as _服务表
 from . import extension_api as _扩展接口
-from .plugin_policy import 活动动作, 维护动作
+from .plugin_policy import 活动动作, 维护动作, 慢动作名单
 
 # 基础对话最末（没有插件接才轮到它）
 基础对话优先级 = 100
@@ -41,9 +41,13 @@ from .plugin_policy import 活动动作, 维护动作
 停止超时 = 1.0
 内存上限MB = 1024
 
-def 调用时限(名):
-    """主进程等这一次插件调用最多多久（秒）。"""
-    if str(名) in 活动动作 or str(名) in 维护动作:
+def 调用时限(名, 声明=None):
+    """主进程等这一次插件调用最多多久（秒）。
+
+    声明为插件 manifest 自声明的 (活动集, 维护集)；未传时用 plugin_policy 的兜底名单。
+    """
+    活动, 维护 = 声明 if 声明 is not None else (活动动作, 维护动作)
+    if str(名) in 活动 or str(名) in 维护:
         try:
             from core.framework.runtime_state import CFG
             v = float((CFG.get("框架") or {}).get("超时", {}).get("活动调用") or 0)
@@ -169,6 +173,7 @@ class 插件项:
         self.目录 = 目录
         self.包前缀 = 包前缀
         self.优先级 = int(manifest.get("优先级", 50))
+        self.慢动作 = 慢动作名单(manifest)
         self.模块路径 = "%s.%s.%s" % (包前缀, 目录名, manifest.get("入口"))
         self.连接 = None
         self.状态 = "stopped"          # starting / running / failed / stopped
@@ -495,7 +500,7 @@ class 插件加载器:
         if m.get("op") == "扩展.调用":
             请求["参数"] = m.get("参数")
             请求["关键字"] = m.get("关键字")
-            return 项.连接.请求(请求, 调用时限(m.get("名")))
+            return 项.连接.请求(请求, 调用时限(m.get("名"), 项.慢动作))
         return 项.连接.请求(请求, 调用超时)
 
     # ------------------------------------------------------------ 外部插件
@@ -575,7 +580,7 @@ class 插件加载器:
         请求 = {"t": "rpc", "op": "扩展.调用", "名": str(名),
                "参数": [编引用(a, self.对象表, "") for a in 参数],
                "关键字": {k: 编引用(v, self.对象表, "") for k, v in 关键字.items()}}
-        回复 = 项.连接.请求(请求, 调用时限(名))
+        回复 = 项.连接.请求(请求, 调用时限(名, 项.慢动作))
         if not 回复.get("ok"):
             raise 远程异常(str(回复.get("错") or "扩展调用失败"))
         return 解(回复.get("值"), 项.连接)
