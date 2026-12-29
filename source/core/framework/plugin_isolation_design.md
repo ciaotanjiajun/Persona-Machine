@@ -7,7 +7,7 @@
 
 每个插件在自己的宿主进程里跑：
 - 插件死循环 / 爆内存 / 崩溃 → 只死它自己，主进程、其它插件、消息主流程照常；
-- 每次钩子调用有超时（WhaleLife 默认 600s），启动 15s，心跳 5s，停止 1s，堆 256MB（对齐 WhaleLife 的 pluginRuntimeOptions）；
+- 每次钩子调用有超时（30s；活动/维护慢动作见 `调用时限()` 白名单可放宽），启动 15s，心跳 5s，停止 1s，内存上限 1024MB（`RLIMIT_AS`）；
 - 超时或崩溃 → 状态 `failed`（记原因），不再调度它；只能人工「重载」重新拉起；
 - 状态在 `插件表()` 里看得到：running / starting / failed / stopped。
 
@@ -17,6 +17,12 @@
 - 加载器（`core/framework/plugin_loader.py`）= 纯 supervisor：spawn → 握手 → 调用 → 心跳 → 杀。
 - **主进程从此不 import 任何 `核心.插件.*`**（旧 `_载入插件` / `_实例化` / `importlib.import_module` 全部删）。
 - 无同进程分支、无 try/except 回退、无开关。
+
+## 2.1 两个进程各自怎么加载（为什么控制台还有 `load_plugins.py`）
+
+- **本体主进程**（`launcher.py`）：走 `plugin_loader.py` supervisor，插件全在各自宿主子进程里跑，主进程不 import 任何 `core.plugin.*`。
+- **控制台进程**（`console/server/service.py`，:8100）：是另一个独立进程，只为 `/api/plugin-ui` 在网页上展示插件的 `ui_schema`，由 `load_plugins.py` 直接 import 插件模块填 `capability` 表；**不跑消息钩子、不拉服务线程**，状态和本体主进程不共享。
+- 因此 `load_plugins.py` 不是「第二套插件加载器」或同进程回退，不违反上面的定案。
 
 ## 3. 进程协议（NDJSON，stdin/stdout 一行一条）
 
@@ -37,10 +43,10 @@
 | 项 | 值 | 超时后 |
 |---|---:|---|
 | 启动（spawn→ready） | 15s | kill，状态 failed |
-| 单次钩子调用 | 600s | kill 整个进程组，状态 failed |
+| 单次钩子调用 | 30s（`活动动作`/`维护动作` 白名单可按配置 `框架.超时.活动调用` 放宽） | kill 整个进程组，状态 failed |
 | 心跳 ping/pong | 5s | kill，状态 failed |
 | 停止 | 1s | SIGKILL |
-| 内存上限 | 256MB（RLIMIT_AS） | 进程被杀，状态 failed |
+| 内存上限 | 1024MB（RLIMIT_AS） | 进程被杀，状态 failed |
 
 - 顺序：按 `_依赖排序` 的优先级；某个 failed 的插件直接跳过（不再等它）。
 - 无自动重启（避免死循环占满 CPU）：只有 `重载(名)` / 控制台重载才重新 spawn。
@@ -120,4 +126,4 @@
   还是主进程那一份，不在子进程里长第二份。
 - **`capability/service/extension_api` 垫片**：注册走 RPC 上报；`服务` 线程在宿主里跑，主进程只登记；
   `扩展接口.模块(X)` 主进程侧是延迟属性 → RPC 到 X 的宿主。
-- **超时**：启动 15s / 调用 30s（消息主链等不起 600s）/ 心跳 5s / 停止 1s / 内存 512MB。
+- **超时**：启动 15s / 调用 30s（消息主链等不起 600s；活动/维护慢动作见 `调用时限()`）/ 心跳 5s / 停止 1s / 内存 1024MB。

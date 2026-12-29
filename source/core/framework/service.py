@@ -6,14 +6,12 @@ import threading
 from contextvars import ContextVar
 from typing import Callable
 
+from .plugin_policy import 服务归属 as _服务归属
+
 服务表: dict = {}
 _当前插件 = ContextVar("扩展服务归属", default="")
 _插件启用: dict[str, bool] = {}
 _当前服务 = ContextVar("扩展服务停止事件", default=None)
-_服务归属 = {
-    "好友.": "好友关系", "定时任务.": "定时维护", "夜间维护.": "定时维护",
-    "生活.": "生活现场", "学习.": "记忆学习", "梗.": "网络梗库",
-}
 
 
 def 插件状态(插件名: str, 启用: bool):

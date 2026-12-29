@@ -11,7 +11,7 @@
     {
         "名": "记忆学习", "版本": "1.0.0", "作者": "Rinagi",
         "简介": "记着谁、怎么学、日记", "优先级": 50,
-        "入口": "记忆学习", "依赖": [], "敏感指令": []
+        "入口": "记忆学习", "依赖": []
     }
 
 调度约定：按优先级跑钩子，谁返回 dict 就短路不再往下。
@@ -29,6 +29,7 @@ from .plugin_rpc import (宿主连接, 宿主超时, 宿主已死, 远程异常,
 from . import capability as _能力表
 from . import service as _服务表
 from . import extension_api as _扩展接口
+from .plugin_policy import 活动动作, 维护动作
 
 # 基础对话最末（没有插件接才轮到它）
 基础对话优先级 = 100
@@ -39,24 +40,6 @@ from . import extension_api as _扩展接口
 心跳超时 = 5.0
 停止超时 = 1.0
 内存上限MB = 1024
-
-# 「自己动手做一件事」的动作（刷空间顺手评论、发说说、自主冲浪）不是消息主链，
-# 等得起：一次里要 LLM 写一句 + 连发几条，中间还歇几秒，30 秒会半路认输、当成失败重排
-# （2026-12-18 17:55、19:55 的「宿主超时: 等回复 30.0s」都是 qzone_comment）。
-# 名单只放这类动作：读空气、取记忆这些主链上一个都不能放宽，卡住就得立刻报。
-活动动作 = frozenset((
-    "do_auto_qzone_comment", "do_auto_qzone", "do_auto_qzone_browse",
-    "do_auto_profile_like", "do_auto_bili", "do_auto_douyin", "do_auto_play",
-    "do_auto_greet",
-))
-
-# 夜间维护里跨插件调的慢动作（下词库、批量补表情标签、LLM 排今天的事/提炼目的、预建向量）：
-# 同样不是消息主链，等得起。此前宿主→宿主经主进程转发一律按 30s 硬等，
-# 12-19 00:20 梗库更新、00:21 目的提炼各白判一次超时（实际还在干）。
-维护动作 = frozenset((
-    "label_recent", "update_db", "life_seed", "goal_refresh", "_embed",
-))
-
 
 def 调用时限(名):
     """主进程等这一次插件调用最多多久（秒）。"""

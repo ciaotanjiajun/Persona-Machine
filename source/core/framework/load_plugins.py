@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""插件加载器 - 确保所有插件模块被导入并注册能力"""
+"""控制台进程的插件引导器 —— 只为 /api/plugin-ui 填能力表，不是第二套插件加载器。
+
+本体主进程（launcher.py）走 plugin_loader.py 的进程隔离 supervisor，从不 import 本模块；
+控制台 HTTP 服务（console/server/service.py）是另一个进程，只为在网页上展示插件的
+ui_schema 而在这里直接 import 插件模块填 capability 表（不跑消息钩子、不拉服务线程）。
+两边进程独立、状态不共享，故不违反「本体主进程不 import 任何 core.plugin.*」的定案。
+"""
 import importlib
 import os
 import sys
