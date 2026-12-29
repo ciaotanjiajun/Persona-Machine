@@ -33,6 +33,12 @@ TS_KEYS = frozenset({
     "last_summary",
     "last_bot_private", "last_outing", "last_live_event", "feel_tick",
     "last_bili_play", "last_douyin_play",
+    # 自动维护状态文件里的时间键：以前没登记，写盘侧直接 time.time() 落成裸浮点，
+    # 磁盘不可读、也游离在双向转换之外。登记后磁盘统一 TS_FMT，代码 float() 依旧拿到浮点。
+    "梗库时间", "上次维护时间", "上次提炼",
+    "born", "made", "due", "when",
+    "qzone", "qzone_browse", "qzone_comment", "play", "signature", "backlog",
+    "backlog_reply", "poke", "profile_like", "bili", "douyin",
 })
 TS_SUFFIXES = ("_at", "_ts", "_until")
 
@@ -66,14 +72,19 @@ def ts_out(value):
         v = float(value)
     if v <= 0:
         return 0
+    # 只有 epoch 秒才转成可读时间。同名键在别处可能是计数/概率（如
+    # 自动状态.yaml 的 today.counts.qzone: 1），小数字原样写回，别毁成 1970 年。
+    if v < 1e9:
+        return value
     return time.strftime(TS_FMT, time.localtime(v))
 
-def ts_in(value):
+def ts_in(value, key="", src=""):
     """磁盘 → 内存：只认 TS_FMT 一种写法，返回浮点秒。
 
     空值当"没有"。别的写法记一行日志按 0 处理——不猜，但也不能因为一个字段
     写坏就让整张卡读不出来（全局状态读不出来＝主动消息冷却全丢）。
     """
+    where = ("%s%s" % (src + " " if src else "", ("字段 %s" % key) if key else "")).strip()
     if value is None:
         return 0.0
     if isinstance(value, bool):
@@ -81,10 +92,14 @@ def ts_in(value):
     if isinstance(value, (int, float)):
         if value == 0:
             return 0.0
-        # 数字是写盘侧没走 ts_out（有人直接 time.time() 赋值）——
-        # 不猜它是 epoch 还是别的，按"没发生过"处理，日志留痕方便追。
-        log("[时间] 磁盘上出现了裸数字 %r（只认 %r），按空处理" % (value, TS_FMT))
-        return 0.0
+        # 合法 epoch 秒（2001~2096）：已经是内存里的浮点秒，幂等返回。
+        # 并发写盘时 _global_save / yaml_dump 的 out/in 会交叉碰到同一份对象，
+        # 这里若报"裸数字"并归零，既刷屏又抹掉真实时间（待回复队列的 ts 被清零）。
+        if 1e9 <= float(value) <= 4e9:
+            return float(value)
+        # 别的小数字（如 today.counts.qzone: 1、group_at: 1.0）是同名计数/概率，
+        # 不是时间：原样返回，既不归零也不刷屏。
+        return float(value)
     text = str(value).strip()
     if not text:
         return 0.0
@@ -96,7 +111,7 @@ def ts_in(value):
         log("[时间] 这个时间写法不对，按空处理：%r（只认 %r）" % (text, TS_FMT))
         return 0.0
 
-def _ts_walk(node, mode, key=""):
+def _ts_walk(node, mode, key="", src=""):
     """把一棵 YAML/JSON 树里的时间字段双向转换（就地改）。
 
     mode="in" ：TS_FMT 字符串 → 浮点；mode="out"：浮点 → TS_FMT。
@@ -104,13 +119,17 @@ def _ts_walk(node, mode, key=""):
     """
     if isinstance(node, dict):
         for k in list(node.keys()):
-            node[k] = _ts_walk(node[k], mode, str(k))
+            node[k] = _ts_walk(node[k], mode, str(k), src)
         return node
     if isinstance(node, list):
-        return [_ts_walk(x, mode, key) for x in node]
+        return [_ts_walk(x, mode, key, src) for x in node]
     if not is_ts_key(key):
         return node
-    return ts_in(node) if mode == "in" else ts_out(node)
+    # 小数字是计数/概率/0（如 today.counts.qzone: 1、gate_chance.group_at: 1.0），
+    # 不是 epoch 秒：原样返回，保持 int/float 原类型，既不转换也不报警。
+    if isinstance(node, (int, float)) and not isinstance(node, bool) and abs(node) < 1e9:
+        return node
+    return ts_in(node, key, src) if mode == "in" else ts_out(node)
 
 def _is_state_file(path):
     """要不要做时间戳双向转换。
@@ -133,7 +152,7 @@ def yaml_load(path, default=None):
             return default
         if _is_state_file(path):
             try:
-                data = _ts_walk(data, "in")       # TS_FMT → epoch 浮点
+                data = _ts_walk(data, "in", src=os.path.basename(path))       # TS_FMT → epoch 浮点
             except ValueError as e:
                 raise ValueError("%s：%s（从旧备份恢复的文件，需要先把时间"
                                  "改成这种写法）" % (os.path.basename(path), e)) from None
@@ -183,7 +202,7 @@ def yaml_dump(path, data):
         if flipped:
             # 还原内存里的时间字段为浮点，否则下次 yaml_dump 再 _ts_walk("out") 就拿字符串崩
             try:
-                _ts_walk(data, "in")
+                _ts_walk(data, "in", src=os.path.basename(path))
             except Exception:                          # noqa: BLE001
                 pass
 
@@ -212,7 +231,7 @@ def jsonl_read(path):
         try:
             rec = json.loads(line)
             if isinstance(rec, dict):
-                _ts_walk(rec, "in")
+                _ts_walk(rec, "in", src=os.path.basename(path))
         except Exception as e:                    # noqa: BLE001
             log("[流水] %s 第 %d 行读不了，跳过（%s）" % (
                 os.path.basename(path), n, str(e)))
