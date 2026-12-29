@@ -121,7 +121,7 @@ class _ModelPageState extends State<ModelPage> {
   // ---- 密钥设置（/api/model 的 表[1]：密钥配置.yaml，机器级，各人格共用）----
   List<Map<String, dynamic>> _keyFields = [];
   final Map<String, TextEditingController> _keyCtrls = {};
-  // 密钥框默认按密码样式遮住；眼睛只解开到后端给的掩码，真值从不到前端
+  // 密钥框默认按密码样式遮住；眼睛解开显示完整真值（初值记在 _keyMasks 里，用于「没动＝不改」）
   final Map<String, bool> _keyVisible = {};
   final Map<String, String> _keyMasks = {};
 
@@ -267,8 +267,8 @@ class _ModelPageState extends State<ModelPage> {
     _initBudgetChars = budgetS.trim();
     _initThink = _normThink(thinkS);
     _initQuickThink = _normThink(quickThinkS);
-    // 密钥字段：后端不回真值（只给掩码）。框里预填掩码并遮住，看着就是一排点；
-    // 留空或没动掩码＝不改，用户敲了新值才算改动
+    // 密钥字段：后端下发真值，框里预填并按密码点遮住；点眼睛显示完整真值。
+    // 留空或没动初值＝不改，用户敲了新值才算改动
     _keyFields = keyFields;
     _keyMasks.clear();
     _keyVisible.clear();
@@ -276,8 +276,7 @@ class _ModelPageState extends State<ModelPage> {
       final p = '${f['路径'] ?? ''}';
       if (p.isEmpty) continue;
       final c = _keyCtrls.putIfAbsent(p, () => TextEditingController());
-      final mask = '${f['掩'] ?? ''}'.trim();
-      final show = (mask.isEmpty || mask == '未配置') ? '' : mask;
+      final show = '${f['值'] ?? ''}'.trim();
       _keyMasks[p] = show;
       _keyVisible[p] = false;
       _setText(c, show);
@@ -483,8 +482,8 @@ class _ModelPageState extends State<ModelPage> {
 
   /// 某把机器级密钥的输入框，直接放进它对应的服务商卡里
   /// （大脑=brain_key / 生图=image_key / 语音=voice_key）。
-  /// 样式对齐 agent：默认一排密码点，右侧眼睛解开——解开的只是后端掩码，真值从不到前端。
-  /// 留空或没动掩码＝不改；敲了新值才算改动。
+  /// 样式对齐 agent：默认一排密码点，右侧眼睛解开显示完整真值。
+  /// 留空或没动初值＝不改；敲了新值才算改动。
   Widget _inlineKey({
     required String key,
     required bool has,
@@ -586,7 +585,7 @@ class _ModelPageState extends State<ModelPage> {
     );
   }
 
-  /// 密钥框里用户真正敲进去的新值：留空或还是后端掩码都算「没改」，返回空。
+  /// 密钥框里用户真正敲进去的新值：留空或还是初值都算「没改」，返回空。
   String _keyInput(String keyName) {
     final v = (_keyCtrls[keyName]?.text ?? '').trim();
     if (v.isEmpty || v == (_keyMasks[keyName] ?? '')) return '';
@@ -1117,7 +1116,7 @@ class _ModelPageState extends State<ModelPage> {
     if (_vcMaxPerDay != _initVcMaxPerDay)
       vcChanged[_vcMaxPerDayPath] = _vcMaxPerDay;
 
-    // 密钥：框里留空或没动掩码＝不改（后端不回真值，只有掩码）；敲了新值才算改动
+    // 密钥：框里留空或没动初值＝不改；敲了新值才算改动
     final keyChanged = <String, dynamic>{};
     for (final f in _keyFields) {
       final p = '${f['路径'] ?? ''}';
