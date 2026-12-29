@@ -9,7 +9,7 @@ import time
 from core.framework.config import cfg_get
 from core.framework.logger import log
 from core.framework.group_chat import LAST_GROUP_REPLY
-from core.framework.channel_interface import _通道接口
+from core.framework.chan_api import _通道接口
 from core.framework.global_state import GLOBAL, _global_save
 from core.framework.persona_prompt import minutes_since, ago_text
 from core.framework.reply_policy import ASK_JEALOUS, _say, reply_like_human

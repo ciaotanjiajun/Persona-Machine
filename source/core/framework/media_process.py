@@ -468,7 +468,7 @@ def _silk毫秒(path):
 def _语音转写反馈(平台, 说明):
     """把一次转写结果回传给平台适配（由平台自己决定要不要冷却），返回是否刚进冷却。"""
     try:
-        from core.framework.platform_capability import 取 as _平台取
+        from core.framework.caps import 取 as _平台取
         fn = _平台取(平台, "语音转写反馈")
         return bool(fn(说明)) if callable(fn) else False
     except Exception:                             # noqa: BLE001

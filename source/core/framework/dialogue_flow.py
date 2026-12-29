@@ -12,7 +12,7 @@ from __future__ import annotations
 阶段方法命名：`阶段_<名>(ctx)`，返回 True=继续、False=已处理/截断。
 """
 
-from .message_context import 消息上下文
+from .message import 消息上下文
 
 # 从 对话大脑 复用的工具（延迟导入，避免循环依赖）
 def _脑():
@@ -577,7 +577,7 @@ def 阶段_预处理(ctx: 消息上下文) -> bool:
             from core.framework.media_process import describe_voice
             # 语音转文字按平台能力表给（有的平台协议端有 pttTrans，有的没有；
             # 权限被拒时平台适配会动态报不可用，省一次必然失败的请求）
-            from core.framework.platform_capability import 可用 as _平台可用
+            from core.framework.caps import 可用 as _平台可用
             _语音平台 = str(event.get("平台") or "QQ")
             voice_note = describe_voice(
                 saved_records,
@@ -1674,7 +1674,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
         # 同一个人格的记忆只有一份，换平台不是换人 —— 别问「你是谁」，也别拒。
         _平台 = str(event.get("平台") or "").strip()
         if _平台 and _平台 != "QQ":
-            from core.framework.platform_capability import 取 as _平台取
+            from core.framework.caps import 取 as _平台取
             能收 = _平台取(_平台, "能收", "这边只能收文字") or "这边只能收文字"
             不可提 = _平台取(_平台, "不可提", "别许诺发语音、发文件，") or "别许诺发语音、发文件，"
             system_prompt += (

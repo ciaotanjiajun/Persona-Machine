@@ -13,7 +13,7 @@ from core.framework.config import cfg_get, 模式归一
 from core.framework.logger import log
 from core.framework.group_chat import GROUP_SEEN, GROUP_SPOKE, GROUP_SAID, _群聊快照, 群显示名, 群友显示名
 from core.framework.session import get_history
-from core.framework.channel_interface import _通道接口
+from core.framework.chan_api import _通道接口
 from core.framework.global_state import GLOBAL, _global_save, clear_jealous_asked
 from core.framework.persona_prompt import rules_prompt
 

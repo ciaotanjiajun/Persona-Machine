@@ -49,7 +49,7 @@ def B站号():
         return ""
     名们 = {}
     try:
-        from channels.protocol_adapter import PROTO
+        from channels.adapter import PROTO
         名们 = {str(k): str((v or {}).get("name") or "")
                 for k, v in (PROTO.get("按端") or {}).items()}
     except Exception:                                  # noqa: BLE001
@@ -411,7 +411,7 @@ def 未读():
 
 
 # 平台能力登记（业务层只按能力名查，不认平台名）
-from core.framework.platform_capability import 注册 as _注册平台能力  # noqa: E402
+from core.framework.caps import 注册 as _注册平台能力  # noqa: E402
 
 _注册平台能力(
     "bilibili",
@@ -534,6 +534,6 @@ def _bili_tool(name, args):
         return "私信发出去了" if ok else "私信没发（空内容 / 今天额度用完了 / 对方收不到）"
     return "不认识的动作"
 
-from core.framework.platform_capability import 注册工具 as _注册工具  # noqa: E402
+from core.framework.caps import 注册工具 as _注册工具  # noqa: E402
 
 _注册工具("bilibili", BILI_TOOLS, 可用, _bili_tool, "B站")

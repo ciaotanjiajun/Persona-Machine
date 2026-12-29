@@ -39,7 +39,7 @@
 
 ## 怎么用
 
-    import both_sides_state as 两端状态
+    import sides as 两端状态
     两端状态.读()                       -> dict
     两端状态.写({"当前人格": "伊蕾娜"}, "连接控制台")  -> dict（写完之后的样子）
 
@@ -58,7 +58,7 @@ import time
 状态件 = os.path.join(
     os.environ.get("XDG_STATE_HOME")
     or os.path.join(os.path.expanduser("~"), ".local", "state"),
-    "persona", "both_sides_state.json")
+    "persona", "sides.json")
 
 # 只认这几个键：别的字段不进文件（免得哪天有人往里塞凭据）。
 # 「外观」三项（动效档 / 莫奈开关 / 莫奈自定义色）也放在这儿，理由是同一个：

@@ -15,7 +15,7 @@ from __future__ import annotations
     走管线(event, sem)     # 替代 直接调 handle_message
 """
 
-from .message_context import 消息上下文
+from .message import 消息上下文
 from .dialogue_flow import (
     阶段_事件分流, 阶段_预处理, 阶段_判断接否, 阶段_指令处理,
     阶段_消息钩子, 阶段_LLM回复,

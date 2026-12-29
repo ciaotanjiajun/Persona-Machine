@@ -121,7 +121,7 @@ def main():
     # 载入钩子插件（plugin.json 声明 + @on_command/@on_message/@on_event）
     try:
         from core.framework.plugin_loader import 取加载器
-        from core.framework.plugin_api_facade import 插件API门面
+        from core.framework.facade import 插件API门面
         # 建插件 API 门面（照 astrbot/api），把底层能力挂进来再注入给插件，
         # 这样插件里 self.API.发文本(ctx,"hi") 就能用，不用自己摸底层。
         门面 = 插件API门面()
@@ -197,7 +197,7 @@ def main():
         log("端点探测失败: %s" % e)
     try:
         # 探一下对面有哪些扩展接口（空间/戳一戳这些）——只问接口，不问它是谁
-        from channels.protocol_adapter import probe as _proto_probe
+        from channels.adapter import probe as _proto_probe
         from channels.message_channel import onebot_api as _proto_api
         _proto_probe(_proto_api)
     except Exception as e:                       # noqa: BLE001

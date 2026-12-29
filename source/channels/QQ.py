@@ -3,7 +3,7 @@
 
 import time
 
-from core.framework.platform_capability import 注册
+from core.framework.caps import 注册
 
 # QQ 服务端拒绝群语音转写的权限码（机器人号没开「语音转文字」权限时返回）。
 # 只放在平台适配里，公共层不认这些数字、也不认哪个平台有这个限制。

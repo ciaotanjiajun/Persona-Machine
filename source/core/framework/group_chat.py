@@ -12,7 +12,7 @@ from collections import deque
 from core.framework.config import CFG, SELF_QQ, cfg_get, 端点表, 我的号
 from core.framework.logger import log
 from core.framework.context import 平台
-from core.framework.channel_interface import 通道接口 as _通道接口
+from core.framework.chan_api import 通道接口 as _通道接口
 from core.framework.text import _平文本
 
 

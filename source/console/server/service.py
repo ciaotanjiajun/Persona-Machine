@@ -91,10 +91,10 @@ import persona as 人格共享  # noqa: E402
 # 机器/src（核心.框架 包在 核心/框架/）
 if src根 not in sys.path:
     sys.path.insert(0, src根)
-import both_sides_state as 两端状态  # noqa: E402
+import sides as 两端状态  # noqa: E402
 import access as 访问  # noqa: E402
 import config_terms as 配置名词  # noqa: E402      # 配置的中文名：机器人自己的事
-import extension_manifest as 扩展清单  # noqa: E402      # 本目录
+import manifest as 扩展清单  # noqa: E402      # 本目录
 from text_edit import (  # noqa: E402  参数页文本级 YAML 编辑（保留注释/顺序）
     _去注释, _引号跨行, _类型, 扫参数, _写成值, _改参数, _备一份)
 from state_read import 读状态, _状态缓存  # noqa: E402  状态卡 YAML 读取（共用缓存）

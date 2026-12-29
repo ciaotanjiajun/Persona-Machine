@@ -67,7 +67,7 @@ class 我的插件(插件):
 - `ctx.target_id` — 私聊对象/群
 - `ctx.is_owner` — 是不是主人
 
-字段名以 `core/framework/message_context.py` 为准，拿不准就 `self.API.日志(str(ctx))` 打出来看。
+字段名以 `core/framework/message.py` 为准，拿不准就 `self.API.日志(str(ctx))` 打出来看。
 
 ## self.API 能干什么（API 门面）
 

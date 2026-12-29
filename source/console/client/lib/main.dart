@@ -14,15 +14,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'widgets.dart';
 import 'theme.dart';
-import 'pages/persona_settings.dart';
+import 'pages/persona.dart';
 import 'pages/dashboard.dart';
 import 'pages/chat_history.dart';
-import 'pages/plugin_extensions.dart';
+import 'pages/plugins.dart';
 import 'pages/model_config.dart';
 import 'pages/machine_params.dart';
 import 'pages/panel_settings.dart';
 import 'pages/runtime_log.dart';
-import 'pages/platform_accounts.dart';
+import 'pages/accounts.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

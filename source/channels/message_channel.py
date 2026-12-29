@@ -16,7 +16,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from core.framework.platform_capability import 取 as _平台能力取  # noqa: E402
+from core.framework.caps import 取 as _平台能力取  # noqa: E402
 
 
 
@@ -175,7 +175,7 @@ def onebot_api(action, timeout=None, **params):
     # 端点适配：标准动作照发，扩展动作按对面的支持情况映射或者直接降级。
     # 以后换一个端点只改 协议适配 里的表，这里不用动。
     原名 = action
-    from channels.protocol_adapter import adapt as _adapt
+    from channels.adapter import adapt as _adapt
     action, params = _adapt(action, params)
     # 名单里的「号@平台」混进 user_id/group_id 时出口剥成裸号（桥接端只认数字）
     from core.framework.config_load import 剥台 as _剥台
@@ -197,7 +197,7 @@ def onebot_api(action, timeout=None, **params):
     时限 = float(timeout or _T_API)
     if not timeout and str(action).startswith("send"):
         try:
-            from core.framework.platform_capability import 取 as _平台取
+            from core.framework.caps import 取 as _平台取
             这家 = str(条.get("平台") or 平台() or "")
             下限 = float(_平台取(这家, "发送超时下限", 0) or 0)
             if 下限 > 0:
@@ -214,7 +214,7 @@ def onebot_api(action, timeout=None, **params):
     # 桥接端重启/清运行目录后整张表就空了（2026-12-18 03:27 目录重建，07:20–12:54
     # 连续 68 行 1404，她整个上午没法给主人发私聊）。好友列表回包带 uid，协议端
     # 收到 get_friend_list 会顺手落表 —— 这里拉一次补上再重发同一条，能自愈。
-    from core.framework.platform_capability import 取 as _平台取
+    from core.framework.caps import 取 as _平台取
     if (isinstance(答, dict) and 答.get("status") == "failed"
             and 答.get("retcode") == 1404
             and action == "send_private_msg"
@@ -230,7 +230,7 @@ def onebot_api(action, timeout=None, **params):
     try:
         if isinstance(答, dict) and 答.get("status") not in ("ok", None) \
                 and 答.get("retcode") not in (0, None):
-            from channels.protocol_adapter import 判失败 as _判失败
+            from channels.adapter import 判失败 as _判失败
             _判失败(原名, 答)
     except Exception:                       # noqa: BLE001
         pass
@@ -1906,7 +1906,7 @@ def _客户端去哪(号=""):
     """
     名 = ""
     try:
-        from channels.protocol_adapter import PROTO
+        from channels.adapter import PROTO
         名 = str(((PROTO.get("按端") or {}).get(str(号)) or {}).get("name") or "").lower()
     except Exception:  # noqa: BLE001
         名 = ""
@@ -2134,7 +2134,7 @@ class Handler(BaseHTTPRequestHandler):
         # 根本不是人，2026-11-26 抖音发「菜单」没反应就是这么来的）。
         # **同一个「她」、同一份记忆**，只是说话的地方不同：
         # 平台只用来决定「怎么说、能干什么」，不改记忆归属。
-        from channels.protocol_adapter import 事件平台 as _事件平台
+        from channels.adapter import 事件平台 as _事件平台
         平, 凭 = _事件平台(event)
         if not 平:
             log("[入站] 认不出平台（%s），丢弃这条事件" % 凭)

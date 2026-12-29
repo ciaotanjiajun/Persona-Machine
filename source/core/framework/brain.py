@@ -1109,7 +1109,7 @@ def _tools_now():
     out = []
     料 = list(TOOLS)
     try:                                   # 平台工具按能力表汇总：端点连上才给，不认平台名
-        from core.framework.platform_capability import 工具清单 as _平台工具清单
+        from core.framework.caps import 工具清单 as _平台工具清单
         料 = 料 + _平台工具清单()
     except Exception:                      # noqa: BLE001
         pass
@@ -1934,7 +1934,7 @@ def agent_turn(messages, key, mtype, target_id, uid="", goal=""):
 
             # 平台业务工具按能力表分发：公共层只按工具名找落地回调，不认平台名
             try:
-                from core.framework.platform_capability import 工具落地 as _平台工具落地
+                from core.framework.caps import 工具落地 as _平台工具落地
                 _落地, _标签 = _平台工具落地(name)
             except Exception:                     # noqa: BLE001
                 _落地, _标签 = None, ""

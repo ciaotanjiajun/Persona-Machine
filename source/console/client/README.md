@@ -26,11 +26,11 @@ lib/
 └── pages/
     ├── dashboard.dart          运行概览
     ├── chat_history.dart       对话记录
-    ├── persona_settings.dart   人格设定
+    ├── persona.dart           人格设定
     ├── model_config.dart       模型配置
     ├── machine_params.dart     机器参数
-    ├── platform_accounts.dart  平台账号
-    ├── plugin_extensions.dart  插件扩展
+    ├── accounts.dart          平台账号
+    ├── plugins.dart           插件扩展
     ├── panel_settings.dart     面板设置
     └── runtime_log.dart        运行日志
 ```

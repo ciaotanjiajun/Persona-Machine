@@ -38,7 +38,7 @@ from core.framework.storage import (
     jsonl_append, yaml_write_raw,
 )
 
-from core.framework.channel_interface import _通道接口, 绑定通道接口
+from core.framework.chan_api import _通道接口, 绑定通道接口
 from core.framework.text import _平文本
 from core.framework.session import (
     SESSIONS, LAST_ME_TS, SKIP_STAT, _IRT_COOLDOWN, SENT_IDS, SENT_LOCK,
@@ -75,7 +75,7 @@ from core.framework.reply_policy import (
     dm, note_user_msg, note_bot_msg, low_content, reply_like_human, busy_line, busy_should_reply,
     private_guard, _ask_reply, _say,
 )
-from core.framework.proactive_behavior import (
+from core.framework.proactive import (
     touch_private, touch_group, group_chatting, touch_qzone, ACTION_LABEL, can_do, set_active_lock,
     _pending_add, _pending_clear, _run_pending, drain_pending, check_can_trigger,
     _compose_jealous, jealous_message, paused,
