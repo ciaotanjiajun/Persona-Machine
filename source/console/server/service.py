@@ -1059,10 +1059,28 @@ def 模型试连(要求人格="", 址="", 模型="", 密钥="", 类="大脑"):
                 "张数": len(张), "尺寸": 尺寸}
     if 是语音:
         # 跟 media_process._tts_model 同一条路：chat/completions + audio，回包取 audio.data
-        深 = _语音段(读状态(_人格目录(看, "配置", "人工维护", "行为规则.yaml")))
+        行路 = _人格目录(看, "配置", "人工维护", "行为规则.yaml")
+        深 = _语音段(读状态(行路))
         音色 = str(深.get("voice") or "").strip()
         风格 = str(深.get("style") or "").strip()
         格式 = str(深.get("format") or "wav").strip().lower()
+        参考 = str(深.get("参考音频") or "").strip()
+        # 音色复刻：参考音频是本地 wav/mp3，读出来转 data URI 填进 audio.voice
+        # （相对路径按 行为规则.yaml 所在目录解析，跟 media_process._tts_model 一致）
+        if 参考:
+            import base64 as _b64
+            参路 = 参考 if os.path.isabs(参考) else os.path.join(os.path.dirname(行路), 参考)
+            if not os.path.isfile(参路):
+                raise RuntimeError("参考音频文件不存在：%s" % 参路)
+            扩 = os.path.splitext(参路)[1].lower()
+            类 = {".wav": "audio/wav", ".mp3": "audio/mpeg"}.get(扩)
+            if not 类:
+                raise RuntimeError("参考音频仅支持 wav/mp3：%s" % 参路)
+            with open(参路, "rb") as f:
+                原 = f.read()
+            if len(原) > 7 * 1024 * 1024:
+                raise RuntimeError("参考音频太大（base64 后超 10MB）：%s" % 参路)
+            音色 = "data:%s;base64,%s" % (类, _b64.b64encode(原).decode("ascii"))
         消息 = []
         if 风格:
             消息.append({"role": "user", "content": 风格})

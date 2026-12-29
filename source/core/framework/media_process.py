@@ -27,7 +27,7 @@ import urllib.parse
 import urllib.request
 
 from core.framework.config_load import openai_chat_url
-from core.framework.runtime_state import CFG, VOICE_LAST, TS_FILE, cfg_get, log, media_dir
+from core.framework.runtime_state import CFG, VOICE_LAST, TS_FILE, BEHAVIOR_PATH, cfg_get, log, media_dir
 
 
 #### 看图 ####
@@ -616,6 +616,7 @@ def _tts_model(text, cfg):
     model = str(cfg.get("model") or "").strip()
     voice = str(cfg.get("voice") or "").strip()
     style = str(cfg.get("style") or "").strip()
+    ref = str(cfg.get("参考音频") or "").strip()
     audio_format = str(cfg.get("format") or "wav").strip().lower()
     if not base or not model:
         log("[语音] 模型 TTS 缺 base_url 或 model")
@@ -623,6 +624,24 @@ def _tts_model(text, cfg):
     if audio_format not in ("wav", "mp3", "ogg", "flac", "amr", "pcm16"):
         log("[语音] 模型 TTS 不支持音频格式：%s" % audio_format)
         return None
+    # 音色复刻：参考音频是本地 wav/mp3 文件路径，读出来转 data URI 填进 audio.voice；
+    # 相对路径按 行为规则.yaml 所在目录解析，绝对路径直接用。base64 后不得超 10MB。
+    if ref:
+        path = ref if os.path.isabs(ref) else os.path.join(os.path.dirname(BEHAVIOR_PATH), ref)
+        if not os.path.isfile(path):
+            log("[语音] 参考音频文件不存在：%s" % path)
+            return None
+        ext = os.path.splitext(path)[1].lower()
+        mime = {".wav": "audio/wav", ".mp3": "audio/mpeg"}.get(ext)
+        if not mime:
+            log("[语音] 参考音频仅支持 wav/mp3：%s" % path)
+            return None
+        with open(path, "rb") as f:
+            raw = f.read()
+        if len(raw) > 7 * 1024 * 1024:
+            log("[语音] 参考音频太大（base64 后超 10MB）：%s" % path)
+            return None
+        voice = "data:%s;base64,%s" % (mime, base64.b64encode(raw).decode("ascii"))
 
     messages = []
     if style:
