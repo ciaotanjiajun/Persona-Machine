@@ -189,8 +189,25 @@ def record_expectation(text, extra=None):
 
 
 def record_sample(kind, text, extra=None):
+    """记一条学习样本（旁路）：后台派发、不阻塞主对话链路。
+
+    学习卡片随样本累积变大，record() 每次全量读写是同步插件 RPC；上游模型
+    不可用时总结停摆、样本积压，卡片膨胀会把「判断接否」卡到 30s 对象超时。
+    三个采集点都不用返回值，故这里异步尽力而为；对端超时/失败由插件日志留痕，
+    不该反过来拖慢每一条消息。
+    """
     f = _lc("学习.record")
-    return f(kind, text, extra=extra) if f else None
+    if not f:
+        return None
+
+    def _派发():
+        try:
+            f(kind, text, extra=extra)
+        except Exception:                         # noqa: BLE001
+            pass
+
+    threading.Thread(target=_派发, daemon=True, name="记样本").start()
+    return None
 from core.framework.config_load import (group_allowed, is_admin,
                            openai_chat_url,
                            private_allowed)
