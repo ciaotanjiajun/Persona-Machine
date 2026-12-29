@@ -13,7 +13,7 @@ import os
 import threading
 import time
 
-from core.framework.runtime_state import _data_path, jsonl_append, jsonl_read, log, TS_FMT
+from core.framework.runtime_state import _data_path, _ts_walk, jsonl_append, jsonl_read, log, TS_FMT
 
 HISTORY_PATHS = {"group": _data_path("群聊全档.jsonl"),
                  "private": _data_path("私聊全档.jsonl")}
@@ -147,10 +147,16 @@ def purge_old(days=0, kind=""):
             if dropped <= 0:
                 continue
             try:
-                with open(p, "w", encoding="utf-8") as f:
+                # jsonl_read 出来的是内存浮点秒，写回必须过 _ts_walk("out") 转回
+                # TS_FMT；直接 json.dumps 会留下裸数字，下次读按 0 处理，
+                # 再下次清理就把幸存消息全当过期删光。原子替换避免半写毁档。
+                import json
+                tmp = "%s.tmp.%d" % (p, os.getpid())
+                with open(tmp, "w", encoding="utf-8") as f:
                     for r in kept:
-                        import json
-                        f.write(json.dumps(r, ensure_ascii=False, default=str) + "\n")
+                        f.write(json.dumps(_ts_walk(dict(r), "out"),
+                                           ensure_ascii=False, default=str) + "\n")
+                os.replace(tmp, p)
                 total += dropped
                 log("[档案] 清理 %s：删掉 %d 条早于 %d 天前的" % (k, dropped, days))
             except Exception as e:  # noqa: BLE001
