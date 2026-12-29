@@ -26,7 +26,7 @@ import sys
 import time
 
 from system.env import 配置 as cfg_get, 日志 as log, 根 as _机器根, 媒体目录 as _媒体目录
-from system.platform_factory import 当前后端
+from system.factory import 当前后端
 
 
 #### 一、看屏幕 ####
@@ -478,7 +478,7 @@ def run_shell(cmd, timeout=60):
     不改走本地 bash；没配 MCP 能力才走本地 bash。
     """
     cap = int(cfg_get("动作路线.shell.max_output"))
-    from system.capability_bridge import capability
+    from system.mcp import capability
     try:
         remote = capability("run_command", cmd=cmd)
     except Exception as e:
@@ -507,7 +507,7 @@ def take_screenshot():
     directory = downloads_dir()
     os.makedirs(directory, exist_ok=True)
     path = os.path.join(directory, "qq-bot-截图-%s.png" % time.strftime("%m%d-%H%M%S"))
-    from system.desktop_capability import screenshot as dde_shot
+    from system.desktop import screenshot as dde_shot
     got, err = dde_shot(path)              # 系统截图录屏，唯一实现
     if got:
         return got, None
@@ -674,7 +674,7 @@ def open_local_app_ex(query, local_only=False):
         log("[桌面] 「%s」进程已经在跑，不再重复启动" % str(app.get("name") or ""))
         return app, None, False
     if not local_only:
-        from system.capability_bridge import capability
+        from system.mcp import capability
         desk = str((app or {}).get("desktop") or (app or {}).get("exec") or "")
         try:
             remote = capability("open_app", app=desk or str(query))

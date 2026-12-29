@@ -383,7 +383,7 @@ def _greet_scene(uid, st, kind=None, pick=0):
         _f = _feels2()
         _hot = [k for k, v in _f.items() if v >= 30]
         try:                               # 他在不在电脑前：只看键鼠空闲 + 前台窗口，不截图
-            from system.desktop_capability import idle_seconds as _idle, active_title as _at
+            from system.desktop import idle_seconds as _idle, active_title as _at
             _idle_s = _idle()
             if _idle_s is not None:
                 if _idle_s >= 900:

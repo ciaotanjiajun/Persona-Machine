@@ -425,7 +425,7 @@ def describe_video(path, want_ocr=True, max_chars=160):
         frames = grab_frames(path, count=2)
         if frames:
             try:
-                from system.desktop_capability import ocr_text
+                from system.desktop import ocr_text
                 got = [ocr_text(f, max_chars=200) for f in frames]
                 text = " ".join(x for x in got if x)[:max_chars]
             except Exception as e:                # noqa: BLE001

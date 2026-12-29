@@ -1186,7 +1186,7 @@ def 阶段_指令处理(ctx: 消息上下文) -> bool:
             err = ""
             _充值页 = str(CFG["模型"].get("balance_url") or CFG["模型"]["base_url"]).rstrip("/")
             try:
-                from system.platform_factory import 当前后端
+                from system.factory import 当前后端
                 if not 当前后端().打开网页(_充值页):
                     err = "浏览器没能打开"
             except Exception as e:            # noqa: BLE001
@@ -1710,7 +1710,7 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             if cfg_get("动作路线.agent.enable"):
                 # 机器/系统相关的操作提示由系统后端给出：Linux 仍是原样，
                 # Win/macOS 不写死 xdg-open / pgrep / 本机客户端路径。
-                from system.platform_factory import 当前后端
+                from system.factory import 当前后端
                 system_prompt += 当前后端().agent命令提示(downloads_dir())
                 system_prompt += ("\n\n**上 B 站一律用 bili_ 开头的工具**（bili_browse 刷、bili_watch 看、"
                                   "bili_act 点赞投币收藏/弹幕/评论、bili_post 发动态、bili_dm 私信）："

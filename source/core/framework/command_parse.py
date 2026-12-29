@@ -9,9 +9,9 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from system import desktop_capability as gui
+from system import desktop as gui
 
-from system.desktop_capability import (find_app, run_shell, shell_needs_confirm,
+from system.desktop import (find_app, run_shell, shell_needs_confirm,
                                 take_screenshot)
 
 from core.framework.runtime_state import (HELP_STATE, SHELL_ALIASES, SHELL_PENDING,

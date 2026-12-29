@@ -13,7 +13,7 @@ class Linux后端(系统后端):
         return x11
 
     def _impl(self):
-        from system import desktop_capability as 桌面能力
+        from system import desktop as 桌面能力
         return 桌面能力
 
     def 能力表(self):

@@ -248,7 +248,7 @@ def _量的(路径):
 
 # ---------------------------------------------------------------- 进程 / 服务
 def _系统():
-    from system.platform_factory import 当前后端
+    from system.factory import 当前后端
     return 当前后端()
 
 

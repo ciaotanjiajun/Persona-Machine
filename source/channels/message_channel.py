@@ -1863,7 +1863,7 @@ def _desktop_alert(title, body):
     不因缺外部命令刷异常。
     """
     try:
-        from system.platform_factory import 当前后端
+        from system.factory import 当前后端
         通知 = 当前后端().外部命令("notify-send")
         if not 通知:
             log("[看门狗] 桌面通知：当前平台无 notify-send，仅记日志 | %s %s" % (title, body))

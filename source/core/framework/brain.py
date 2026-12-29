@@ -16,8 +16,8 @@ import urllib.request
 from collections import deque
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from system import desktop_capability as gui
-from system.platform_factory import 当前后端
+from system import desktop as gui
+from system.factory import 当前后端
 
 # 情绪能力走「能力表」（彻底解耦：不再 import core.plugin.情绪，可插拔/拆仓）。
 # 取不到（情绪插件停用/拆仓没装）就优雅降级。顶部 3 个走代理（函数内裸用能找到）。
@@ -368,7 +368,7 @@ def maybe_send_voice(*a, **k):
 
 
 def downloads_dir(*a, **k):
-    return _转发("system.desktop_capability", "downloads_dir")(*a, **k)
+    return _转发("system.desktop", "downloads_dir")(*a, **k)
 
 
 def add_memory(qq, text, cap=None, tags=None, hits=None):
@@ -426,7 +426,7 @@ GENERAL_RULE_KEYS = ("never_ai", "say_human", "say_time", "modern_words",
                      "desktop_exclude")
 GROUP_RULE_KEYS = ("unknown_slang", "group_tone")
 
-from system.desktop_capability import open_local_app_ex
+from system.desktop import open_local_app_ex
 # 表情库（collect/maybe_send_sticker）已并入网络梗库本体。网络梗库顶部又 `from 对话大脑
 # import llm_quick/llm_chat`，这里若顶部 import 梗库即成环。故做惰性代理：真正调用时才取，
 # 破循环依赖，对外接口（collect_stickers/maybe_send_sticker）保持不变。
@@ -1056,7 +1056,7 @@ def read_document(path, max_chars=4000):
         # 图片：走认字。超长图（几百上千像素高的整本书长图）tesseract 一次吃不下，
         # 先切成小段一段段认，只读前面若干段，别为了读一张图跑上几个小时。
         try:
-            from system.desktop_capability import ocr_text
+            from system.desktop import ocr_text
             import tempfile
             from PIL import Image, ImageFile
             Image.MAX_IMAGE_PIXELS = None
@@ -1766,7 +1766,7 @@ def agent_turn(messages, key, mtype, target_id, uid="", goal=""):
 
             if name == "desktop_state":
                 try:
-                    from system.desktop_capability import summary as _dde_sum
+                    from system.desktop import summary as _dde_sum
                     data, err = _dde_sum(), ""
                 except Exception as e:            # noqa: BLE001
                     data, err = {}, str(e)
@@ -1781,7 +1781,7 @@ def agent_turn(messages, key, mtype, target_id, uid="", goal=""):
                 value = str(args.get("value") or "").strip()
                 got, err = "", "不认识的 target：%s" % target
                 try:
-                    from system.desktop_capability import (set_volume, set_mute, set_brightness,
+                    from system.desktop import (set_volume, set_mute, set_brightness,
                                          set_appearance)
                     if target in ("volume", "音量"):
                         got, err = set_volume(value)
@@ -1802,7 +1802,7 @@ def agent_turn(messages, key, mtype, target_id, uid="", goal=""):
 
             if name == "today_schedule":
                 try:
-                    from system.desktop_capability import schedules as _sch, reminders as _rem
+                    from system.desktop import schedules as _sch, reminders as _rem
                     items, err = _sch(args.get("date") or None)
                     rems, _e2 = _rem(5)
                 except Exception as e:            # noqa: BLE001

@@ -186,7 +186,7 @@ def main():
     except Exception as e:                       # noqa: BLE001
         log("端口检查没做成（照常启动）：%s" % e)
     try:
-        from system.capability_bridge import summary as mcp_summary
+        from system.mcp import summary as mcp_summary
         log("MCP 平台：%s" % mcp_summary())
     except Exception as e:                       # noqa: BLE001
         log("MCP 探测失败: %s" % e)
@@ -203,7 +203,7 @@ def main():
     except Exception as e:                       # noqa: BLE001
         log("扩展接口探测失败: %s" % e)
     try:
-        from system import desktop_capability as 屏幕工具
+        from system import desktop as 屏幕工具
         log("动手通道：%s" % 屏幕工具.capabilities_text())   # 输入/窗口/截图各走哪条路
         if getattr(屏幕工具, "TESSDATA", ""):
             log("OCR 语料：chi_sim 可用（%s）" % 屏幕工具.TESSDATA)

@@ -17,9 +17,9 @@ import sqlite3
 import random
 import threading
 from core.framework.runtime_state import CFG, STICKER_LAST, log, 机器根, _data_path, yaml_dump, yaml_load, AUTO_LIKE_HIST, GLOBAL, GROUP_RECENT, HELP_STATE, SESSIONS, SESS_LOCK, cfg_get, check_can_trigger, rules_prompt, set_active_lock, touch_qzone, TS_FMT
-from system import desktop_capability as gui
+from system import desktop as gui
 from core.framework.command_parse import find_app, gui_action, gui_help, is_browser_intent, local_client_for
-from system.desktop_capability import app_pids, close_local_app, focus_window_of, open_local_app_ex
+from system.desktop import app_pids, close_local_app, focus_window_of, open_local_app_ex
 from channels.message_channel import (friend_uins, get_self_qq, onebot_api, send_image, send_text,
                           tidy_text, post_qzone_ex)
 from core.framework.brain import llm_quick, llm_chat
