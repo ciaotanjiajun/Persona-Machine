@@ -656,7 +656,13 @@ def 网关禁用中():
 
 def _模型签名():
     try:
-        return "%s|%s" % (CFG["模型"].get("base_url", ""), CFG["模型"].get("model", ""))
+        # 密钥只取指纹、不存明文：用户换了 key 就算换了上游，冷却/网关禁用立刻重算，
+        # 不必等 300 秒或重启才知道新 key 能不能用。
+        import hashlib
+        key = str(CFG["模型"].get("api_key", "") or "").strip().encode("utf-8")
+        fp = hashlib.sha1(key).hexdigest()[:8] if key else ""
+        return "%s|%s|%s" % (CFG["模型"].get("base_url", ""),
+                             CFG["模型"].get("model", ""), fp)
     except Exception:                             # noqa: BLE001
         return ""
 
@@ -667,7 +673,10 @@ def _模型冷却中():
     with _MODEL_COOLDOWN_LOCK:
         if MODEL_COOLDOWN["signature"] != sig:
             MODEL_COOLDOWN.update(until=0.0, hits=0, last_log=0.0, signature=sig)
-        return now < MODEL_COOLDOWN["until"]
+            GATEWAY_DISABLED.update(until=0.0, reason="")
+        # 短冷却（60s，防抖动）与网关禁用（300s，持续性拒绝）都拦住：
+        # API_KEY_DISABLED / model disabled 这类拒绝重试没用，别每 60 秒打一次刷日志。
+        return now < MODEL_COOLDOWN["until"] or now < GATEWAY_DISABLED["until"]
 
 
 def _模型成功():

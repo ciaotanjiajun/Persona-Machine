@@ -247,6 +247,50 @@ def 测_llm_quick_401API_KEY_DISABLED进冷却():
         脑.GATEWAY_DISABLED.update(原禁用)
 
 
+def 测_网关禁用静默与换key解除():
+    """持续性拒绝：60s 短冷却到期后仍受 300s 网关禁用静默；换 key 立即重算冷却。"""
+    原http = 脑.http_json
+    原key = 脑.CFG["模型"].get("api_key", "")
+    原log = 脑.log
+    原冷却 = dict(脑.MODEL_COOLDOWN)
+    原禁用 = dict(脑.GATEWAY_DISABLED)
+    记 = []
+    呼 = [0]
+
+    def 假http(*a, **k):
+        呼[0] += 1
+        raise _HTTP错(401, "Unauthorized",
+                      '{"code":"API_KEY_DISABLED","message":"API key is disabled"}')
+
+    try:
+        脑.MODEL_COOLDOWN.update(until=0.0, hits=0, last_log=0.0, signature="")
+        脑.GATEWAY_DISABLED.update(until=0.0, reason="")
+        脑.CFG["模型"]["api_key"] = 原key or "test-key"
+        脑.http_json = 假http
+        脑.log = lambda msg: 记.append(str(msg))
+        是(脑.llm_quick("回一个字", max_tokens=8) == "", "首次 401 回空")
+        是(呼[0] == 1, "首次 401 只打一次：%d" % 呼[0])
+        # 模拟 60s 短冷却到期、但 300s 网关禁用还在：不能每 60s 再打一次 401
+        脑.MODEL_COOLDOWN["until"] = 0.0
+        是(脑._模型冷却中(), "网关禁用期内总闸门仍拦住")
+        是(脑.llm_quick("回一个字", max_tokens=8) == "", "短冷却到期后仍静默")
+        是(呼[0] == 1, "网关禁用期内不该再打接口：%d" % 呼[0])
+        # 换 key：签名（含密钥指纹）变化，无需等 300s 或重启即可试新 key
+        脑.CFG["模型"]["api_key"] = (原key or "test-key") + "-换过"
+        是(not 脑._模型冷却中() and not 脑.网关禁用中(), "换 key 应立即解除冷却与网关禁用")
+        脑.http_json = lambda *a, **k: {"choices": [{"message": {"content": "好"}}], "usage": {}}
+        是(脑.llm_quick("回一个字", max_tokens=8) == "好", "新 key 立刻放行")
+        是(呼[0] == 1, "新 key 走的是成功分支，不该再打旧 401：%d" % 呼[0])
+    finally:
+        脑.http_json = 原http
+        脑.CFG["模型"]["api_key"] = 原key
+        脑.log = 原log
+        脑.MODEL_COOLDOWN.clear()
+        脑.MODEL_COOLDOWN.update(原冷却)
+        脑.GATEWAY_DISABLED.clear()
+        脑.GATEWAY_DISABLED.update(原禁用)
+
+
 if __name__ == "__main__":
     测_余额不足判定()
     测_llm_chat_403余额不足()
@@ -257,4 +301,5 @@ if __name__ == "__main__":
     测_401API_KEY_DISABLED判定()
     测_llm_chat_401API_KEY_DISABLED()
     测_llm_quick_401API_KEY_DISABLED进冷却()
+    测_网关禁用静默与换key解除()
     print("PASS —— 测试余额不足 全绿，共 %d 断言" % 断言数[0])
