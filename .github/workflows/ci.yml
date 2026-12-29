@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: 安装依赖
+        run: python3 -m pip install -r requirements.txt
+      - name: 编译检查
+        run: python3 -m compileall -q source
+      - name: Python 单测
+        env:
+          QQBOT_人格: 伊蕾娜
+        run: |
+          pass=0; fail=0
+          for f in $(find source -name 'test_*.py' | sort); do
+            # 归档分流测试读本机运行数据，干净 CI 环境无此数据，跳过
+            if [ "$f" = "source/core/framework/test_archive_route.py" ]; then continue; fi
+            if python3 "$f" >/tmp/ut.log 2>&1; then
+              pass=$((pass+1))
+            else
+              fail=$((fail+1))
+              echo "FAIL $f"
+              tail -20 /tmp/ut.log
+            fi
+          done
+          echo "PASS=$pass FAIL=$fail"
+          test "$fail" -eq 0
+
+  console:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: 获取依赖
+        working-directory: source/console/client
+        run: flutter pub get
+      - name: 测试
+        working-directory: source/console/client
+        run: flutter test
+      - name: 静态分析
+        working-directory: source/console/client
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings

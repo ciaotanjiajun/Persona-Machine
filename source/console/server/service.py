@@ -2631,6 +2631,11 @@ def 网页(端口=0, 地址="", 开浏览器=True):
             # 浏览器发中文路径时是百分号编码的（/api/%E5%90%8C%E6%AD%A5），
             # 不解码就跟字面量对不上 —— 表现是「页面报 404，路由明明写着」。
             路 = urllib.parse.unquote(路)
+            # 健康检查：免令牌、只回静态状态，供监控/脚本探活
+            if 路 == "/healthz":
+                return self._回(json.dumps({"ok": True, "status": "up",
+                                            "service": "persona-machine"},
+                                           ensure_ascii=False))
             参 = self._参()
             if not self._令牌闸(参):
                 return
