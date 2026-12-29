@@ -277,9 +277,10 @@ class StatusPill extends StatelessWidget {
     return Pill(
       background: bg ?? s.surfaceContainerLow,
       border: border != null ? BorderSide(color: border) : null,
-      padding: const EdgeInsets.fromLTRB(6, 3, 8, 3),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       child: Row(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(
             width: 8,
@@ -287,9 +288,13 @@ class StatusPill extends StatelessWidget {
             decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
           ),
           const SizedBox(width: 6),
+          // 收紧行盒：不设会被 bodyMedium 的 height:1.45 撑高，中文在
+          // Web CanvasKit 下墨迹偏下，跟圆点不在一条中线。
           Text(text,
+              strutStyle: const StrutStyle(height: 1.0, leading: 0),
               style: TextStyle(
                 fontSize: 13,
+                height: 1.0,
                 fontWeight: FontWeight.w500,
                 color: fg,
               )),
