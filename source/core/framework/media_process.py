@@ -25,6 +25,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import wave
 
 from core.framework.config_load import openai_chat_url
 from core.framework.runtime_state import CFG, VOICE_LAST, TS_FILE, BEHAVIOR_PATH, cfg_get, log, media_dir
@@ -599,6 +600,25 @@ def bili_hint(text, max_chars=3000, timeout=8):
 VOICE_DAY = {"date": "", "count": 0}
 
 
+def _音频时长秒(path):
+    """读 WAV 时长（秒）；不是标准 WAV 或读不了就返回 None（不拦）。"""
+    try:
+        with wave.open(path, "rb") as w:
+            rate = w.getframerate()
+            return (w.getnframes() / rate) if rate else None
+    except Exception:                          # noqa: BLE001
+        return None
+
+
+def _语音时长上限(text):
+    """按朗读字数估一个宽松的时长上限：正常中文约 0.2~0.3 秒/字，留到 0.45 秒/字。
+
+    音色复刻（voiceclone）偶发采样跑飞：把一句话反复念成十几秒、甚至夹带哼哼怪声，
+    时长会远超这个上限。用它当闸门，超了就丢弃重试，宁可少发也不发怪声。
+    """
+    return max(3.0, len((text or "").strip()) * 0.45)
+
+
 def _tts_model(text, cfg):
     """调用 OpenAI 兼容的模型 TTS，返回本地音频路径；失败返回 None。
 
@@ -651,50 +671,66 @@ def _tts_model(text, cfg):
     if voice:
         audio["voice"] = voice
     payload = {"model": model, "messages": messages, "audio": audio, "stream": False}
-    req = urllib.request.Request(
-        openai_chat_url(base),
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json",
-                 "Authorization": "Bearer " + key,
-                 "api-key": key})
-    try:
-        with urllib.request.urlopen(
-                req, timeout=float(cfg_get("框架.超时.语音合成"))) as r:
-            data = json.loads(r.read().decode("utf-8", "replace") or "{}")
-    except urllib.error.HTTPError as e:
-        detail = e.read().decode("utf-8", "replace")
-        log("[语音] 模型 TTS HTTP %s: %s" % (e.code, detail[:400]))
-        return None
-    except Exception as e:                      # noqa: BLE001
-        log("[语音] 模型 TTS 调用失败: %s" % e)
-        return None
-
-    try:
-        b64 = ((((data.get("choices") or [{}])[0] or {}).get("message") or {})
-               .get("audio") or {}).get("data") or ""
-    except Exception:                           # noqa: BLE001
-        b64 = ""
-    if not b64:
-        log("[语音] 模型 TTS 没回音频: %s" % json.dumps(data, ensure_ascii=False)[:300])
-        return None
-    try:
-        raw = base64.b64decode(b64, validate=True)
-    except Exception as e:
-        log("[语音] 模型 TTS 音频解不开: %s" % e)
-        return None
-    if not raw:
-        log("[语音] 模型 TTS 回了空音频")
-        return None
-
     ext = ".pcm" if audio_format == "pcm16" else "." + audio_format
-    out = os.path.join(media_dir("music"), "qq-voice-%d%s" % (int(time.time() * 1000), ext))
-    try:
-        with open(out, "wb") as f:
-            f.write(raw)
-    except OSError as e:
-        log("[语音] 写音频失败: %s" % e)
-        return None
-    return out
+    上限秒 = _语音时长上限(text)
+    for 次 in range(3):
+        req = urllib.request.Request(
+            openai_chat_url(base),
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers={"Content-Type": "application/json",
+                     "Authorization": "Bearer " + key,
+                     "api-key": key})
+        try:
+            with urllib.request.urlopen(
+                    req, timeout=float(cfg_get("框架.超时.语音合成"))) as r:
+                data = json.loads(r.read().decode("utf-8", "replace") or "{}")
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", "replace")
+            log("[语音] 模型 TTS HTTP %s: %s" % (e.code, detail[:400]))
+            return None
+        except Exception as e:                      # noqa: BLE001
+            log("[语音] 模型 TTS 调用失败: %s" % e)
+            return None
+
+        try:
+            b64 = ((((data.get("choices") or [{}])[0] or {}).get("message") or {})
+                   .get("audio") or {}).get("data") or ""
+        except Exception:                           # noqa: BLE001
+            b64 = ""
+        if not b64:
+            log("[语音] 模型 TTS 没回音频: %s" % json.dumps(data, ensure_ascii=False)[:300])
+            return None
+        try:
+            raw = base64.b64decode(b64, validate=True)
+        except Exception as e:
+            log("[语音] 模型 TTS 音频解不开: %s" % e)
+            return None
+        if not raw:
+            log("[语音] 模型 TTS 回了空音频")
+            return None
+
+        out = os.path.join(media_dir("music"),
+                           "qq-voice-%d-%d%s" % (int(time.time() * 1000), 次, ext))
+        try:
+            with open(out, "wb") as f:
+                f.write(raw)
+        except OSError as e:
+            log("[语音] 写音频失败: %s" % e)
+            return None
+        秒 = _音频时长秒(out) if audio_format == "wav" else None
+        if 秒 is not None and 秒 > 上限秒:
+            # 复刻采样跑飞：一句话被反复念成十几秒、夹带哼哼怪声。
+            # 时长明显超范围就删掉重来，最多 3 次，绝不把怪声发出去。
+            try:
+                os.remove(out)
+            except OSError:
+                pass
+            log("[语音] 合成跑飞 %.1fs（上限 %.1fs），重来第 %d 次"
+                % (秒, 上限秒, 次 + 1))
+            continue
+        return out
+    log("[语音] 连续 3 次跑飞，本条不发语音")
+    return None
 
 
 def tts_say(text):
