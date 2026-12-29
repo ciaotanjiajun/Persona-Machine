@@ -345,11 +345,10 @@ def 默认人格():
 
 
 def 备插件加载环境():
-    """控制台自己进程加载插件（只为 /api/plugin-ui 填能力表）前，给 QQBOT_人格 定个人格。
+    """给控制台进程补一个默认 QQBOT_人格，供读取运行状态/人格目录等通用逻辑使用。
 
-    插件模块顶层会 import 运行状态，它只认启动入口 --人格 设的 QQBOT_人格；
-    控制台服务单元没有这个环境变量，2026-12-16 起 7 个插件的 ui_schema 全部注册失败
-    （/api/plugin-ui 返回空，插件信息弹层整块空白）。ui_schema 跟人格无关，取第一个人格即可。
+    控制台服务单元没有 --人格 参数，也不再 import 插件模块（ui_schema 已迁到 plugin.json，
+    由 读插件UI() 直接读）；这里只兜底人格环境变量，保证涉及人格目录的页面能正常工作。
     """
     if os.environ.get("QQBOT_人格"):
         return
@@ -1987,6 +1986,31 @@ def _插件层表():
     return 出
 
 
+def 读插件UI(插件名):
+    """从 plugin.json 读插件自声明的 ui_schema，取代控制台进程直接 import 插件模块。"""
+    if not 插件名:
+        return {}
+    根 = _插件根()
+    if not os.path.isdir(根):
+        return {}
+    for 条目 in sorted(os.listdir(根)):
+        目录 = os.path.join(根, 条目)
+        if 条目.startswith(("_", ".")) or not os.path.isdir(目录):
+            continue
+        路 = os.path.join(目录, "plugin.json")
+        if not os.path.isfile(路):
+            continue
+        try:
+            with open(路, encoding="utf-8") as f:
+                清 = json.load(f)
+        except Exception:              # noqa: BLE001
+            continue
+        if isinstance(清, dict) and str(清.get("名") or "").strip() == 插件名:
+            ui = 清.get("ui_schema")
+            return ui if isinstance(ui, dict) else {}
+    return {}
+
+
 def _插件yaml文件们(看):
     """某个配置人格下，各插件自己的 <中文层名>.yaml 路径列表。
 
@@ -2746,11 +2770,10 @@ def 网页(端口=0, 地址="", 开浏览器=True):
                 except Exception as e:  # noqa: BLE001
                     return self._回(json.dumps({"ok": False, "message": str(e)}, ensure_ascii=False))
             if 路 == "/api/plugin-ui":
-                # 获取插件的 UI Schema（插件自己定义 UI，框架只负责加载和显示）
+                # 插件 UI Schema 是静态声明，直接读 plugin.json：控制台进程不再 import 插件代码
                 插件名 = self._参().get("插件", "")
                 try:
-                    from core.framework.capability import 取能力
-                    ui_schema = 取能力(f"{插件名}.ui_schema") or {}
+                    ui_schema = 读插件UI(插件名)
                     return self._回(json.dumps({"ok": True, "ui_schema": ui_schema}, ensure_ascii=False))
                 except Exception as e:  # noqa: BLE001
                     return self._回(json.dumps({"ok": False, "message": str(e)}, ensure_ascii=False))
@@ -3042,15 +3065,9 @@ def 网页(端口=0, 地址="", 开浏览器=True):
 
     srv = 静默默认((地址, 端口), 处理)
     
-    # 加载所有插件到能力注册表
+    # 控制台进程只读 plugin.json 拿 ui_schema，不 import 任何 core.plugin.*（一刀切进程隔离）
     备插件加载环境()
-    try:
-        from core.framework import load_plugins as 加载插件
-        加载插件.加载所有插件()
-        print("[控制台] 插件加载完成", flush=True)
-    except Exception as e:
-        print(f"[控制台] 插件加载失败: {e}", flush=True)
-    
+
     网址 = "http://%s:%d/" % (地址, 端口)
     print("[控制台] 机器人控制台 %s（%s）" % (网址, os.path.join(Bot根, "")), flush=True)
     if 开浏览器:
@@ -3066,14 +3083,9 @@ def 网页(端口=0, 地址="", 开浏览器=True):
 
 
 def main(argv=None):
-    # 加载所有插件，确保能力注册表被填充
+    # ui_schema 直接读 plugin.json，无需预加载插件
     备插件加载环境()
-    try:
-        from core.framework import load_plugins as 加载插件
-        加载插件.加载所有插件()
-    except Exception as e:
-        print(f"⚠ 加载插件时出错: {e}")
-    
+
     import argparse
     ap = argparse.ArgumentParser(description="机器人控制台（她自己的 WebUI）")
     ap.add_argument("--端口", type=int, default=0)

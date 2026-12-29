@@ -40,33 +40,6 @@ save_reminders = getattr(_扩展模块_28('生活现场'), 'save_reminders')
 from core.framework.runtime_state import (maybe_reload_config, ago_text, _data_path,
                            yaml_dump, yaml_load)
 
-# 注册能力供框架调用
-from core.framework.capability import 注册能力
-
-def _注册能力():
-    """注册定时维护插件的能力"""
-    try:
-        # UI Schema：插件自己定义 UI，框架只负责加载和显示
-        注册能力("定时维护.ui_schema", {
-            "段": [
-                {
-                    "标题": "定时任务",
-                    "类型": "kv",
-                    "数据源": "定时",
-                    "字段": {
-                        "任务数量": "任务数量",
-                        "下次执行": "下次执行",
-                        "上次维护": "上次维护"
-                    }
-                }
-            ]
-        })
-    except Exception as e:
-        print(f"[定时维护] 注册能力失败: {e}")
-
-_注册能力()
-
-
 ASK_REPORT_OK = (
     "report（报备）：说你这边的事——你刚做了什么、现在在忙什么、接下来要去哪、刚看到/吃到什么。目的只是让他知道你在干嘛，不指望他回。"
 )

@@ -18,11 +18,11 @@
 - **主进程从此不 import 任何 `核心.插件.*`**（旧 `_载入插件` / `_实例化` / `importlib.import_module` 全部删）。
 - 无同进程分支、无 try/except 回退、无开关。
 
-## 2.1 两个进程各自怎么加载（为什么控制台还有 `load_plugins.py`）
+## 2.1 两个进程各自怎么加载（一刀切，都不 import 插件代码）
 
 - **本体主进程**（`launcher.py`）：走 `plugin_loader.py` supervisor，插件全在各自宿主子进程里跑，主进程不 import 任何 `core.plugin.*`。
-- **控制台进程**（`console/server/service.py`，:8100）：是另一个独立进程，只为 `/api/plugin-ui` 在网页上展示插件的 `ui_schema`，由 `load_plugins.py` 直接 import 插件模块填 `capability` 表；**不跑消息钩子、不拉服务线程**，状态和本体主进程不共享。
-- 因此 `load_plugins.py` 不是「第二套插件加载器」或同进程回退，不违反上面的定案。
+- **控制台进程**（`console/server/service.py`，:8100）：是另一个独立进程，只为 `/api/plugin-ui` 在网页上展示插件的 `ui_schema`；`ui_schema` 是纯静态 UI 描述，已收进各插件的 `plugin.json`，由 `读插件UI()` 直接读清单返回；**既不 import 插件代码、也不跑消息钩子/服务线程**。
+- 因此全项目只有一条插件加载路径（supervisor + 宿主子进程），控制台只是读 manifest 里的静态声明，彻底兑现上面的定案。
 
 ## 3. 进程协议（NDJSON，stdin/stdout 一行一条）
 

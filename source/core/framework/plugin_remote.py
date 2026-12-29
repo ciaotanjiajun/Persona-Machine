@@ -26,7 +26,7 @@ _代理模块们 = [
     "core.framework.model_judge", "core.framework.media_process", "core.framework.command_parse",
     "core.framework.chat_archive", "core.framework.prompt_card", "core.framework.secret",
     "core.framework.sensitive_gate", "core.framework.plugin_ui", "core.framework.pipeline_entry",
-    "core.framework.load_plugins", "core.framework.test_archive_route",
+    "core.framework.test_archive_route",
     "channels.message_channel", "channels.adapter", "channels.bilibili", "channels.douyin",
     "channels.quota_ledger",
 ]
