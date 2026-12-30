@@ -2037,6 +2037,28 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                 _被风控 = True
         except Exception as e:                # noqa: BLE001
             log("[生成] 风控原文检查跳过: %s" % e)
+        # 模型把「不回的理由」当台词发出来（（没点我，刷过去就行。这类）：
+        # 她本就决定不说话，静默收场，不重生成、不兜底软话、更别带着引用/@ 发出去。
+        try:
+            from core.framework.brain import 是内心旁白 as _是内心旁白
+            if _是内心旁白(reply):
+                log("[生成] 这是沉默旁白不是台词，静默收场：%s" % str(reply)[:80])
+                for _fn in (
+                    lambda: _typing(mtype, target_id, False),
+                    _conv_done,
+                ):
+                    try:
+                        _fn()
+                    except Exception:            # noqa: BLE001
+                        pass
+                try:
+                    from core.framework.runtime_state import 收工 as _收工
+                    _收工(_ep_key, _ep_谁)
+                except Exception:                # noqa: BLE001
+                    pass
+                return False
+        except Exception as e:                    # noqa: BLE001
+            log("[生成] 旁白检查跳过: %s" % e)
         if not str(reply or "").strip():
             # 空回复先别放弃：要一次极短的（思考模型偶尔把 token 全花在推理上）
             log("[生成] 没拿到正文，再要一次短的")

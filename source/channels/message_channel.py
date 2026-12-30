@@ -1244,6 +1244,15 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
                 return False
         except Exception as e:            # noqa: BLE001
             log("[发送] 风控原文检查跳过: %s" % e)
+    # 出口兜底：模型把「决定不回的理由」写成括号旁白（（没点我，刷过去就行。）不是台词，
+    # 挡死，免得其它发声路径（忙时/待回复/主动开口等）漏出去还带着引用/@ 指到别人。
+    try:
+        from core.framework.brain import 是内心旁白 as _是内心旁白
+        if _是内心旁白(text):
+            log("[发送] 这是沉默旁白不是台词，不发：%s" % str(text)[:80])
+            return False
+    except Exception as e:                # noqa: BLE001
+        log("[发送] 旁白检查跳过: %s" % e)
     action = "send_private_msg" if kind == "private" else "send_group_msg"
     key = "user_id" if kind == "private" else "group_id"
     all_ok = True
