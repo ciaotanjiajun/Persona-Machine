@@ -191,6 +191,7 @@ class ListRow extends StatelessWidget {
       dense: true,
       contentPadding: EdgeInsets.zero,
       visualDensity: VisualDensity.compact,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Shape.sm)),
       title: Text(label, style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
       trailing: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 180),
@@ -248,6 +249,8 @@ class Pill extends StatelessWidget {
     if (onTap == null) return box;
     return Material(
       color: Colors.transparent,
+      borderRadius: BorderRadius.circular(Shape.pill),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(Shape.pill),
@@ -761,6 +764,7 @@ class InstantSelectField<T> extends StatelessWidget {
       child: PopupMenuButton<T>(
         enabled: enabled,
         initialValue: value,
+        borderRadius: BorderRadius.circular(22),
         tooltip: '',
         position: PopupMenuPosition.under,
         popUpAnimationStyle: AnimationStyle.noAnimation,

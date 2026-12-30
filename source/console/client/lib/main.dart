@@ -347,6 +347,7 @@ class _ShellState extends State<Shell> {
               ListTile(
                 leading: Icon(_pages[i].icon, color: s.onSurfaceVariant),
                 title: Text(_pages[i].name),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Shape.sm)),
                 onTap: () => Navigator.pop(c, i),
               ),
             const SizedBox(height: 8),

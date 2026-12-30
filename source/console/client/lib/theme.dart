@@ -76,7 +76,10 @@ ThemeData buildTheme({
     brightness: brightness,
     colorScheme: scheme,
     visualDensity: VisualDensity.standard,
-    splashFactory: InkSparkle.splashFactory,
+    // InkSparkle 的飞溅只按直角矩形裁剪、忽略 borderRadius，Web CanvasKit 下
+    // 会让点击高亮冒出圆角框（下拉、卡片、字段到处外溢）。桌面控制台不需要水波纹，
+    // 统一改 NoSplash；hover 高亮仍由各 InkWell.borderRadius / ListTile.shape 裁成圆角。
+    splashFactory: NoSplash.splashFactory,
     scaffoldBackgroundColor: scheme.surface,
     // 字体交给系统：中文默认就是系统的 Noto/思源，不另绑字体文件。
     textTheme: _textTheme(scheme, brightness),
