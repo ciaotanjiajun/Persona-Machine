@@ -24,6 +24,22 @@ _表 = {}
 _工具表 = {}
 
 
+def _规范名(名):
+    """平台名归一到规范中文名（douyin→抖音、bilibili→哔哩哔哩、qq→QQ）。
+
+    注册端（channels/douyin.py 用 "douyin"）与查询端（event["平台"]、"网络配置.yaml"
+    的 平台 字段用的是「抖音」）用词不一致。以前不归一，导致抖音登记的
+    「发送超时下限=90.0」「发图片=False」「能收/不可提」从来没被查到：
+    onebot_api 按「抖音」查下限只拿到默认 0，实际仍用 30 秒超时，而抖音发一条要起
+    无头浏览器十几到几十秒，于是频繁 timed out。统一归一后两端才能对上。
+    """
+    try:
+        from core.framework.config_load import 认台
+        return 认台(名)
+    except Exception:                             # noqa: BLE001
+        return str(名 or "")
+
+
 def 注册工具(平台名, 工具清单, 可用, 落地, 日志标签=""):
     """平台模块登记自己的 agent 工具。
 
@@ -62,11 +78,11 @@ def 工具落地(工具名):
 
 
 def 注册(名, **能力):
-    _表[str(名)] = dict(能力)
+    _表[_规范名(名)] = dict(能力)
 
 
 def 取(名, 键, 默认=None):
-    条 = _表.get(str(名)) or {}
+    条 = _表.get(_规范名(名)) or {}
     if 键 in 条:
         return 条[键]
     if 键 in _默认:
@@ -81,11 +97,11 @@ def 可用(名, 键, 默认=False):
 
 
 def 有(名, 键):
-    return 键 in (_表.get(str(名)) or {}) or 键 in _默认
+    return 键 in (_表.get(_规范名(名)) or {}) or 键 in _默认
 
 
 def 已登记(名):
-    return str(名) in _表
+    return _规范名(名) in _表
 
 
 def 清单():

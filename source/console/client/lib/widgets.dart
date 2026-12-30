@@ -877,6 +877,13 @@ class _RenderCapBar extends RenderBox
   }
 
   @override
+  void paint(PaintingContext context, Offset offset) {
+    // 关键：RenderBox 默认 paint 是空的；不调 defaultPaint，所有选项文字和滑块
+    // 都不会被绘制，只剩外层灰胶囊（「每次改都没字」的根因）。
+    defaultPaint(context, offset);
+  }
+
+  @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
     return defaultHitTestChildren(result, position: position);
   }
