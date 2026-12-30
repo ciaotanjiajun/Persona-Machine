@@ -1056,6 +1056,39 @@ def strip_placeholders(text):
     return clean, found
 
 
+def 去旁白分片(items, check=True):
+    """拆条后逐片再判一次沉默旁白/接口风控原文，丢掉不是她说的话的分片。
+
+    13:06 群里那条「版本太老被嫌弃了呗 / 让那人升级去 /（我这扫帚也天天嫌我
+    版本旧，一样一样的）」：整条混着正常台词，生成侧与发送出口的整条判定都放行，
+    拆成 3 片后第三片才是纯旁白，于是漏发进群。出口按片再挡一次即可根治，
+    不影响前两句正常台词。check=False 用于系统回执（scrub=False），不检查。
+    """
+    if not check:
+        return items
+    out = []
+    for it in items:
+        _话 = str(it.get("text") or "").strip()
+        if not _话:
+            continue
+        try:
+            from core.framework.brain import 是内心旁白 as _片旁白
+            if _片旁白(_话):
+                log("[发送] 分片是沉默旁白不是台词，丢掉：%s" % _话[:80])
+                continue
+        except Exception as e:                # noqa: BLE001
+            log("[发送] 分片旁白检查跳过: %s" % e)
+        if _风控判定 is not None:
+            try:
+                if _风控判定(_话):
+                    log("[发送] 分片是接口风控原文，丢掉：%s" % _话[:80])
+                    continue
+            except Exception as e:            # noqa: BLE001
+                log("[发送] 分片风控检查跳过: %s" % e)
+        out.append(it)
+    return out
+
+
 def _是结果码(resp, 码):
     """这条失败回执是不是 QQ 服务端业务码 <码>（SendMessageResponse #1）。
 
@@ -1300,7 +1333,7 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
             continue
         if _话:
             _净.append({"text": _话, "gap": float(it.get("gap", 0.0) or 0.0)})
-    items = _净
+    items = 去旁白分片(_净, check=scrub)
     chunks = [str(it["text"]).strip() for it in items]
     gaps = [float(it.get("gap", 0.0)) for it in items]
     if scrub:
