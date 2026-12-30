@@ -1449,8 +1449,8 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
 def _平台现在():
     """这条线程现在说哪家的话：先看线程标记，再看端点表里配的平台。
 
-    抖音那边**只能发文字**（网页端连图片都发不了，协议端会把 image 段写成「[图片]」
-    四个字真发出去），所以发图/发语音前要问一句这是哪家。
+    抖音/B站等平台发图能力各不相同（抖音 2026-12-30 起走网页上传能真发图，
+    B站能发图，语音都发不了），所以发图/发语音前要问一句这是哪家。
     """
     try:
         if 平台():
@@ -1477,7 +1477,7 @@ def send_image(kind, target_id, path):
         if _标 not in _未接平台:
             _未接平台.add(_标)
             log("[发送] %s私信发不了图（只能发文字），要说的改成一句话" % (_发图平台 or "该平台"))
-        return False, "%s私信只能发文字，图发不出去" % (_发图平台 or "该平台")
+        return False, "%s私信发不了图，图发不出去" % (_发图平台 or "该平台")
     action = "send_private_msg" if kind == "private" else "send_group_msg"
     key = "user_id" if kind == "private" else "group_id"
     try:
