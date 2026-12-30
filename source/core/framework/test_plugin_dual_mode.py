@@ -165,6 +165,19 @@ def 测_插件行为随档位切换():
             M._query = 旧
 
 
+def 测_中文模型判断别名():
+    # 2026-12-30：yaml/页面写的是「模型判断」，代码内部是 model_judge。
+    # 旧实现不认中文，出话闸门落回默认「预设」，把「模型判断」的群插话
+    # 变成按 50% 概率放行，还绕过频率硬闸 —— 主动搭话异常频繁的根因。
+    是(C.模式归一("模型判断", 默认="预设") == "model_judge", "中文别名归一到模型判断")
+    是(C.模式归一("model_judge", 默认="预设") == "model_judge", "英文别名不变")
+    是(C.模式归一("预设", 默认="model_judge") == "预设", "预设档不受影响")
+    是(C.模式归一("乱填", 默认="预设") == "预设", "写错仍落回调用方默认档")
+    with 临时配置({"出话.gate.group_free": "模型判断", "出话.gate_chance.group_free": 0.5}):
+        是(R.reply_gate("group_free") == "model_judge", "群里插话配模型判断真正生效")
+        是(R.过闸("group_free") is None, "模型判断档不掷概率，交给读空气+频率硬闸")
+
+
 def main():
     for 名, 函数 in list(globals().items()):
         if 名.startswith("测_") and callable(函数):

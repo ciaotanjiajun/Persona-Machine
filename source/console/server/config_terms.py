@@ -458,7 +458,7 @@ _四字名 = {
     "bilibili_sessdata": "登录凭据",
     # 情绪这四档
     "情绪.凉得快慢": "凉得快慢", "情绪.疲惫恢复": "疲惫恢复",
-    "情绪.开口基线": "开口基线", "情绪.信任起手": "信任起手",
+    "情绪.开口基线": "主动找你意愿", "情绪.信任起手": "信任起手",
     "情绪.判断间隔分钟": "判断间隔",
     # ---- 2026-11-30 照 AstrBot 重组：reply_* / group_* 搬进 平台配置.yaml 的
     # 出话 / 群聊 两段，这里按新路径列标签。
@@ -472,14 +472,14 @@ _四字名 = {
     "出话.gate.private": "私聊回复",
     "出话.gate.group_at": "群里点名",
     "出话.gate.group_at_soft": "软性点名",
-    "出话.gate.group_free": "群里插话",
+    "出话.gate.group_free": "主动搭话",
     "出话.gate.poke": "戳一戳",
-    "出话.gate_chance.private": "私聊概率",
-    "出话.gate_chance.group_at": "点名概率",
-    "出话.gate_chance.group_at_soft": "软点概率",
-    "出话.gate_chance.group_free": "插话概率",
+    "出话.gate_chance.private": "私聊回复概率",
+    "出话.gate_chance.group_at": "点名回复概率",
+    "出话.gate_chance.group_at_soft": "软点回复概率",
+    "出话.gate_chance.group_free": "主动搭话概率",
     "出话.gate_chance.poke": "戳一戳概率",
-    "出话.chance": "兜底概率",
+    "出话.chance": "兜底回复概率",
     "群聊.at_only": "只认艾特",
     "群聊.whitelist": "群白名单",
     "群聊.blacklist": "群黑名单",
@@ -498,7 +498,7 @@ _四字名 = {
     "网络梗库.desktop_exclude": "排除桌面",
     "网络梗库.login_windows": "登录时段",
     "网络梗库.unknown_slang": "陌生用语",
-    "网络梗库.主动.proactive_gate": "主动开口",
+    "网络梗库.主动.proactive_gate": "主动搭话模式",
     # 模型配置.yaml 的字符预算（记忆检索用；不填就按模型窗口算）
     "context_budget_chars": "字符预算",
     # 群近况单独上限（任务112）；留空＝不额外限制
@@ -513,10 +513,35 @@ _四字名 = {
     # （取代 键名["enable"]="启用" 的笼统回退）。
     "出话.delay.enable": "打字延迟开关",
     "群聊.enable": "群聊总开关",
-    "群聊.interject.enable": "插话总开关",
+    "群聊.interject.enable": "主动搭话总开关",
     "戳一戳.enable": "回戳总开关",
     "转发.enable": "转发总开关",
     "框架.mcp.enable": "外部工具开关",
+    # ---- 2026-12-30 插件配置整理：此前词典只写了剥前缀的短路径（如
+    # auto.bili.上限.like），实际 yaml 路径带「生活现场.」前缀，查不到就回退
+    # 末段键，页面上漏成 like/coin/模式 这类英文或 7 个重名「行为模式」。
+    "框架.watchdog.restart_qq": "QQ 哑了重启",
+    # 这条路径实际带「情绪引擎.」前缀，旧表只写了「情绪.开口基线」，
+    # 于是插件配置里一直显示「开口基线」，用户认不出它就是主动搭话的底数。
+    "情绪引擎.情绪.开口基线": "主动找你意愿",
+    "动作路线.模式": "动作路线模式",
+    "情绪引擎.模式": "情绪引擎模式",
+    "好友关系.模式": "好友关系模式",
+    "生活现场.模式": "生活现场模式",
+    "定时维护.模式": "定时维护模式",
+    "记忆学习.模式": "记忆学习模式",
+    "网络梗库.模式": "网络梗库模式",
+    "生活现场.auto.bili.上限.like": "B站点赞上限",
+    "生活现场.auto.bili.上限.coin": "B站投币上限",
+    "生活现场.auto.bili.上限.fav": "B站收藏上限",
+    "生活现场.auto.bili.上限.comment": "B站评论上限",
+    "生活现场.auto.bili.上限.danmaku": "B站弹幕上限",
+    "生活现场.auto.bili.上限.dynamic": "B站动态上限",
+    "生活现场.auto.bili.上限.dm": "B站私信上限",
+    "生活现场.auto.douyin.上限.comment": "抖音评论上限",
+    "生活现场.auto.douyin.上限.like": "抖音点赞上限",
+    "生活现场.auto.douyin.上限.share": "抖音分享上限",
+    "生活现场.auto.douyin.上限.frame": "抖音看懂上限",
 }
 路径名.update(_四字名)
 

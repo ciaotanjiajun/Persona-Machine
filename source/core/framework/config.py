@@ -136,13 +136,23 @@ def cfg_get(path):
 # 两档名、归一规则、兜底都收在这一处，各插件只调用下面的语义化判定，
 # 不再各自写 `== "预设"` / `!= "model_judge"` 这类反向条件。
 模式档 = ("预设", "model_judge")
+# 页面下拉和 yaml 里写的是中文「模型判断」，代码/老配置写的是 model_judge，
+# 两者指同一档（AI 判断），统一归一到 model_judge。
+# 2026-12-30 修复：出话.gate.* 配「模型判断」时旧实现不认中文，落回默认「预设」，
+# 于是按 gate_chance 掷概率（群里插话 50%）且直接 return True 绕过频率硬闸，
+# 导致群里主动搭话异常频繁；认下中文别名后，「模型判断」才真正走读空气 + 频率闸。
+模型判断别名 = ("模型判断", "model_judge")
 默认模式 = "model_judge"
 
 
 def 模式归一(v, 默认=默认模式) -> str:
     """把任意配置值归一到 模式档 之一；没配、写错、非字符串一律落回默认档。"""
     s = str(v or "").strip()
-    return s if s in 模式档 else 默认
+    if s == "预设":
+        return "预设"
+    if s in 模型判断别名:
+        return "model_judge"
+    return 默认
 
 
 def 插件模式(名: str, 默认=默认模式) -> str:

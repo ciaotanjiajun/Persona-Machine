@@ -103,11 +103,31 @@ class _PluginsPageState extends State<PluginsPage> {
           ('${f['名'] ?? ''}').split('/').first == layer)
       .toList();
 
+  /// 搜插件：名字/说明之外，也搜它名下的小功能和参数中文名，
+  /// 免得记得「主动找你意愿」这类词却搜不到在哪个插件里（2026-12-30）。
   bool _hit(Map<String, dynamic> blk) {
-    final k = _kw.trim();
+    final k = _kw.trim().toLowerCase();
     if (k.isEmpty) return true;
-    final s = '${blk['台'] ?? ''} ${blk['说明'] ?? ''}';
-    return s.contains(k);
+    if ('${blk['台'] ?? ''} ${blk['说明'] ?? ''}'
+        .toLowerCase()
+        .contains(k)) {
+      return true;
+    }
+    for (final raw in ((blk['项'] as List?) ?? const [])) {
+      final x = (raw as Map).cast<String, dynamic>();
+      if ('${x['名'] ?? ''} ${x['影响'] ?? ''}'.toLowerCase().contains(k)) {
+        return true;
+      }
+      for (final rf in ((x['设置'] as List?) ?? const [])) {
+        final f = (rf as Map).cast<String, dynamic>();
+        if ('${f['名'] ?? ''} ${f['路径'] ?? ''}'
+            .toLowerCase()
+            .contains(k)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   // ------------------------------------------------------------ 四钮
@@ -162,6 +182,7 @@ class _PluginsPageState extends State<PluginsPage> {
         blk: blk,
         extras: extras,
         persona: '${_ext?['看的'] ?? ''}',
+        groupNames: ((_ext?['组名'] ?? const {}) as Map).cast<String, dynamic>(),
         onSaved: _pull,
       ),
     );
@@ -336,6 +357,14 @@ class _PluginsPageState extends State<PluginsPage> {
           if ('${blk['说明'] ?? ''}'.isNotEmpty)
             Text('${blk['说明']}',
                 style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+          if (_keyParams(blk).isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [for (final t in _keyParams(blk)) _keyChip(t, s)]),
+            ),
           if (items.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 4),
@@ -344,23 +373,51 @@ class _PluginsPageState extends State<PluginsPage> {
                   runSpacing: 6,
                   children: [for (final x in items) _chip('${x['名'] ?? x['键'] ?? ''}', s)]),
             ),
+          // 插件源码文件清单是给开发看的，收进折叠，别把每张卡撑长
           if (files.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 4),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final f in files)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text('${f['名'] ?? ''} · ${fmtSize(f['大小'])}',
-                            style: TextStyle(fontSize: 11, color: s.outline)),
-                      ),
-                  ]),
+              child: ExpansionTile(
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: EdgeInsets.zero,
+                title: Text('插件文件（${files.length} 个）',
+                    style: TextStyle(fontSize: 11, color: s.outline)),
+                children: [
+                  for (final f in files)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text('${f['名'] ?? ''} · ${fmtSize(f['大小'])}',
+                          style: TextStyle(fontSize: 11, color: s.outline)),
+                    ),
+                ],
+              ),
             ),
         ]
       ),
     );
+  }
+
+  /// 卡片上露出跟「主动搭话/意愿/概率」相关的关键参数现值，
+  /// 不用点开「打开配置」再翻一层才看见（2026-12-30 用户找不到搭话概率）。
+  List<String> _keyParams(Map<String, dynamic> blk) {
+    final out = <String>[];
+    for (final raw in ((blk['项'] as List?) ?? const [])) {
+      final x = (raw as Map).cast<String, dynamic>();
+      for (final rf in ((x['设置'] as List?) ?? const [])) {
+        final f = (rf as Map).cast<String, dynamic>();
+        final n = '${f['名'] ?? ''}';
+        if (!(n.contains('意愿') || n.contains('概率') || n.contains('搭话'))) {
+          continue;
+        }
+        final v = '${f['值'] ?? ''}';
+        if (v.isEmpty || v.length > 20) continue;
+        final t = '$n $v';
+        if (!out.contains(t)) out.add(t);
+      }
+    }
+    return out.take(3).toList();
   }
 
   /// 每层插件一枚圆形底板图标，跟其它页的 CardBox 同一个视觉语言。
@@ -370,8 +427,19 @@ class _PluginsPageState extends State<PluginsPage> {
         '动作路线' => Icons.route_outlined,
         '生活现场' => Icons.auto_awesome_mosaic_outlined,
         '情绪引擎' => Icons.mood_outlined,
+        '定时维护' => Icons.schedule_outlined,
+        '好友关系' => Icons.people_outlined,
+        '命令面板' => Icons.terminal_outlined,
         _ => Icons.extension_outlined,
       };
+
+  Widget _keyChip(String t, ColorScheme s) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          color: s.primaryContainer),
+      child: Text(t,
+          style: TextStyle(fontSize: 11, color: s.onPrimaryContainer)));
 
   Widget _chip(String t, ColorScheme s) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -597,6 +665,7 @@ class CfgDialog extends StatefulWidget {
     super.key,
     required this.blk,
     this.extras = const [],
+    this.groupNames = const {},
     required this.persona,
     required this.onSaved,
   });
@@ -605,6 +674,9 @@ class CfgDialog extends StatefulWidget {
 
   /// 这个插件名下、清单没挂走的参数（行为模式这类）
   final List<Map<String, dynamic>> extras;
+
+  /// 顶层路径的中文分组名，给「其它设置」分组折叠用
+  final Map<String, dynamic> groupNames;
   final String persona;
   final Future<void> Function() onSaved;
 
@@ -791,13 +863,13 @@ class _CfgDialogState extends State<CfgDialog> {
             for (final raw in items) _itemBlock(raw.cast<String, dynamic>(), s),
             if (widget.extras.isNotEmpty) ...[
               const SizedBox(height: 10),
-              const Text('其它设置',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              Text('其它设置（${widget.extras.length} 项）',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
               const SizedBox(height: 2),
-              Text('这个插件名下、清单没挂走的参数',
+              Text('这个插件名下、清单没挂走的参数；多了按配置分组收着',
                   style: TextStyle(fontSize: 12, color: s.onSurfaceVariant)),
               const SizedBox(height: 6),
-              for (final f in widget.extras) _fieldRow(f, s),
+              ..._extraGroups(s),
             ],
           ]),
         ),
@@ -814,6 +886,40 @@ class _CfgDialogState extends State<CfgDialog> {
             child: Text(_busy ? '存着…' : '保存改动')),
       ],
     );
+  }
+
+  /// 「其它设置」：少量字段直接摊开；多了才按顶层分组折叠，
+  /// 含「主动/概率」的组默认展开，免得常用项被藏起来又要翻。
+  List<Widget> _extraGroups(ColorScheme s) {
+    if (widget.extras.length <= 6) {
+      return [for (final f in widget.extras) _fieldRow(f, s)];
+    }
+    final order = <String>[];
+    final groups = <String, List<Map<String, dynamic>>>{};
+    for (final f in widget.extras) {
+      final path = '${f['路径'] ?? ''}';
+      final seg = path.contains('.') ? path.split('.').first : '顶层';
+      (groups[seg] ??= []).add(f);
+      if (!order.contains(seg)) order.add(seg);
+    }
+    return [
+      for (final seg in order)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: ExpansionTile(
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12)),
+            tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+            childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+            initiallyExpanded: groups[seg]!.any((f) =>
+                '${f['名'] ?? ''}'.contains('主动') ||
+                '${f['名'] ?? ''}'.contains('概率')),
+            title: Text('${widget.groupNames[seg] ?? seg}（${groups[seg]!.length} 项）',
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+            children: [for (final f in groups[seg]!) _fieldRow(f, s)],
+          ),
+        ),
+    ];
   }
 
   /// 一项小功能：名字 + 开关（「只设置」的不摆开关）+ 影响 + 自己的参数格子
@@ -921,6 +1027,48 @@ class _CfgDialogState extends State<CfgDialog> {
         minLines: multiline ? 2 : 1,
         keyboardType: (kind == '整数' || kind == '小数') ? TextInputType.number : null,
         onChanged: (_) => _markDirty(),
+      );
+    }
+    // 长段提示词（如娱乐应用、陌生用语，最长 400 字）：默认收成「N 字 · 点开编辑」，
+    // 跟机器参数页一致，免得几条长规则把配置弹层撑爆。controller 已建好，折叠不影响保存。
+    final rawLen = (_init[key] ?? '').trim().length;
+    if (f['只读'] != true && opts.isEmpty && kind != '开关' && rawLen > 120) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: ExpansionTile(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+          title: Row(
+            children: [
+              SizedBox(
+                width: 100,
+                child: Tooltip(
+                  message: path,
+                  child: Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text('$rawLen 字 · 点开编辑',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: s.onSurfaceVariant)),
+              ),
+            ],
+          ),
+          childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+          children: [
+            TextField(
+              controller: _ctrls[key],
+              maxLines: 12,
+              minLines: 6,
+              onChanged: (_) => _markDirty(),
+            ),
+          ],
+        ),
       );
     }
     return Padding(
