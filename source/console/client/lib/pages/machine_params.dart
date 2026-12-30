@@ -210,10 +210,37 @@ class _ParamsPageState extends State<ParamsPage> {
     ];
     // 按顶层段分组（基础.会话缓存条数 → 基础），组名查回包带的词典
     final groupNames = ((file['组名'] ?? const {}) as Map).cast<String, dynamic>();
-    final order = <String>[];
-    final groups = <String, List<Map<String, dynamic>>>{};
+    // 选「预设」时，对应概率格紧跟在它的 gate 下拉下面即时展开，不用翻到一整段末尾
+    // （2026-12-30 用户：「改成预设就弹出可配置项」）。
+    final byPath = <String, Map<String, dynamic>>{
+      for (final fld in fields) '${fld['路径'] ?? ''}': fld,
+    };
+    final placed = <String>{};
+    final ordered = <Map<String, dynamic>>[];
     for (final fld in fields) {
       if (!_visible(name, fld)) continue;
+      final path = '${fld['路径'] ?? ''}';
+      if (path.startsWith('出话.gate_chance.')) continue; // 随所属 gate 插在下面
+      ordered.add(fld);
+      if (path.startsWith('出话.gate.')) {
+        final cls = path.substring('出话.gate.'.length);
+        final chancePath = '出话.gate_chance.$cls';
+        final chance = byPath[chancePath];
+        if (chance != null && _visible(name, chance)) {
+          ordered.add(chance);
+          placed.add(chancePath);
+        }
+      }
+    }
+    // 兜底：没有配对 gate 的孤儿概率字段仍按原顺序显示，不丢项
+    for (final fld in fields) {
+      final path = '${fld['路径'] ?? ''}';
+      if (!path.startsWith('出话.gate_chance.') || placed.contains(path)) continue;
+      if (_visible(name, fld)) ordered.add(fld);
+    }
+    final order = <String>[];
+    final groups = <String, List<Map<String, dynamic>>>{};
+    for (final fld in ordered) {
       final path = '${fld['路径'] ?? ''}';
       final seg = path.contains('.') ? path.split('.').first : '顶层';
       (groups[seg] ??= []).add(fld);

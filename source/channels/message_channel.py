@@ -877,11 +877,22 @@ def strip_actions(text):
 
 def tidy_text(text):
     """只做最小清理：去掉行尾空白和空行，再把括号动作剥掉。
-    标点、空格、句号都按她原样发（行文归学习层管）。"""
+    逗号/句号在 send_text 出口统一去掉（2026-12-30 用户要求），其余标点原样发。"""
     if not text:
         return text
     lines = [strip_actions(line).rstrip() for line in str(text).split("\n")]
     return "\n".join(line for line in lines if line).strip()
+
+
+# 2026-12-30 用户：「怎么还有标点符号，不要出现逗号，句号」——聊天文本出站去掉
+# 逗号/句号，不依赖模型自觉。保留小数点（3.14）、网址里的点（a.b）、省略号与
+# 感叹/疑问/波浪等语气标点。
+_逗号句号_RE = re.compile(r"[，。]|(?<![0-9]),(?![0-9])|(?<![0-9])\.(?=\s|$)")
+
+
+def 去逗号句号(text):
+    """去掉聊天文本里的逗号和句号（出口兜底，保证发出去的不带这两种标点）。"""
+    return _逗号句号_RE.sub("", str(text or ""))
 
 
 # 单条回复的句数上限与长度上限。
@@ -1288,6 +1299,13 @@ def send_text(kind, target_id, text, reply_to=None, at_qq=None, split=True,
     items = _净
     chunks = [str(it["text"]).strip() for it in items]
     gaps = [float(it.get("gap", 0.0)) for it in items]
+    if scrub:
+        # 聊天文本出站去逗号/句号（放在拆条之后，不影响断句判断与风控/旁白判定）；
+        # scrub=False 是给主人的系统回执，标点保持原样。
+        _pairs = [(去逗号句号(c).strip(), g) for c, g in zip(chunks, gaps)]
+        _pairs = [(c, g) for c, g in _pairs if c]
+        chunks = [c for c, _ in _pairs]
+        gaps = [g for _, g in _pairs]
     if not chunks:
         log("[发送] %s: 空消息，不发" % 发送对象文(kind, target_id))
         return False
