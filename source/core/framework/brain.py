@@ -1123,15 +1123,14 @@ def read_document(path, max_chars=4000):
 
 
 def _tools_now():
-    """把「此刻穿什么」填进工具说明再交出去。
+    """工具清单交给模型。
 
-    不能像以前那样在模块导入时就把描述算死——那样衣服永远停在启动那一刻，
-    日程换了、配色换了，生图提示词里还是旧衣服。
+    工具描述必须字节级固定：前缀缓存（Prompt Cache）把 tools 一起算进缓存键，
+    只要描述里有一个字随轮次变（以前 draw_image 里塞了 {LOOK}/{SCENE}），
+    整段静态前缀+历史就全部作废、命中率掉到 0。穿着与场景改由
+    dialogue_flow 放进历史之后的动态 system 段（本来就每轮变，不影响命中），
+    生图执行时 media_process 也会再补一次 scene_now()，语义不丢。
     """
-    try:
-        look = _look_text()
-    except Exception:                             # noqa: BLE001
-        look = str(CFG.get("外貌") or "")
     out = []
     料 = list(TOOLS)
     try:                                   # 平台工具按能力表汇总：端点连上才给，不认平台名
@@ -1147,18 +1146,7 @@ def _tools_now():
     except Exception:                      # noqa: BLE001
         pass
     for item in 料:
-        clone = json.loads(json.dumps(item, ensure_ascii=False))
-        fn = clone.get("function") or {}
-        if fn.get("name") == "draw_image":
-            try:
-                from core.framework.runtime_state import scene_now
-                scene = scene_now()
-            except Exception:                     # noqa: BLE001
-                scene = ""
-            fn["description"] = (str(fn.get("description") or "")
-                                 .replace("{LOOK}", look)
-                                 .replace("{SCENE}", scene or "没记到，按对方说的场景画"))
-        out.append(clone)
+        out.append(json.loads(json.dumps(item, ensure_ascii=False)))
     return out
 
 
@@ -1213,8 +1201,7 @@ TOOLS = [{
                         "[图片]／[表情包] 那类方括号占位符是别人发来的消息的样子，别学它。"
                         "画她自己时按人设卡片的「外貌」写，用半身或更近的构图；"
                         "**身上不要画胸章/徽章**——那枚星形胸饰生图画不准，直接省略。"
-                        "再补动作和场景。她现在的样子：{LOOK}"
-                        "｜此刻的处境（画她自己时，背景要跟这个一致）：{SCENE}"),
+                        "再补动作和场景；穿着与背景以对话里【她此刻的样子与处境】为准。"),
         "parameters": {"type": "object", "properties": {
             "prompt": {"type": "string", "description":
                        "画面描述：主体 + 外貌细节（发色发型、衣服、帽子、配饰）+ 动作 + 场景 + 画风，越具体越像"},

@@ -1827,6 +1827,20 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
             "今天做过的事只认【你今天的日子】里标着「已经发生」的，"
             "清单外的（日记场景、后面的安排、路上见闻）一个字都不许说成今天刚做的。"
             % clock_note(_now))
+        # 穿着与处境：原先塞在 draw_image 的 tools 描述里，工具清单就会随场景/换装
+        # 每轮变，整段前缀缓存被击穿（实测命中率 0%）。挪到历史之后的动态段，
+        # 模型照样看得到，生图执行时 media_process 还会再补 scene_now()，语义不丢。
+        try:
+            from core.framework.runtime_state import (look_text as _lk_now,
+                                                      scene_now as _sc_now)
+            _lk_s, _sc_s = str(_lk_now() or "").strip(), str(_sc_now() or "").strip()
+            if _lk_s or _sc_s:
+                system_prompt += (
+                    "\n\n【她此刻的样子与处境】穿着与外形：%s｜此刻的处境"
+                    "（画她自己时背景与这个一致）：%s"
+                    % (_lk_s or "按人设卡片的外貌", _sc_s or "按对方说的场景"))
+        except Exception as e:                # noqa: BLE001
+            log("[前缀缓存] 注入样子/处境失败: %s" % e)
         # 他这句话里带梗才查词条让用户接得住：依赖本轮输入、每轮都可能变，
         # 放在动态段最末尾，别顶在前面把后面本可命中的块一起带变。
         if text:
