@@ -1190,6 +1190,9 @@ def 模型页(要求人格=""):
     声音键 = next((str(字.get("路径") or "") for 字 in 声字段
                    if str(字.get("路径") or "").endswith("voice.voice")),
                   "框架.voice.voice")
+    参考键 = next((str(字.get("路径") or "") for 字 in 声字段
+                   if str(字.get("路径") or "").endswith("voice.参考音频")),
+                  "框架.voice.参考音频")
     风格键 = next((str(字.get("路径") or "") for 字 in 声字段
                    if str(字.get("路径") or "").endswith("voice.style")),
                   "框架.voice.style")
@@ -1209,12 +1212,14 @@ def 模型页(要求人格=""):
                    if str(字.get("路径") or "").endswith("voice.allow_group")),
                   "框架.voice.allow_group")
     语音 = {"文件": "行为规则.yaml", "地址键": 声址键, "模型键": 声模键,
-            "音色键": 声音键, "风格键": 风格键, "格式键": 格式键,
+            "音色键": 声音键, "参考音频键": 参考键, "风格键": 风格键, "格式键": 格式键,
             "启用键": 启用键, "最大字数键": 字数键, "每天上限键": 每日键,
             "允许群聊键": 群聊键,
             "地址": str(声深.get("base_url") or ""), "模型": str(声深.get("model") or ""),
             # 只有 voice_key 属于密钥；其余语音配置按原值返回给页面，不做脱敏。
-            "音色": str(声深.get("voice") or ""), "风格": str(声深.get("style") or ""),
+            "音色": str(声深.get("voice") or ""),
+            "参考音频": str(声深.get("参考音频") or ""),
+            "风格": str(声深.get("style") or ""),
             "格式": str(声深.get("format") or ""),
             "启用": bool(声深.get("enable")), "最大字数": 声深.get("max_chars"),
             "每天上限": 声深.get("max_per_day"), "允许群聊": bool(声深.get("allow_group")),

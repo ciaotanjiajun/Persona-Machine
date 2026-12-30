@@ -89,19 +89,26 @@ class _ModelPageState extends State<ModelPage> {
   // 语音是框架自带，地址、模型、音色和密钥独立配置；替换地址和模型即可接入同协议服务。
   final _vcAddrCtrl = TextEditingController();
   final _vcVoiceCtrl = TextEditingController();
+  final _vcRefCtrl = TextEditingController();
   final _vcStyleCtrl = TextEditingController();
   final _vcFormatCtrl = TextEditingController();
   final _vcMaxCharsCtrl = TextEditingController();
   final _vcMaxPerDayCtrl = TextEditingController();
   String _vcModel = '';
   String _vcVoice = '';
+  String _vcRef = '';
   String _vcAddrKey = '框架.voice.base_url';
   String _vcModelKey = '框架.voice.model';
   String _vcStyle = '';
   String _vcFormat = '';
   String _vcMaxChars = '';
   String _vcMaxPerDay = '';
+  bool _vcEnable = true;
+  bool _vcAllowGroup = false;
   String _vcVoicePath = '框架.voice.voice';
+  String _vcRefPath = '框架.voice.参考音频';
+  String _vcEnableKey = '框架.voice.enable';
+  String _vcAllowGroupKey = '框架.voice.allow_group';
   String _vcStylePath = '框架.voice.style';
   String _vcFormatPath = '框架.voice.format';
   String _vcMaxCharsPath = '框架.voice.max_chars';
@@ -110,10 +117,13 @@ class _ModelPageState extends State<ModelPage> {
   String _initVcAddr = '';
   String _initVcModel = '';
   String _initVcVoice = '';
+  String _initVcRef = '';
   String _initVcStyle = '';
   String _initVcFormat = '';
   String _initVcMaxChars = '';
   String _initVcMaxPerDay = '';
+  bool _initVcEnable = true;
+  bool _initVcAllowGroup = false;
   bool _vcHasKey = false;
   List<String> _vcModels = [];
   bool _vcFetching = false;
@@ -144,6 +154,7 @@ class _ModelPageState extends State<ModelPage> {
     _imgAddrCtrl.dispose();
     _vcAddrCtrl.dispose();
     _vcVoiceCtrl.dispose();
+    _vcRefCtrl.dispose();
     _vcStyleCtrl.dispose();
     _vcFormatCtrl.dispose();
     _vcMaxCharsCtrl.dispose();
@@ -299,12 +310,18 @@ class _ModelPageState extends State<ModelPage> {
     _vcAddrKey = '${vc['地址键'] ?? _vcAddrKey}';
     _vcModelKey = '${vc['模型键'] ?? _vcModelKey}';
     _vcVoicePath = '${vc['音色键'] ?? _vcVoicePath}';
+    _vcRefPath = '${vc['参考音频键'] ?? _vcRefPath}';
+    _vcEnableKey = '${vc['启用键'] ?? _vcEnableKey}';
+    _vcAllowGroupKey = '${vc['允许群聊键'] ?? _vcAllowGroupKey}';
     _vcStylePath = '${vc['风格键'] ?? _vcStylePath}';
     _vcFormatPath = '${vc['格式键'] ?? _vcFormatPath}';
     _vcMaxCharsPath = '${vc['最大字数键'] ?? _vcMaxCharsPath}';
     _vcMaxPerDayPath = '${vc['每天上限键'] ?? _vcMaxPerDayPath}';
     _vcVoice = '${vc['音色'] ?? ''}';
+    _vcRef = '${vc['参考音频'] ?? ''}';
     _vcStyle = '${vc['风格'] ?? ''}';
+    _vcEnable = vc['启用'] == true;
+    _vcAllowGroup = vc['允许群聊'] == true;
     _vcFormat = '${vc['格式'] ?? ''}';
     _vcMaxChars = '${vc['最大字数'] ?? ''}';
     _vcMaxPerDay = '${vc['每天上限'] ?? ''}';
@@ -314,6 +331,7 @@ class _ModelPageState extends State<ModelPage> {
     _setText(_vcAddrCtrl, vAddr);
     _vcModel = vModel;
     _setText(_vcVoiceCtrl, _vcVoice);
+    _setText(_vcRefCtrl, _vcRef);
     _setText(_vcStyleCtrl, _vcStyle);
     _setText(_vcFormatCtrl, _vcFormat);
     _setText(_vcMaxCharsCtrl, _vcMaxChars);
@@ -321,7 +339,10 @@ class _ModelPageState extends State<ModelPage> {
     _initVcAddr = vAddr;
     _initVcModel = vModel;
     _initVcVoice = _vcVoice;
+    _initVcRef = _vcRef;
     _initVcStyle = _vcStyle;
+    _initVcEnable = _vcEnable;
+    _initVcAllowGroup = _vcAllowGroup;
     _initVcFormat = _vcFormat;
     _initVcMaxChars = _vcMaxChars;
     _initVcMaxPerDay = _vcMaxPerDay;
@@ -775,9 +796,31 @@ class _ModelPageState extends State<ModelPage> {
         ),
         const SizedBox(height: 12),
         TextField(
+          controller: _vcRefCtrl,
+          decoration: const InputDecoration(
+            labelText: '参考音频',
+            hintText: '克隆音色用的音频文件名，如 伊蕾娜参考音.wav',
+          ),
+          onChanged: (v) => _edit(() => _vcRef = v.trim()),
+        ),
+        const SizedBox(height: 12),
+        TextField(
           controller: _vcStyleCtrl,
           decoration: const InputDecoration(labelText: '风格'),
           onChanged: (v) => _edit(() => _vcStyle = v),
+        ),
+        const SizedBox(height: 4),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('启用语音'),
+          value: _vcEnable,
+          onChanged: (v) => _edit(() => _vcEnable = v),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('群里能发语音'),
+          value: _vcAllowGroup,
+          onChanged: (v) => _edit(() => _vcAllowGroup = v),
         ),
         const SizedBox(height: 12),
         Row(
@@ -1109,6 +1152,10 @@ class _ModelPageState extends State<ModelPage> {
     if (vcAddr != _initVcAddr) vcChanged[_vcAddrKey] = vcAddr;
     if (_vcModel != _initVcModel) vcChanged[_vcModelKey] = _vcModel;
     if (_vcVoice != _initVcVoice) vcChanged[_vcVoicePath] = _vcVoice;
+    if (_vcRef != _initVcRef) vcChanged[_vcRefPath] = _vcRef;
+    if (_vcEnable != _initVcEnable) vcChanged[_vcEnableKey] = _vcEnable;
+    if (_vcAllowGroup != _initVcAllowGroup)
+      vcChanged[_vcAllowGroupKey] = _vcAllowGroup;
     if (_vcStyle != _initVcStyle) vcChanged[_vcStylePath] = _vcStyle;
     if (_vcFormat != _initVcFormat) vcChanged[_vcFormatPath] = _vcFormat;
     if (_vcMaxChars != _initVcMaxChars)

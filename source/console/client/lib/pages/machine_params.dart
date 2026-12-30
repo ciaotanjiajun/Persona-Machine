@@ -148,6 +148,9 @@ class _ParamsPageState extends State<ParamsPage> {
   /// 选「模型判断」的那类没有概率可抽，收起来省得误调（2026-12-28 用户：「每类独立概率」）。
   bool _visible(String file, Map fld) {
     final path = '${fld['路径'] ?? ''}';
+    // 语音段统一在「模型配置」页的「语音」卡片里改（地址/模型/音色/参考音频/
+    // 风格/格式/字数/上限/开关都在那），这里不再重复列出，免得两处不知道听谁的。
+    if (path.startsWith('框架.voice.')) return false;
     if (!path.startsWith('出话.gate_chance.')) return true;
     final cls = path.substring('出话.gate_chance.'.length);
     return (_dd['$file|出话.gate.$cls'] ?? '') == '预设';
@@ -215,9 +218,8 @@ class _ParamsPageState extends State<ParamsPage> {
     '出话.gate.group_free', '出话.gate.poke',
     // 群聊准入
     '群聊.enable', '群聊.at_only', '群聊.whitelist', '群聊.blacklist',
-    // 语音（伊蕾娜音色与风格）
-    '框架.concurrency', '框架.voice.enable', '框架.voice.参考音频',
-    '框架.voice.style', '框架.voice.max_per_day', '框架.voice.allow_group',
+    // 语音已统一到「模型配置」页的语音卡片，这里只留框架并发
+    '框架.concurrency',
   };
 
   Widget _fileCard(Map<String, dynamic> file) {
@@ -369,6 +371,52 @@ class _ParamsPageState extends State<ParamsPage> {
         minLines: multiline ? 2 : 1,
         keyboardType: (kind == '整数' || kind == '小数') ? TextInputType.number : null,
         onChanged: (_) => setState(() => _dirty = true),
+      );
+    }
+    // 特别长的文本（如通用规则里上千字的提示词）：默认收成一行「字数摘要」，
+    // 点开才展开完整编辑框，做成二级菜单，免得几条长规则把整页撑爆。
+    // controller 在 initState 就已建好，折叠不影响 _save() 读值。
+    final rawLen = (_init[key] ?? '').trim().length;
+    if (fld['只读'] != true && opts.isEmpty && !_isSwitch(fld) &&
+        rawLen > 120) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: ExpansionTile(
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12)),
+          tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+          title: Row(
+            children: [
+              SizedBox(
+                width: 96,
+                child: Tooltip(
+                  message: path,
+                  child: Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 13, color: s.onSurfaceVariant)),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text('$rawLen 字 · 点开编辑',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: s.onSurfaceVariant)),
+              ),
+            ],
+          ),
+          childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+          children: [
+            TextField(
+              controller: _ctrls[key],
+              maxLines: 12,
+              minLines: 6,
+              onChanged: (_) => setState(() => _dirty = true),
+            ),
+          ],
+        ),
       );
     }
     return Padding(
