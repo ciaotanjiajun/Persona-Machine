@@ -504,6 +504,19 @@ _四字名 = {
     # 群近况单独上限（任务112）；留空＝不额外限制
     "context_group_chars": "群聊预算",
     "context_history_chars": "历史预算",
+    # 2026-12-30 补齐「框架.self.*」三段路径的中文名：此前词典只有 self.xxx，
+    # 实际路径带 框架. 前缀查不到，页面上漏成 panel_inject 等英文键。
+    "框架.self.panel_inject": "面板注入进提示词",
+    "框架.self.public_require_confirm": "公开操作要确认",
+    "框架.self.panel_max_chars": "面板字数上限",
+    # 同一张表里 5 个开关都叫「启用」分不清是谁：给精确路径各起一个名字
+    # （取代 键名["enable"]="启用" 的笼统回退）。
+    "出话.delay.enable": "打字延迟开关",
+    "群聊.enable": "群聊总开关",
+    "群聊.interject.enable": "插话总开关",
+    "戳一戳.enable": "回戳总开关",
+    "转发.enable": "转发总开关",
+    "框架.mcp.enable": "外部工具开关",
 }
 路径名.update(_四字名)
 
@@ -597,7 +610,7 @@ _四字名 = {
     "sticker": "表情设置", "voice": "语音设置", "diary": "日记设置", "poke": "戳人设置",
     "interaction": "互动节制", "arbiter": "仲裁规则",
     "mcp": "外部工具", "learning": "学习设置", "watchdog": "进程守护", "self": "自我设定",
-    "backend": "后端设置", "前端": "前端设置", "面板": "panel_settings",
+    "backend": "后端设置", "前端": "前端设置", "面板": "面板设置",
     "rules": "通用规则", "apps": "应用列表", "desc": "说明文字", "cats": "分类设置",
 }
 

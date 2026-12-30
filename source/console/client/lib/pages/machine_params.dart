@@ -201,6 +201,25 @@ class _ParamsPageState extends State<ParamsPage> {
     );
   }
 
+  // 日常会调的项，默认露出；其余收进「高级设置」折叠，避免 88 项平铺看花眼
+  // （2026-12-30 用户：「配置太多不知道怎么设置」）。想改常用范围，动这张表即可。
+  static const Set<String> _primaryPaths = {
+    // 主人准入
+    '名单.owners', '名单.private_whitelist', '名单.private_blacklist',
+    // 通用规则（人格调教文本，全部常设）
+    'rules.say_human', 'rules.say_time', 'rules.never_ai', 'rules.privacy',
+    'rules.low_chat', 'rules.task_words', 'rules.group_tone', 'rules.constitution',
+    // 出话：字数 + 五类 gate（含其概率，联动后紧跟）
+    '出话.hard_chars', '出话.chance',
+    '出话.gate.private', '出话.gate.group_at', '出话.gate.group_at_soft',
+    '出话.gate.group_free', '出话.gate.poke',
+    // 群聊准入
+    '群聊.enable', '群聊.at_only', '群聊.whitelist', '群聊.blacklist',
+    // 语音（伊蕾娜音色与风格）
+    '框架.concurrency', '框架.voice.enable', '框架.voice.参考音频',
+    '框架.voice.style', '框架.voice.max_per_day', '框架.voice.allow_group',
+  };
+
   Widget _fileCard(Map<String, dynamic> file) {
     final s = Theme.of(context).colorScheme;
     final name = '${file['文件'] ?? ''}';
@@ -238,13 +257,16 @@ class _ParamsPageState extends State<ParamsPage> {
       if (!path.startsWith('出话.gate_chance.') || placed.contains(path)) continue;
       if (_visible(name, fld)) ordered.add(fld);
     }
-    final order = <String>[];
-    final groups = <String, List<Map<String, dynamic>>>{};
+    // 概率格跟随它所属 gate 的常用/高级归类，别被拆到两个区
+    final advanced = <Map<String, dynamic>>[];
+    final primary = <Map<String, dynamic>>[];
     for (final fld in ordered) {
       final path = '${fld['路径'] ?? ''}';
-      final seg = path.contains('.') ? path.split('.').first : '顶层';
-      (groups[seg] ??= []).add(fld);
-      if (!order.contains(seg)) order.add(seg);
+      final isChance = path.startsWith('出话.gate_chance.');
+      final cls = isChance ? path.substring('出话.gate_chance.'.length) : '';
+      final isPrimary = _primaryPaths.contains(path) ||
+          (isChance && _primaryPaths.contains('出话.gate.$cls'));
+      (isPrimary ? primary : advanced).add(fld);
     }
     return CardBox(
       title: '${file['标题'] ?? name}',
@@ -253,20 +275,47 @@ class _ParamsPageState extends State<ParamsPage> {
             style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
       ],
       children: [
-        for (final seg in order) ...[
-          if (order.length > 1)
-            Padding(
-              padding: const EdgeInsets.only(top: 4, bottom: 6),
-              child: Text('${groupNames[seg] ?? seg}',
-                  style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: s.onSurfaceVariant)),
+        ..._groupRows(name, primary, groupNames),
+        if (advanced.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: ExpansionTile(
+              tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+              title: Text('高级设置（${advanced.length} 项，一般不用动）',
+                  style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
+              childrenPadding: const EdgeInsets.only(top: 4),
+              children: _groupRows(name, advanced, groupNames),
             ),
-          for (final fld in groups[seg]!) _fieldRow(name, fld),
-        ],
+          ),
       ],
     );
+  }
+
+  List<Widget> _groupRows(
+      String file, List<Map<String, dynamic>> flds, Map<String, dynamic> groupNames) {
+    final s = Theme.of(context).colorScheme;
+    final order = <String>[];
+    final groups = <String, List<Map<String, dynamic>>>{};
+    for (final fld in flds) {
+      final path = '${fld['路径'] ?? ''}';
+      final seg = path.contains('.') ? path.split('.').first : '顶层';
+      (groups[seg] ??= []).add(fld);
+      if (!order.contains(seg)) order.add(seg);
+    }
+    return [
+      for (final seg in order) ...[
+        if (order.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 6),
+            child: Text('${groupNames[seg] ?? seg}',
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: s.onSurfaceVariant)),
+          ),
+        for (final fld in groups[seg]!) _fieldRow(file, fld),
+      ],
+    ];
   }
 
   Widget _fieldRow(String file, Map<String, dynamic> fld) {
