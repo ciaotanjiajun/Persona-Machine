@@ -157,19 +157,19 @@ class _PersonaPageState extends State<PersonaPage> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               TextField(
                 controller: nameCtrl,
-                decoration: const InputDecoration(labelText: '人格名（必填，也是目录名）'),
+                decoration: const InputDecoration(labelText: '人格名 · 必填，也是目录名'),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: showCtrl,
-                decoration: const InputDecoration(labelText: '显示名（空 = 用上面的名）'),
+                decoration: const InputDecoration(labelText: '显示名 · 空 = 用上面的名'),
               ),
               const SizedBox(height: 12),
               InstantSelectField<String>(
                 value: fromSel.isEmpty ? null : fromSel,
                 labelText: '照谁抄配置',
                 options: [
-                  const SelectOption(value: '', label: '不抄（自己填）'),
+                  const SelectOption(value: '', label: '不抄 · 自己填'),
                   for (final n in from) SelectOption(value: n, label: '照「$n」抄'),
                 ],
                 onChanged: (v) => setS(() => fromSel = v ?? ''),
@@ -178,7 +178,7 @@ class _PersonaPageState extends State<PersonaPage> {
               TextField(
                 controller: portCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: '监听口（空 = 自动挑一个）'),
+                decoration: const InputDecoration(labelText: '监听口 · 空 = 自动挑一个'),
               ),
             ]),
           ),
@@ -219,7 +219,7 @@ class _PersonaPageState extends State<PersonaPage> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text('删掉「$_sel」？'),
-        content: const Text('整个 数据/人格/<名>/ 会挪进 备份/（不是删除）：人设、记忆、日记都在里面，要找回搬回来就行。'),
+        content: const Text('整个 数据/人格/<名>/ 会挪进 备份/ · 不是删除：人设、记忆、日记都在里面，要找回搬回来就行。'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('算了')),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('挪进备份')),

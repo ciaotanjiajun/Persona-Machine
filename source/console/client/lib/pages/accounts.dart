@@ -299,7 +299,7 @@ class _PlatformPageState extends State<PlatformPage> {
         Expanded(
           flex: 2,
           child: _textField(r.tok, '令牌',
-              r.mask.isEmpty ? '留空＝沿用原来那把' : '留空＝不改（${r.mask}）'),
+              r.mask.isEmpty ? '留空＝沿用原来那把' : '留空＝不改 · ${r.mask}'),
         ),
         const SizedBox(width: 8),
         // 平台是端点自己报的，只读显示

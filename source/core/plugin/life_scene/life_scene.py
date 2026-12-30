@@ -680,7 +680,9 @@ ASK_DAY = (
     "每一项都可以拆成几段累计，不必连成一整块：办事可以是两个 4 小时，"
     "也可以 3+3+2；自己时间和睡觉同样，怎么拆都行，加够数就行。"
     "busy 标的就是那 8 小时办事：赶路、接委托、跑腿、正经活儿；"
-    "吃饭、洗漱、闲逛、看书、发呆算自己的时间，busy 写 false。\n"
+    "吃饭、洗漱、闲逛、看书、发呆算自己的时间，busy 写 false。"
+    "唯独起床后的第一段「洗漱或早饭」例外：刚醒还没缓过来，这一段 busy 写 true，"
+    "别一睁眼就被当成闲着去刷视频玩电脑。\n"
     "5. 分段按大类分，一天 5~9 段：睡 / 早饭 / 上午出门 / 午饭 / 下午 / 晚饭 / 夜里 / 睡前收尾。"
     "每段不少于 1 小时，洗漱收尾可以 30 分钟；别切成半小时一小块的细账。"
     "具体做了哪件小事、买了什么、跟谁拌嘴，那是事件，另外记，不写进这里。\n"
@@ -1089,20 +1091,40 @@ def _cooldown(state, today):
             and (state.get("retry_at") or 0.0) > time.time())
 
 
+def _晨间首段标忙(blocks):
+    """起床后的第一段固定标忙：真人刚醒是洗漱、吃早饭、收拾，还没闲下来。
+
+    2026-12-31 用户：「一起来就冲浪」——07:21 排好日程，07:21 规划器就把
+    07:00–08:00 的「早饭」当成闲，当场挑了 bili 刷视频。根源是作息卡里
+    起床第一段 busy=false，于是 situation 给 free、can_do 放行一切自主动作。
+    从日程源头把这一段钉成 busy=true，规划器和仲裁自然就不安排冲浪，
+    不必再给动作另加闸。提示词 ASK_DAY 同步让模型自己就这么排。
+    """
+    if not blocks:
+        return blocks
+    for i, b in enumerate(blocks):
+        if isinstance(b, dict) and b.get("sleep"):
+            nxt = blocks[i + 1] if i + 1 < len(blocks) else None
+            if isinstance(nxt, dict) and not nxt.get("sleep"):
+                nxt["busy"] = True
+            break                      # 只管当天第一次起床，午睡不算
+    return blocks
+
+
 def today_blocks(force_new=False):
     """今天的作息卡：一天只问模型一次；排不出来就空着，十分钟后再试。"""
     today = time.strftime("%Y-%m-%d")
     state = load_schedule_state()
     if not force_new:
         if _ready(state, today):
-            return state["blocks"]
+            return _晨间首段标忙(state["blocks"])
         if _cooldown(state, today):
             return []                      # 刚试过没排出来，别每条消息都去问模型
     with _GEN_LOCK:
         state = load_schedule_state()      # 排队的时候可能已经被别的线程排好了
         if not force_new:
             if _ready(state, today):
-                return state["blocks"]
+                return _晨间首段标忙(state["blocks"])
             if _cooldown(state, today):
                 return []
         old_evs = []
@@ -1110,7 +1132,7 @@ def today_blocks(force_new=False):
             for e in (b.get("events") or []):
                 if isinstance(e, dict) and e.get("what"):
                     old_evs.append(dict(e))
-        blocks = _coalesce(_gen_day_blocks())
+        blocks = _晨间首段标忙(_coalesce(_gen_day_blocks()))
         if old_evs and blocks:
             for e in old_evs:                  # 大段重排了，小事还在：按时间重新挂
                 b = _block_at({"blocks": blocks}, e.get("at"))

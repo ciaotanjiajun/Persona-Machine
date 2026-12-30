@@ -161,7 +161,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   width: 250,
                   child: TextField(
                     controller: _intervalCtrl,
-                    decoration: const InputDecoration(labelText: '刷新间隔（秒）'),
+                    decoration: const InputDecoration(labelText: '刷新间隔 · 秒'),
                     keyboardType: TextInputType.number,
                     onChanged: (_) => _edit(() {}),
                   ),

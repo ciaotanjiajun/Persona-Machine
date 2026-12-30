@@ -145,7 +145,8 @@ class _ParamsPageState extends State<ParamsPage> {
   bool _isSwitch(Map fld) => '${fld['类型'] ?? ''}' == '开关';
 
   /// 出话.gate_chance.<类> 只在对应 出话.gate.<类> 选「预设」时才露出来。
-  /// 选「模型判断」的那类没有概率可抽，收起来省得误调（2026-12-28 用户：「每类独立概率」）。
+  /// 选「模型判断」的那类没有概率可抽，整项收起，避免「模型判断了还弹预设项」
+  /// （2026-12-31 用户明确反馈；2026-12-28 用户「每类独立概率」）。
   bool _visible(String file, Map fld) {
     final path = '${fld['路径'] ?? ''}';
     // 语音段统一在「模型配置」页的「语音」卡片里改（地址/模型/音色/参考音频/
@@ -153,10 +154,6 @@ class _ParamsPageState extends State<ParamsPage> {
     if (path.startsWith('框架.voice.')) return false;
     if (!path.startsWith('出话.gate_chance.')) return true;
     final cls = path.substring('出话.gate_chance.'.length);
-    // 「主动搭话概率」是高频项：不管「主动搭话」那档选的是「预设」还是
-    // 「模型判断」都常驻露出，非预设时在格底标一句「选预设才生效」，
-    // 免得整行消失、用户翻遍配置找不到（2026-12-30）。其余四类仍随预设展开。
-    if (cls == 'group_free') return true;
     return (_dd['$file|出话.gate.$cls'] ?? '') == '预设';
   }
 
@@ -287,7 +284,7 @@ class _ParamsPageState extends State<ParamsPage> {
             padding: const EdgeInsets.only(top: 8),
             child: ExpansionTile(
               tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-              title: Text('高级设置（${advanced.length} 项，一般不用动）',
+              title: Text('高级设置 · ${advanced.length} 项 · 一般不用动',
                   style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
               childrenPadding: const EdgeInsets.only(top: 4),
               children: _groupRows(name, advanced, groupNames),
@@ -375,19 +372,6 @@ class _ParamsPageState extends State<ParamsPage> {
         minLines: multiline ? 2 : 1,
         keyboardType: (kind == '整数' || kind == '小数') ? TextInputType.number : null,
         onChanged: (_) => setState(() => _dirty = true),
-      );
-    }
-    // 主动搭话概率常驻时，若「主动搭话」档还是「模型判断」，说明这格暂不生效，
-    // 给用户指条明路（不藏起来，免得又找不到）。
-    if (path == '出话.gate_chance.group_free' &&
-        (_dd['$file|出话.gate.group_free'] ?? '') != '预设') {
-      control = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          control,
-          Text('选「主动搭话 = 预设」后按这个概率抽签',
-              style: TextStyle(fontSize: 11, color: s.outline)),
-        ],
       );
     }
     // 特别长的文本（如通用规则里上千字的提示词）：默认收成一行「字数摘要」，

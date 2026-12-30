@@ -142,7 +142,7 @@ class _PluginsPageState extends State<PluginsPage> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('删掉这个插件？'),
-        content: Text('整个插件目录会从磁盘删掉（这个插件的所有文件，删了不能恢复）；其它插件不受影响。'),
+        content: Text('整个插件目录会从磁盘删掉 · 这个插件的所有文件，删了不能恢复；其它插件不受影响。'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('算了')),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('删')),
@@ -382,7 +382,7 @@ class _PluginsPageState extends State<PluginsPage> {
                     borderRadius: BorderRadius.circular(12)),
                 tilePadding: EdgeInsets.zero,
                 childrenPadding: EdgeInsets.zero,
-                title: Text('插件文件（${files.length} 个）',
+                title: Text('插件文件 · ${files.length} 个',
                     style: TextStyle(fontSize: 11, color: s.outline)),
                 children: [
                   for (final f in files)
@@ -863,7 +863,7 @@ class _CfgDialogState extends State<CfgDialog> {
             for (final raw in items) _itemBlock(raw.cast<String, dynamic>(), s),
             if (widget.extras.isNotEmpty) ...[
               const SizedBox(height: 10),
-              Text('其它设置（${widget.extras.length} 项）',
+              Text('其它设置 · ${widget.extras.length} 项',
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
               const SizedBox(height: 2),
               Text('这个插件名下、清单没挂走的参数；多了按配置分组收着',
@@ -914,7 +914,7 @@ class _CfgDialogState extends State<CfgDialog> {
             initiallyExpanded: groups[seg]!.any((f) =>
                 '${f['名'] ?? ''}'.contains('主动') ||
                 '${f['名'] ?? ''}'.contains('概率')),
-            title: Text('${widget.groupNames[seg] ?? seg}（${groups[seg]!.length} 项）',
+            title: Text('${widget.groupNames[seg] ?? seg} · ${groups[seg]!.length} 项',
                 style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
             children: [for (final f in groups[seg]!) _fieldRow(f, s)],
           ),

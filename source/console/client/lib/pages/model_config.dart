@@ -520,7 +520,7 @@ class _ModelPageState extends State<ModelPage> {
     final f = hit;
     if (f == null) {
       return Text(
-        '密钥字段没拿到（$key）',
+        '密钥字段没拿到 · $key',
         style: TextStyle(fontSize: 12, color: s.onSurfaceVariant),
       );
     }
@@ -744,7 +744,7 @@ class _ModelPageState extends State<ModelPage> {
       title: '生图',
       children: [
         // 顺序对齐 agent 模型配置：API地址 → API密钥 → 模型
-        _addrRow(_imgAddrCtrl, note: 'OpenAI 兼容（images）'),
+        _addrRow(_imgAddrCtrl, note: 'OpenAI 兼容 · images'),
         const SizedBox(height: 12),
         _inlineKey(key: 'image_key', has: _imgHasKey, s: s),
         const SizedBox(height: 12),
@@ -766,7 +766,7 @@ class _ModelPageState extends State<ModelPage> {
       title: '语音',
       children: [
         // 顺序对齐 agent 模型配置：API地址 → API密钥 → 模型
-        _addrRow(_vcAddrCtrl, note: 'OpenAI 兼容（chat/audio）'),
+        _addrRow(_vcAddrCtrl, note: 'OpenAI 兼容 · chat/audio'),
         const SizedBox(height: 12),
         _inlineKey(key: 'voice_key', has: _vcHasKey, s: s),
         const SizedBox(height: 12),
@@ -845,7 +845,7 @@ class _ModelPageState extends State<ModelPage> {
           ],
         ),
         const SizedBox(height: 4),
-        ListRow(label: '协议', value: 'OpenAI 兼容（chat/audio）'),
+        ListRow(label: '协议', value: 'OpenAI 兼容 · chat/audio'),
         const SizedBox(height: 12),
         _testButton('语音', s),
       ],
@@ -962,7 +962,7 @@ class _ModelPageState extends State<ModelPage> {
               visualDensity: VisualDensity.compact,
               onChanged: (v) => setMode(v ?? 'ratio'),
             ),
-            const Text('按比例（%）', style: TextStyle(fontSize: 13)),
+            const Text('按比例 · %', style: TextStyle(fontSize: 13)),
             const SizedBox(width: 10),
             Radio<String>(
               value: 'fixed',
@@ -1098,13 +1098,13 @@ class _ModelPageState extends State<ModelPage> {
         final m = r['模型'] ?? model;
         if (kind == '生图') {
           _testText[kind] =
-              '用时 $used 秒，出图 ${r['张数'] ?? '?'} 张（${r['尺寸'] ?? '?'}），模型 $m';
+              '用时 $used 秒，出图 ${r['张数'] ?? '?'} 张 · ${r['尺寸'] ?? '?'}，模型 $m';
         } else if (kind == '语音') {
           _testText[kind] =
-              '用时 $used 秒，音频 ${r['音频字节'] ?? '?'} 字节（${r['格式'] ?? '?'}），模型 $m';
+              '用时 $used 秒，音频 ${r['音频字节'] ?? '?'} 字节 · ${r['格式'] ?? '?'}，模型 $m';
         } else {
           _testText[kind] =
-              '用时 $used 秒，她回了「${r['回话'] ?? '（空）'}」，'
+              '用时 $used 秒，她回了「${r['回话'] ?? '空'}」，'
               '${r['tokens'] ?? '?'} token，模型 $m';
         }
       } else {
