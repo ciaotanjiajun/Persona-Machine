@@ -231,4 +231,65 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  testWidgets('分组侧栏显示组标题与左下角系统设置，可切换选中', (tester) async {
+    final groups = [
+      NavGroup('总览', Icons.dashboard_outlined, [
+        NavItem('运行概览', Icons.dashboard_outlined, () => const Text('概览页')),
+        NavItem('平台账号', Icons.hub_outlined, () => const Text('账号页')),
+      ]),
+      NavGroup('配置', Icons.tune_outlined, [
+        NavItem('模型配置', Icons.psychology_outlined, () => const Text('模型页')),
+      ]),
+    ];
+    String selected = '0.0';
+    await tester.pumpWidget(MaterialApp(
+      theme: buildTheme(brightness: Brightness.light),
+      home: Scaffold(
+        body: StatefulBuilder(builder: (context, setState) => GroupedSideNav(
+          title: '机器人控制台',
+          groups: groups,
+          selected: selected,
+          onSelect: (k) => setState(() => selected = k),
+          onLook: () {},
+          systemItems: [
+            NavItem('面板设置', Icons.settings_outlined, () => const Text('设置页')),
+          ],
+        )),
+      ),
+    ));
+    expect(find.text('总览'), findsOneWidget);
+    expect(find.text('配置'), findsOneWidget);
+    expect(find.text('系统设置'), findsOneWidget);
+    expect(find.text('面板设置'), findsOneWidget);
+    // 点「模型配置」应回调 '1.0'
+    await tester.tap(find.text('模型配置'));
+    await tester.pumpAndSettle();
+    expect(selected, '1.0');
+    // 点组标题「配置」应折叠，组内项消失
+    await tester.tap(find.text('配置'));
+    await tester.pumpAndSettle();
+    expect(find.text('模型配置'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('TabbedPage 顶部标签能切换且保活子页', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: buildTheme(brightness: Brightness.light),
+      home: Scaffold(
+        body: TabbedPage(tabs: [
+          NavItem('对话记录', Icons.forum_outlined, () => const Text('对话内容')),
+          NavItem('运行日志', Icons.description_outlined, () => const Text('日志内容')),
+        ]),
+      ),
+    ));
+    expect(find.text('对话内容'), findsOneWidget);
+    await tester.tap(find.text('运行日志'));
+    await tester.pumpAndSettle();
+    expect(find.text('日志内容'), findsOneWidget);
+    await tester.tap(find.text('对话记录'));
+    await tester.pumpAndSettle();
+    expect(find.text('对话内容'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

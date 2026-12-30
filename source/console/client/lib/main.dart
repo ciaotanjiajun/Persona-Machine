@@ -14,6 +14,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'widgets.dart';
 import 'theme.dart';
+import 'nav.dart';
+export 'nav.dart';  // SideNavHeader / NavGroup 等对外仍从 main.dart 可见
 import 'pages/persona.dart';
 import 'pages/dashboard.dart';
 import 'pages/chat_history.dart';
@@ -182,24 +184,48 @@ class _ConsoleScrollBehavior extends ScrollBehavior {
       child;
 }
 
-class _Page {
-  const _Page(this.name, this.icon, this.build);
-  final String name;
-  final IconData icon;
-  final Widget Function(Look look) build;
-}
+/// 分组导航（参考 AstrBot WebUI）：同类收进一个分组，「数据与日志」用顶部标签合并，
+/// 外观/面板设置固定在左下角「系统设置」区，不再 9 个一级菜单一长条平铺。
+List<NavGroup> _groups(Look look) => [
+      NavGroup('总览', Icons.dashboard_outlined, [
+        NavItem('运行概览', Icons.dashboard_outlined, () => OverviewPage(look: look)),
+        NavItem('平台账号', Icons.hub_outlined, () => PlatformPage(look: look)),
+      ]),
+      NavGroup('配置', Icons.tune_outlined, [
+        NavItem('人格设定', Icons.face_outlined, () => PersonaPage(look: look)),
+        NavItem('模型配置', Icons.psychology_outlined, () => ModelPage(look: look)),
+        NavItem('机器参数', Icons.tune_outlined, () => ParamsPage(look: look)),
+      ]),
+      NavGroup('数据与日志', Icons.description_outlined, [
+        NavItem('数据与日志', Icons.forum_outlined, () => TabbedPage(tabs: [
+              NavItem('对话记录', Icons.forum_outlined, () => ChatPage(look: look)),
+              NavItem('运行日志', Icons.description_outlined, () => LogsPage(look: look)),
+            ])),
+      ]),
+      NavGroup('扩展', Icons.extension_outlined, [
+        NavItem('插件扩展', Icons.extension_outlined, () => PluginsPage(look: look)),
+      ]),
+    ];
 
-final _pages = [
-  _Page('运行概览', Icons.dashboard_outlined, (look) => OverviewPage(look: look)),
-  _Page('平台账号', Icons.hub_outlined, (look) => PlatformPage(look: look)),
-  _Page('对话记录', Icons.forum_outlined, (look) => ChatPage(look: look)),
-  _Page('运行日志', Icons.description_outlined, (look) => LogsPage(look: look)),
-  _Page('人格设定', Icons.face_outlined, (look) => PersonaPage(look: look)),
-  _Page('插件扩展', Icons.extension_outlined, (look) => PluginsPage(look: look)),
-  _Page('模型配置', Icons.psychology_outlined, (look) => ModelPage(look: look)),
-  _Page('机器参数', Icons.tune_outlined, (look) => ParamsPage(look: look)),
-  _Page('面板设置', Icons.settings_outlined, (look) => SettingsPage(look: look)),
-];
+List<NavItem> _systemItems(Look look) => [
+      NavItem('面板设置', Icons.settings_outlined, () => SettingsPage(look: look)),
+    ];
+
+/// 展平所有可导航项，与分组键 "组.项" / "sys.项" 一一对应。
+Map<String, NavItem> _flat(Look look) {
+  final m = <String, NavItem>{};
+  final gs = _groups(look);
+  for (var g = 0; g < gs.length; g++) {
+    for (var i = 0; i < gs[g].items.length; i++) {
+      m['$g.$i'] = gs[g].items[i];
+    }
+  }
+  final sys = _systemItems(look);
+  for (var i = 0; i < sys.length; i++) {
+    m['sys.$i'] = sys[i];
+  }
+  return m;
+}
 
 class Shell extends StatefulWidget {
   const Shell({super.key, required this.look});
@@ -210,52 +236,56 @@ class Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<Shell> {
-  int _i = 0;
+  /// 默认打开「总览 / 运行概览」。
+  String _key = '0.0';
 
-  /// 页面 widget 缓存：只给访问过的页建实例（IndexedStack 保活），
-  /// 没点开的页不 initState、不发请求。
-  late final List<Widget?> _alive;
+  /// 页面 widget 缓存：按组键建实例（IndexedStack 保活），没点开的页不 initState、不发请求。
+  late final Map<String, Widget> _alive;
+  late final Map<String, NavItem> _flatItems;
 
   @override
   void initState() {
     super.initState();
-    _alive = List<Widget?>.filled(_pages.length, null);
-    _alive[_i] = _pages[_i].build(widget.look);
+    _flatItems = _flat(widget.look);
+    _alive = {_key: _flatItems[_key]!.build()};
   }
 
-  void _go(int i) {
-    if (i < 0 || i >= _pages.length) return;
-    _alive[i] ??= _pages[i].build(widget.look);
-    if (i != _i) setState(() => _i = i);
+  void _go(String key) {
+    final item = _flatItems[key];
+    if (item == null) return;
+    _alive.putIfAbsent(key, item.build);
+    if (key != _key) setState(() => _key = key);
   }
+
+  /// Compact 底栏常驻的 5 个高频入口，其余进「更多」分组弹层。
+  static const _barKeys = ['0.0', '0.1', '1.0', '1.2', '2.0'];
 
   @override
   Widget build(BuildContext context) {
-    final s = Theme.of(context).colorScheme;
     // MD3 Window Size Classes（自适应导航）：
-    //   Compact(<600) 手机 → 底部 NavigationBar；Medium(600–840) 平板 → NavigationRail；
-    //   Expanded(>840) 桌面/Web 宽屏 → 常驻 NavigationDrawer。
+    //   Compact(<600) 手机 → 底部 NavigationBar；Medium(600–1100) 平板 → NavigationRail；
+    //   Expanded(>=1100) 桌面/Web 宽屏 → 常驻分组侧栏。
     final w = MediaQuery.sizeOf(context).width;
     final bool compact = w < 600;
-    // 侧栏（NavigationDrawer）固定占 360，宽屏才划算。840~1100 用 NavigationRail（80），
-    // 否则 950 逻辑宽（高 DPI 缩放的 1917 物理像素）时正文只剩 590，卡片全被压变形。
     final bool medium = w < 1100;
+    final groups = _groups(widget.look);
+    final sys = _systemItems(widget.look);
     return Scaffold(
-      // Compact 用底部导航（单手拇指热区）：前 5 个常用的进底栏，
-      // 其余的收进「更多」弹层 —— 9 个页面塞 6 格会挤掉入口。
       bottomNavigationBar: compact
           ? NavigationBar(
-              selectedIndex: _i < 5 ? _i : 5,
-              onDestinationSelected: (v) {
-                if (v == 5) {
-                  _more(context);
+              selectedIndex: _barKeys.indexOf(_key),
+              onDestinationSelected: (v) async {
+                if (v >= _barKeys.length) {
+                  final pick = await moreGroups(context, groups);
+                  if (pick != null) _go(pick);
                 } else {
-                  _go(v);
+                  _go(_barKeys[v]);
                 }
               },
               destinations: [
-                for (final p in _pages.take(5))
-                  NavigationDestination(icon: Icon(p.icon), label: p.name),
+                for (final k in _barKeys)
+                  NavigationDestination(
+                      icon: Icon(_flatItems[k]!.icon), label: _flatItems[k]!.label),
                 NavigationDestination(
                   icon: const Icon(Icons.more_horiz_outlined),
                   label: '更多',
@@ -267,52 +297,37 @@ class _ShellState extends State<Shell> {
       body: Row(
         children: [
           if (!medium)
-            _SideNav(
+            GroupedSideNav(
               title: '机器人控制台',
-              pages: _pages,
-              selected: _i,
+              groups: groups,
+              systemItems: sys,
+              selected: _key,
               onSelect: _go,
               onLook: () => _openLook(context),
             )
           else if (medium)
-            NavigationRail(
-              selectedIndex: _i,
-              onDestinationSelected: _go,
-              labelType: NavigationRailLabelType.all,
-              leading: Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: IconButton(
-                  onPressed: () => _openLook(context),
-                  icon: const Icon(Icons.palette_outlined),
-                  tooltip: '外观',
-                ),
-              ),
-              destinations: [
-                for (final p in _pages)
-                  NavigationRailDestination(
-                    icon: Icon(p.icon),
-                    label: Text(p.name),
-                  ),
-              ],
+            GroupedNavRail(
+              groups: groups,
+              systemItems: sys,
+              selected: _key,
+              onSelect: _go,
+              onLook: () => _openLook(context),
             ),
           Expanded(
             child: Column(
               children: [
-                TopBar(look: widget.look),
+                TopBar(look: widget.look, title: _flatItems[_key]?.label ?? ''),
                 Expanded(
-                  // 正文居中限宽 1440：窄窗口照常铺满，宽屏两侧留适度边距（约 100），
-                  // 既不留白过大，也不像全铺满把卡片拉散；顶栏同宽居中对齐。
-                  // 不要包 AnimatedSwitcher/KeyedSubtree(ValueKey(_i))：切页换 key 会把
-                  // 整棵 IndexedStack 重建，保活和懒加载都白做，还会每切一次重发一轮请求。
+                  // 正文居中限宽 1440：窄窗口照常铺满，宽屏两侧留适度边距；顶栏同宽居中对齐。
+                  // 不要包 AnimatedSwitcher/KeyedSubtree：切页换 key 会把整棵 IndexedStack
+                  // 重建，保活和懒加载都白做，还会每切一次重发一轮请求。
                   child: Align(
                     alignment: Alignment.topCenter,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
                       child: IndexedStack(
-                        index: _i,
-                        children: [
-                          for (final w in _alive) w ?? const SizedBox.shrink()
-                        ],
+                        index: _alive.keys.toList().indexOf(_key),
+                        children: [for (final w in _alive.values) w],
                       ),
                     ),
                   ),
@@ -332,167 +347,13 @@ class _ShellState extends State<Shell> {
     );
     setState(() {});
   }
-
-  /// Compact 底栏「更多」：把第 6 页起的入口列出来（避免 9 页挤爆底栏）
-  Future<void> _more(BuildContext context) async {
-    final s = Theme.of(context).colorScheme;
-    final pick = await showModalBottomSheet<int>(
-      context: context,
-      builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 8),
-            for (int i = 5; i < _pages.length; i++)
-              ListTile(
-                leading: Icon(_pages[i].icon, color: s.onSurfaceVariant),
-                title: Text(_pages[i].name),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Shape.sm)),
-                onTap: () => Navigator.pop(c, i),
-              ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
-    if (pick != null) _go(pick);
-  }
 }
 
-/// 侧栏顶部标题：应用内左上角只保留文字，不显示品牌图形（系统图标、关于页、登录页不受影响）。
-/// 内边距与行高保持不变，标题靠左从 20dp 开始。
-class SideNavHeader extends StatelessWidget {
-  const SideNavHeader({super.key, required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: s.onSurface)),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 常驻侧栏：对齐 Music 的 216 宽侧栏，自绘导航项（选中胶囊 + 平滑过渡）。
-/// 顶部纯文字标题、底部外观入口，导航项圆角 12、选中 secondaryContainer、
-/// 未选中 onSurfaceVariant，选中字 w700。
-class _SideNav extends StatefulWidget {
-  const _SideNav({
-    super.key,
-    required this.title,
-    required this.pages,
-    required this.selected,
-    required this.onSelect,
-    required this.onLook,
-  });
-
-  final String title;
-  final List<_Page> pages;
-  final int selected;
-  final ValueChanged<int> onSelect;
-  final VoidCallback onLook;
-
-  @override
-  State<_SideNav> createState() => _SideNavState();
-}
-
-class _SideNavState extends State<_SideNav> {
-  @override
-  Widget build(BuildContext context) {
-    final s = Theme.of(context).colorScheme;
-    return Container(
-      width: 216,
-      color: s.surfaceContainerLow,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 左上角只保留了文字标题，不显示应用图标；标题固定，不随导航滚动。
-          SideNavHeader(title: widget.title),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: [
-                for (var i = 0; i < widget.pages.length; i++)
-                  _navItem(context, i, widget.pages[i].name, widget.pages[i].icon,
-                      selected: i == widget.selected,
-                      onTap: () => widget.onSelect(i)),
-                const SizedBox(height: 8),
-                _navItem(context, -1, '外观', Icons.palette_outlined,
-                    selected: false, onTap: widget.onLook),
-                const SizedBox(height: 16),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _navItem(BuildContext context, int index, String label, IconData icon,
-      {required bool selected, required VoidCallback onTap}) {
-    final s = Theme.of(context).colorScheme;
-    final radius = BorderRadius.circular(12);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: radius,
-        child: InkWell(
-          borderRadius: radius,
-          splashFactory: NoSplash.splashFactory,
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            curve: const Cubic(0.2, 0, 0, 1),
-            height: 44,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: BoxDecoration(
-              color: selected ? s.secondaryContainer : Colors.transparent,
-              borderRadius: radius,
-            ),
-            child: Row(
-              children: [
-                Icon(icon,
-                    size: 22,
-                    color: selected ? s.onSecondaryContainer : s.onSurfaceVariant),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                          color: selected ? s.onSecondaryContainer : s.onSurfaceVariant)),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 顶栏：访问标识 + 当前人格。
+/// 顶栏：访问标识 + 当前页（面包屑）+ 当前人格。
 class TopBar extends StatefulWidget {
-  const TopBar({super.key, required this.look});
+  const TopBar({super.key, required this.look, this.title = ''});
   final Look look;
+  final String title;
 
   @override
   State<TopBar> createState() => _TopBarState();
@@ -551,6 +412,16 @@ class _TopBarState extends State<TopBar> {
                     child: Text(_visit,
                         style: TextStyle(fontSize: 13, color: s.onSurfaceVariant)),
                   ),
+                  if (widget.title.isNotEmpty) ...[
+                    const SizedBox(width: 10),
+                    Icon(Icons.chevron_right, size: 16, color: s.outline),
+                    const SizedBox(width: 6),
+                    Text(widget.title,
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: s.onSurface)),
+                  ],
                   const SizedBox(width: 12),
                   if (_persona.isNotEmpty)
                     Pill(
