@@ -196,8 +196,8 @@ List<NavGroup> _groups(Look look) => [
         NavItem('模型配置', Icons.psychology_outlined, () => ModelPage(look: look)),
         NavItem('机器参数', Icons.tune_outlined, () => ParamsPage(look: look)),
       ]),
-      NavGroup('数据与日志', Icons.description_outlined, [
-        NavItem('数据与日志', Icons.forum_outlined, () => TabbedPage(tabs: [
+      NavGroup('日志', Icons.description_outlined, [
+        NavItem('数据日志', Icons.forum_outlined, () => TabbedPage(tabs: [
               NavItem('对话记录', Icons.forum_outlined, () => ChatPage(look: look)),
               NavItem('运行日志', Icons.description_outlined, () => LogsPage(look: look)),
             ])),
