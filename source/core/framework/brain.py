@@ -785,11 +785,18 @@ FAST_COOLDOWN = {"until": 0.0, "hits": 0}
 FAST_COOLDOWN_SECONDS = 45
 
 
-def llm_quick(prompt, max_tokens=8, temperature=0.2):
-    """轻量调用：判定要不要接话、提炼记忆这类短任务。"""
+def llm_quick(prompt, max_tokens=8, temperature=0.2, system=None):
+    """轻量调用：判定要不要接话、提炼记忆这类短任务。
+
+    system  optional：稳定不变的长前缀（人设/规矩/冻结快照）。当前中转站
+    （api.zheguang.xyz / glm-5.3-flash）的 Prompt Cache 只挂在 system 消息上，
+    纯 user 消息即使字节完全相同命中也恒为 0；把稳定段放进 system、只让动态
+    尾巴留在 user，短判定才能吃到稳定的高缓存命中。不传则维持原单条 user 结构。
+    """
     if _模型冷却中() or time.time() < FAST_COOLDOWN["until"]:
         return ""
     prompt = _name_fixed(prompt)
+    system = _name_fixed(system) if system else ""
     key = CFG["模型"].get("api_key", "").strip()
     if not key:
         return ""
@@ -800,9 +807,11 @@ def llm_quick(prompt, max_tokens=8, temperature=0.2):
             prompt = _clip(prompt)
     except Exception:                             # noqa: BLE001
         pass
+    messages = ([{"role": "system", "content": system}] if system else []) + \
+               [{"role": "user", "content": prompt}]
     payload = {
         "model": CFG["模型"]["model"],
-        "messages": [{"role": "user", "content": prompt}],
+        "messages": messages,
         "temperature": temperature,
         "max_tokens": max_tokens,
         "stream": False,

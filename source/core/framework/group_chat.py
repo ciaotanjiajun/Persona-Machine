@@ -22,8 +22,12 @@ _IRT_CTX_REBUILD_LINES = 120
 
 _IRT_CTX_TTL = 7200.0
 
-def _群聊快照(gid, keep=80):
-    """给读空气的群聊上下文：返回「冻结快照 + 之后的新行」。"""
+def _群聊快照分段(gid, keep=80):
+    """给读空气的群聊上下文：返回 (冻结快照, 之后的新行)。
+
+    冻结快照在 120 新行 / 2 小时内字节完全不变，可以固定进 system 吃 Prompt Cache；
+    新行每来一条都变，只放动态 user，不牵连前面一大截缓存。
+    """
     key = str(gid)
     cur = list(GROUP_RECENT.get(key, []))
     st = _IRT_CTX.get(key)
@@ -31,7 +35,7 @@ def _群聊快照(gid, keep=80):
     if st and st["snap"] and len(cur) >= st["n"] and cur[st["n"] - 1] == st["snap"][-1]:
         fresh = cur[st["n"]:]
         if len(fresh) < _IRT_CTX_REBUILD_LINES and now - st["ts"] < _IRT_CTX_TTL:
-            return st["snap"] + fresh
+            return st["snap"], fresh
         _why = "新行 %d" % len(fresh) if len(fresh) >= _IRT_CTX_REBUILD_LINES else "超时 %.0fs" % (now - st["ts"])
     else:
         _why = "对不上(len=%d n=%s)" % (len(cur), st["n"] if st else "无")
@@ -39,7 +43,13 @@ def _群聊快照(gid, keep=80):
     _IRT_CTX[key] = {"snap": snap, "n": len(cur), "ts": now}
     if st:
         log("[快照] %s 重建：%s" % (群显示名(key), _why))
-    return snap
+    return snap, []
+
+
+def _群聊快照(gid, keep=80):
+    """冻结快照 + 之后的新行（一处来源，避免两处各自维护）。"""
+    snap, fresh = _群聊快照分段(gid, keep)
+    return snap + fresh
 
 LAST_GROUP_REPLY = {}
 
@@ -408,9 +418,10 @@ def is_reply_to_me(gid, nickname, text, hint=""):
     加一个 hint 参数（调用方塞 @ 谁、引用了谁的现场）——以前模型只看到
     「昵称：文本」，谁 @ 谁都看不见，只能瞎猜"是不是冲我来的"，于是张冠李戴。
     """
-    # 用同一份冻结快照：每轮重截「最近 80 行」的话，群里来一条前缀就滑一行，缓存全废
-    ctx = "\n".join(_群聊快照(gid))
-    # 静态说明在前、动态（群聊、新消息、现场）在后 —— 跟读空气同一个道理
+    # 冻结快照放 system、新行放 user：同一份快照 2 小时内字节不变，缓存才吃得到
+    snap, fresh = _群聊快照分段(gid)
+    fresh_note = ("\n".join(fresh) + "\n") if fresh else ""
+    # 静态说明在前、动态在后 —— 跟读空气同一个道理
     _head = (
         "这是 QQ 群的最近聊天。带「我：」的是你自己（伊蕾娜）刚刚说的话。\n"
         "带「@某人」的是 @ 那个人——不是 @ 你的话就不是在叫你。\n"
@@ -426,11 +437,13 @@ def is_reply_to_me(gid, nickname, text, hint=""):
             _head = _wl(_head)
     except Exception:                          # noqa: BLE001
         pass
-    prompt = (_head + "\n%s\n\n新消息：%s：%s\n%s\n"
-              % (ctx or "（暂无）", nickname or "群友", (text or ""),
+    # 同读空气：固定说明 + 冻结快照放 system 吃缓存，新行 + 本轮消息放 user
+    system = _head + "\n" + ("\n".join(snap) or "（暂无）")
+    prompt = ("\n%s新消息：%s：%s\n%s\n"
+              % (fresh_note, nickname or "群友", (text or ""),
                  (("\n现场：%s" % hint.strip()) if hint else "")))
     from core.framework.brain import llm_quick          # 延迟导入，避免循环依赖
-    ans = llm_quick(prompt, max_tokens=4, temperature=0.2)
+    ans = llm_quick(prompt, max_tokens=4, temperature=0.2, system=system)
     if not ans:
         return False
     yes = ans.strip().startswith("接")

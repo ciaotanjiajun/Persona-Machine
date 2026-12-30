@@ -43,7 +43,7 @@ void main() {
     }
   });
 
-  testWidgets('Choice 与 Seg 使用官方 ChoiceChip 胶囊，不使用 SegmentedButton',
+  testWidgets('Choice 与 Seg 使用共享滑块胶囊导航栏，不使用官方 Chip/SegmentedButton',
       (tester) async {
     Widget build(String sel) => MaterialApp(
           theme: buildTheme(brightness: Brightness.light),
@@ -70,18 +70,16 @@ void main() {
 
     await tester.pumpWidget(build('全部'));
     expect(find.byType(SegmentedButton<String>), findsNothing);
-    expect(find.byType(ChoiceChip), findsNWidgets(4));
-    final chip = tester.widget<ChoiceChip>(
-      find.ancestor(of: find.text('QQ'), matching: find.byType(ChoiceChip)).first,
-    );
-    expect(chip.shape, isA<StadiumBorder>());
-    expect(chip.showCheckmark, isFalse);
+    expect(find.byType(ChoiceChip), findsNothing);
+    final bars = find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == '_CapBar');
+    expect(bars, findsNWidgets(2));
 
-    final w0 = tester.getSize(find.byType(Wrap)).width;
-    expect(w0, lessThan(600), reason: '分段胶囊按内容收缩，不铺满整屏');
+    final w0 = tester.getSize(bars.first).width;
+    expect(w0, lessThan(600), reason: '胶囊导航栏按内容收缩，不铺满整屏');
     for (final sel in ['全部', 'QQ']) {
       await tester.pumpWidget(build(sel));
-      expect(tester.getSize(find.byType(Wrap)).width, w0,
+      expect(tester.getSize(bars.first).width, w0,
           reason: '切换选中后整条宽度不能变');
     }
   });
@@ -103,7 +101,7 @@ void main() {
     ));
 
     expect(find.byType(SegmentedButton<String>), findsNothing);
-    expect(find.byType(ChoiceChip), findsNWidgets(2));
+    expect(find.byType(ChoiceChip), findsNothing);
     await tester.tap(find.text('A'));
     expect(calls, [
       {'A'}

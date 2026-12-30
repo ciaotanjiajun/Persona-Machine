@@ -1851,12 +1851,14 @@ def 阶段_LLM回复(ctx: 消息上下文) -> bool:
                     system_prompt += _meme_prefetch(text)
             except Exception as e:            # noqa: BLE001
                 log("[梗百科] 预查失败: %s" % e)
-        # 静态 system 在最前 → 历史 → 每轮都变的动态 system → 本轮 user。
-        # 上游接受对话中间的 system 消息；这样「静态段 + 历史」才是稳定前缀，
-        # 上一轮的缓存这轮能整段复用（动态段只影响尾巴那一小截）。
-        # 大块静态段 + 群近况冻结快照合成**同一条** system：上游按整条消息缓存，
-        # 分成两条连续 system 反而整块不命中。历史之后才是每轮变的动态段。
-        messages = [{"role": "system", "content": static_prompt + group_block}]
+        # 静态 system → 群近况冻结快照 → 历史 → 每轮都变的动态 system → 本轮 user。
+        # 实测当前中转站的 Prompt Cache 挂在 system 消息上、按 64-token 块对齐：
+        # 人设/规矩那条永不重截，长驻缓存；群近况冻结快照单独一条，每半小时或
+        # 攒够新行才重建，重建只作废自己、不再连累人设那条。两条连续 system 各自
+        # 独立命中（见 probe：两条 system 首条稳定命中 6144、次条改动不影响）。
+        messages = [{"role": "system", "content": static_prompt}]
+        if group_block:
+            messages.append({"role": "system", "content": group_block})
         messages += _hist
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})

@@ -113,11 +113,14 @@ def describe_image(url):
     if cached is not None:
         return cached
 
-    key = CFG["模型"].get("api_key", "").strip()
+    # 看图可以单独配视觉模型/端点/密钥（desc_model / desc_base_url / desc_api_key）；
+    # 任一项留空就沿用大脑的。当前大脑端点 zheguang 的 glm-5.3 系列不支持 vision，
+    # 配一个支持视觉的端点即可看图，不用改大脑模型。
+    key = str(_shot_cfg("desc_api_key", "") or CFG["模型"].get("api_key", "")).strip()
     if not key:
         return ""
     model = str(_shot_cfg("desc_model", "") or CFG["模型"]["model"])
-    url_api = openai_chat_url(CFG["模型"]["base_url"])
+    url_api = openai_chat_url(str(_shot_cfg("desc_base_url", "") or CFG["模型"]["base_url"]))
     effort = str(_shot_cfg("desc_effort", "low") or "")
     timeout = float(_shot_cfg("desc_timeout", 60) or 60)
 

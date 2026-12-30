@@ -11,7 +11,8 @@ from collections import deque
 
 from core.framework.config import cfg_get, 模式归一
 from core.framework.logger import log
-from core.framework.group_chat import GROUP_SEEN, GROUP_SPOKE, GROUP_SAID, _群聊快照, 群显示名, 群友显示名
+from core.framework.group_chat import (GROUP_SEEN, GROUP_SPOKE, GROUP_SAID,
+                                       _群聊快照分段, 群显示名, 群友显示名)
 from core.framework.session import get_history
 from core.framework.chan_api import _通道接口
 from core.framework.global_state import GLOBAL, _global_save, clear_jealous_asked
@@ -272,8 +273,9 @@ def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
         if _too:
             pace_note = ("你在这个群刚说过话（%s），要不要接这句你自己掂量。\n" % _why)
     # ---- 上下文 ----
-    # 判「接不接」用不着全群历史；用冻结快照+新行，前缀稳定，缓存才吃得到
-    ctx = "\n".join(_群聊快照(gid))
+    # 判「接不接」用不着全群历史；冻结快照放 system 吃缓存，新行放 user
+    snap, fresh = _群聊快照分段(gid)
+    fresh_note = ("\n".join(fresh) + "\n") if fresh else ""
     busy_note = ""          # 忙的时候根本走不到这儿（上面已经一刀切拦了）
     # 她自己刚说了什么（提示词第 3 位）：避免"同一句你刚说过"还反复说
     self_note = ""
@@ -303,10 +305,14 @@ def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
             _static = _wl(_static)
     except Exception:                          # noqa: BLE001
         pass
-    prompt = _static + (ASK_INTERJECT_TAIL % (ctx or "（暂无）", busy_note,
-                                              self_note, pace_note, focus_note))
+    # 当前中转站（zheguang / glm-5.3-flash）的 Prompt Cache 只挂 system 消息，
+    # 且要整条 system 字节完全相同才命中。所以 system 只放「固定说明 + 冻结快照」
+    # （2 小时 / 120 新行内不变），每轮都变的新行 + 现场提示全留 user，缓存才稳。
+    system = _static + "\n\n【群里最近在聊】\n" + ("\n".join(snap) or "（暂无）")
+    prompt = ASK_INTERJECT_TAIL % (fresh_note, busy_note,
+                                   self_note, pace_note, focus_note)
     from core.framework.brain import llm_quick          # 延迟导入，避免循环依赖
-    ans = llm_quick(prompt, max_tokens=4, temperature=0.2)
+    ans = llm_quick(prompt, max_tokens=4, temperature=0.2, system=system)
     if not ans:
         log("[读空气] 模型没回，不接 | %s | %s" % (群标识, 谁标识))
         return False
