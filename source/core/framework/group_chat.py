@@ -453,16 +453,14 @@ def is_reply_to_me(gid, nickname, text, hint=""):
             lessons = _wl("")                  # 只取经验块，不贴在 _head 后面
     except Exception:                          # noqa: BLE001
         pass
-    # 同读空气：按「越稳定越靠前」拆多条 system，逐条独立命中；
-    # 学习经验几分钟就变，单独摆最后，更新时不连累 _head 与冻结快照。
-    system = [
-        _head,
-        "\n" + ("\n".join(snap) or "（暂无）"),
-    ]
+    # 同读空气：群快照逐群不同，放 system 会把前缀切碎、多群交替反复冷启动；
+    # system 只留全站统一的 _head + 冻结经验，群快照挪到 user，换群不再冷启动。
+    system = [_head]
     if lessons:
         system.append(lessons)
-    prompt = ("\n%s新消息：%s：%s\n%s\n"
-              % (fresh_note, nickname or "群友", (text or ""),
+    snap_block = (("\n".join(snap) + "\n") if snap else "")
+    prompt = ("\n%s%s新消息：%s：%s\n%s\n"
+              % (snap_block, fresh_note, nickname or "群友", (text or ""),
                  (("\n现场：%s" % hint.strip()) if hint else "")))
     from core.framework.brain import llm_quick          # 延迟导入，避免循环依赖
     ans = llm_quick(prompt, max_tokens=4, temperature=0.2, system=system)

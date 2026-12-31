@@ -306,20 +306,16 @@ def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
             lessons = _wl("")                  # 只取经验块，不贴在 _static 后面
     except Exception:                          # noqa: BLE001
         pass
-    # 当前中转站（zheguang / glm-5.3-flash）的 Prompt Cache 只挂 system 消息、
-    # 多条 system 逐条独立缓存。按「越稳定越靠前」拆成三条：
-    #   1. _static  固定说明 + 规矩，永不变，长驻缓存；
-    #   2. 冻结快照 2 小时 / 120 新行内不变，重建只作废自己；
-    #   3. 学习经验 几分钟就可能变，放最后，变了也只作废自己这一条。
-    # 以前把经验贴进 _static 同一条 system，每学一次全站读空气缓存就作废重预热
-    # （2026-12-31 16:56–17:09 连续 0% 命中即此因）。每轮新行 + 现场提示全留 user。
-    system = [
-        _static,
-        "\n\n【群里最近在聊】\n" + ("\n".join(snap) or "（暂无）"),
-    ]
+    # 中转站（zheguang / mimo-v2.6-pro）实测（2026-12-31 18:15 A/B）：
+    # 群快照逐群不同，放进 system 会把前缀切成「一群一份」，多群交替 + 新前缀要
+    # 两次预热 → 满屏 640/0 命中（A/B 实测 token 命中仅 2.9%）。
+    # 改成 system 全站统一：只放 _static + 冻结经验（对所有群字节相同），预热一次
+    # 全站共享；群快照挪到 user 尾巴，换群不再冷启动（A/B 实测升到 31.6%，10 倍）。
+    system = [_static]
     if lessons:
         system.append(lessons)
-    prompt = ASK_INTERJECT_TAIL % (fresh_note, busy_note,
+    snap_block = ("【群里最近在聊】\n" + "\n".join(snap) + "\n") if snap else ""
+    prompt = snap_block + ASK_INTERJECT_TAIL % (fresh_note, busy_note,
                                    self_note, pace_note, focus_note)
     from core.framework.brain import llm_quick          # 延迟导入，避免循环依赖
     ans = llm_quick(prompt, max_tokens=4, temperature=0.2, system=system)
