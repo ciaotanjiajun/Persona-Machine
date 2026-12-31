@@ -18,15 +18,22 @@ from core.framework.text import _平文本
 
 _IRT_CTX = {}                 # gid -> {"snap": [...], "n": 冻结时 GROUP_RECENT 行数, "ts": 冻结时间}
 
-_IRT_CTX_REBUILD_LINES = 120
+# 小米 MiMo 官方 Prompt Cache 是「连续前缀匹配」：从第一条 system 起逐 token 比对，
+# 中间改一个字节就让它及其后整段作废，只有尾部追加不破坏已缓存前缀
+# （官方定价 命中 ¥0.025 vs 未命中 ¥3.00 / 百万，差 120 倍；见官方 issue #2882）。
+# 旧实现攒够 120 新行就 snap = cur[-80:] 滑动重截：新旧窗口完全不重叠，
+# 整段群快照从第一行起全变 → 读空气缓存周期性整片归零。
+# 改成「只追加、不重截」：攒够新行并进快照尾部，旧字节一个不动，前缀长期稳定。
+_IRT_CTX_REBUILD_LINES = 120  # 攒够这么多新行就往快照尾部追加一次（只增不改），与旧版重建频率一致
+_IRT_CTX_SHRINK_LINES = 240   # 快照超过这个行数才整体收缩一次，防无限膨胀（低频冷）
+_IRT_CTX_TTL = 7200.0         # 保留兼容导出；追加式快照不再因超时主动作废
 
-_IRT_CTX_TTL = 7200.0
 
 def _群聊快照分段(gid, keep=80):
     """给读空气的群聊上下文：返回 (冻结快照, 之后的新行)。
 
-    冻结快照在 120 新行 / 2 小时内字节完全不变，可以固定进 system 吃 Prompt Cache；
-    新行每来一条都变，只放动态 user，不牵连前面一大截缓存。
+    冻结快照只做尾部追加、绝不滑动重截，前缀才能长期命中 MiMo Prompt Cache；
+    只有首尾对不上或超过收缩上限时才重建一次。每轮变化的现场提示仍留动态 user。
     """
     key = str(gid)
     cur = list(GROUP_RECENT.get(key, []))
@@ -34,15 +41,23 @@ def _群聊快照分段(gid, keep=80):
     now = time.time()
     if st and st["snap"] and len(cur) >= st["n"] and cur[st["n"] - 1] == st["snap"][-1]:
         fresh = cur[st["n"]:]
-        if len(fresh) < _IRT_CTX_REBUILD_LINES and now - st["ts"] < _IRT_CTX_TTL:
+        if len(fresh) < _IRT_CTX_REBUILD_LINES:
             return st["snap"], fresh
-        _why = "新行 %d" % len(fresh) if len(fresh) >= _IRT_CTX_REBUILD_LINES else "超时 %.0fs" % (now - st["ts"])
+        # 尾部追加：把新行并进快照末尾，旧快照字节完全不动 → 已缓存前缀全部保住
+        if len(st["snap"]) + len(fresh) <= _IRT_CTX_SHRINK_LINES:
+            st["snap"] = st["snap"] + fresh
+            st["n"] = len(cur)
+            st["ts"] = now
+            log("[快照] %s 尾部追加 %d 行 → %d 行" % (
+                群显示名(key), len(fresh), len(st["snap"])))
+            return st["snap"], []
+        _why = "超收缩上限 %d 行" % _IRT_CTX_SHRINK_LINES
     else:
         _why = "对不上(len=%d n=%s)" % (len(cur), st["n"] if st else "无")
     snap = cur[-keep:]
     _IRT_CTX[key] = {"snap": snap, "n": len(cur), "ts": now}
     if st:
-        log("[快照] %s 重建：%s" % (群显示名(key), _why))
+        log("[快照] %s 收缩重建：%s" % (群显示名(key), _why))
     return snap, []
 
 

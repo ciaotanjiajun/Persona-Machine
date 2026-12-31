@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""测试缓存前缀拆分.py —— 多条 system 逐条独立缓存（永久测试，不连网）。
+"""测试缓存前缀拆分.py —— system 按稳定性排序、动态尾巴留 user（永久测试，不连网）。
 
-当前中转站（api.zheguang.xyz / glm-5.3-flash）的 Prompt Cache 只挂 system 消息，
-且多条 system 逐条独立命中。2026-12-31 实测：把「学习经验」贴在 _static 后面当
-同一条 system，每学一次经验整条前缀字节就变，全站读空气缓存作废重预热
-（16:56–17:09 连续 0% 命中）。改成按「越稳定越靠前」拆多条 system 后，
-学习经验/快照更新只作废自己那条，人设前缀长驻缓存。
+当前模型是小米 MiMo-V2.6-Pro（api.zheguang.xyz 中转），官方 Prompt Cache 为
+「连续前缀匹配」：从第一条 system 起逐 token 比对，改中间任何字节都让它及其后
+整段作废，只有尾部追加不破坏前缀（见官方 issue #2882、test_snapshot_append.py）。
+2026-12-31 实测：把「学习经验」贴在 _static 后面，每学一次经验前缀字节就变，
+全站读空气缓存作废重预热（16:56–17:09 连续 0% 命中）。改成「越稳定越靠前」、
+每轮变化的现场提示留 user 后，稳定前缀长驻缓存。
 
 跑法：env 'QQBOT_人格=伊蕾娜' python3 core/framework/test_cache_split.py
 """

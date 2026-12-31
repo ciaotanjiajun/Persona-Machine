@@ -46,7 +46,7 @@ from core.framework.session import (
     get_history, rebuild_sessions, push_turn, reset_history,
 )
 from core.framework.group_chat import (
-    _IRT_CTX, _IRT_CTX_REBUILD_LINES, _IRT_CTX_TTL, _群聊快照,
+    _IRT_CTX, _IRT_CTX_REBUILD_LINES, _IRT_CTX_SHRINK_LINES, _IRT_CTX_TTL, _群聊快照,
     LAST_GROUP_REPLY, GROUP_RECENT, GROUP_KEEP, LAST_GROUP_SPEAKER, LAST_REPLY_TARGET,
     USER_LINES, 跨渠道_LINES, INTERJECT_TIMES, GROUP_SEEN, GROUP_SPOKE, GROUP_SAID,
     GROUP_MEMBERS, GROUP_MEMBERS_TS, GROUP_NAMES, _QQ_GROUPS, 群显示名, 会话显示名,
