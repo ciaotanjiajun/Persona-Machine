@@ -2241,20 +2241,46 @@ def _scope_of(text):
     return "any"
 
 
+# 经验块冻结快照：参考 MiMo 官方「稳定前缀绝对不动」的缓存规则。
+# 中转站（api.zheguang.xyz）对 system 任何字节变动都整包归零（不像官方 radix
+# 前缀树能保住前段），而学习引擎每 30 分钟就往 学习经验.yaml 写好几条；
+# 若每轮实时读盘，system 第 3 条每隔半小时就变一次，全站读空气缓存反复归零
+# 重预热（2026-12-31 17:53 实测：一次「记住 6 条 + 删 1 条」让长包命中
+# 从 5725 直接掉 0）。改为 TTL 内冻结：定稿后字节恒定，学习写盘不碰 system，
+# 到点才重新定稿一次，最长延迟 1 小时生效，缓存得以长时间稳定命中。
+_LP_CACHE = {}              # scope -> (定稿时间, 经验块)
+_LP_TTL = 3600.0            # 1 小时定稿一次，与群快照 2 小时冻结同量级
+_LP_MAX_CHARS = 6200        # 防无限膨胀护栏，当前 53 条约 5822 字不触发
+_LP_MAX_ITEMS = 60          # 条数上限，超出只进提示词、yaml 数据不删
+
+
 def learning_prompt(scope=""):
     """给系统提示词用的经验块；没有经验就返回空串。
 
     scope 给了（"group" / "private"）就只留这个场合和通用的那些，
-    免得把群里的手感端到私聊里用。
+    免得把群里的手感端到私聊里用。冻结期内直接返回定稿快照，不读盘。
     """
+    now = time.time()
+    hit = _LP_CACHE.get(scope)
+    if hit and now - hit[0] < _LP_TTL:
+        return hit[1]
     lessons = load_lessons("lesson")
     if scope:
         lessons = [x for x in lessons if _scope_of(x) in ("any", scope)]
-    if not lessons:
-        return ""
-    parts = ["\n\n【你的经验】这些是你自己攒下的习惯（一样重、可以改，但说之前先照着做）："]
-    parts += ["- " + x for x in lessons]
-    return "\n".join(parts)
+    # 按写入顺序截取（load_lessons 已保证不随 seen/conf 重排），只做护栏不丢数据
+    picked, total = [], 0
+    for x in lessons:
+        if len(picked) >= _LP_MAX_ITEMS or total + len(x) > _LP_MAX_CHARS:
+            break
+        picked.append(x)
+        total += len(x)
+    block = ""
+    if picked:
+        parts = ["\n\n【你的经验】这些是你自己攒下的习惯（一样重、可以改，但说之前先照着做）："]
+        parts += ["- " + x for x in picked]
+        block = "\n".join(parts)
+    _LP_CACHE[scope] = (now, block)
+    return block
 
 
 def _注册学习能力():
