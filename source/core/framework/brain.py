@@ -788,15 +788,22 @@ FAST_COOLDOWN_SECONDS = 45
 def llm_quick(prompt, max_tokens=8, temperature=0.2, system=None):
     """轻量调用：判定要不要接话、提炼记忆这类短任务。
 
-    system  optional：稳定不变的长前缀（人设/规矩/冻结快照）。当前中转站
-    （api.zheguang.xyz / glm-5.3-flash）的 Prompt Cache 只挂在 system 消息上，
-    纯 user 消息即使字节完全相同命中也恒为 0；把稳定段放进 system、只让动态
-    尾巴留在 user，短判定才能吃到稳定的高缓存命中。不传则维持原单条 user 结构。
+    system  optional：稳定不变的长前缀（人设/规矩/冻结快照），可传 str 或 str 列表。
+    当前中转站（api.zheguang.xyz / glm-5.3-flash）的 Prompt Cache 只挂在 system
+    消息上、且多条 system 逐条独立缓存：纯 user 消息即使字节完全相同命中也恒为 0。
+    把稳定段拆成多条 system、按「越稳定越靠前」排列，只让每轮都变的尾巴留在 user；
+    这样学习经验/群快照更新只作废自己那条，不再连累人设前缀（2026-12-31 缓存优化）。
+    不传则维持原单条 user 结构。
     """
     if _模型冷却中() or time.time() < FAST_COOLDOWN["until"]:
         return ""
     prompt = _name_fixed(prompt)
-    system = _name_fixed(system) if system else ""
+    if isinstance(system, (list, tuple)):
+        systems = [_name_fixed(s) for s in system if s]
+    elif system:
+        systems = [_name_fixed(system)]
+    else:
+        systems = []
     key = CFG["模型"].get("api_key", "").strip()
     if not key:
         return ""
@@ -807,7 +814,7 @@ def llm_quick(prompt, max_tokens=8, temperature=0.2, system=None):
             prompt = _clip(prompt)
     except Exception:                             # noqa: BLE001
         pass
-    messages = ([{"role": "system", "content": system}] if system else []) + \
+    messages = [{"role": "system", "content": s} for s in systems] + \
                [{"role": "user", "content": prompt}]
     payload = {
         "model": CFG["模型"]["model"],

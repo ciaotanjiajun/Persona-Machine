@@ -430,15 +430,22 @@ def is_reply_to_me(gid, nickname, text, hint=""):
         "如果是 @ 别人、和别人聊、自顾自开新话题，就都不算）\n"
         "只回答一个字：接 或者 不接。别解释。\n"
     )
+    lessons = ""
     try:                                       # 接不接也照她自己攒的经验来
         from core.framework.capability import 取能力
         _wl = 取能力("学习.with_lessons")
         if _wl:
-            _head = _wl(_head)
+            lessons = _wl("")                  # 只取经验块，不贴在 _head 后面
     except Exception:                          # noqa: BLE001
         pass
-    # 同读空气：固定说明 + 冻结快照放 system 吃缓存，新行 + 本轮消息放 user
-    system = _head + "\n" + ("\n".join(snap) or "（暂无）")
+    # 同读空气：按「越稳定越靠前」拆多条 system，逐条独立命中；
+    # 学习经验几分钟就变，单独摆最后，更新时不连累 _head 与冻结快照。
+    system = [
+        _head,
+        "\n" + ("\n".join(snap) or "（暂无）"),
+    ]
+    if lessons:
+        system.append(lessons)
     prompt = ("\n%s新消息：%s：%s\n%s\n"
               % (fresh_note, nickname or "群友", (text or ""),
                  (("\n现场：%s" % hint.strip()) if hint else "")))

@@ -295,20 +295,30 @@ def should_interject(gid, nickname, text, at_follow=False, quote_hint=False,
         focus_note += str(hint).strip() + "\n"
     # 「@ 别人不是在叫你、别人聊得好好的别插」已写在 HEAD 固定前缀里，
     # 以前每轮在 focus_note 末尾再抄一遍，白烧 token 还把动态尾巴拉长。
-    # 静态块（说明+规矩+经验）固定在前，动态块（群聊快照、现场提示）全放在后：
+    # 静态说明/规矩在前，易变的学习经验、快照、现场提示各自靠后：
     # 中转站按前缀缓存，这样每轮只有尾部在变，命中率才上得去
     _static = ASK_INTERJECT_HEAD % rules_prompt("group_tone", "unknown_slang")
+    lessons = ""
     try:                                       # 接不接也照她自己攒的经验来
         from core.framework.capability import 取能力
         _wl = 取能力("学习.with_lessons")
         if _wl:
-            _static = _wl(_static)
+            lessons = _wl("")                  # 只取经验块，不贴在 _static 后面
     except Exception:                          # noqa: BLE001
         pass
-    # 当前中转站（zheguang / glm-5.3-flash）的 Prompt Cache 只挂 system 消息，
-    # 且要整条 system 字节完全相同才命中。所以 system 只放「固定说明 + 冻结快照」
-    # （2 小时 / 120 新行内不变），每轮都变的新行 + 现场提示全留 user，缓存才稳。
-    system = _static + "\n\n【群里最近在聊】\n" + ("\n".join(snap) or "（暂无）")
+    # 当前中转站（zheguang / glm-5.3-flash）的 Prompt Cache 只挂 system 消息、
+    # 多条 system 逐条独立缓存。按「越稳定越靠前」拆成三条：
+    #   1. _static  固定说明 + 规矩，永不变，长驻缓存；
+    #   2. 冻结快照 2 小时 / 120 新行内不变，重建只作废自己；
+    #   3. 学习经验 几分钟就可能变，放最后，变了也只作废自己这一条。
+    # 以前把经验贴进 _static 同一条 system，每学一次全站读空气缓存就作废重预热
+    # （2026-12-31 16:56–17:09 连续 0% 命中即此因）。每轮新行 + 现场提示全留 user。
+    system = [
+        _static,
+        "\n\n【群里最近在聊】\n" + ("\n".join(snap) or "（暂无）"),
+    ]
+    if lessons:
+        system.append(lessons)
     prompt = ASK_INTERJECT_TAIL % (fresh_note, busy_note,
                                    self_note, pace_note, focus_note)
     from core.framework.brain import llm_quick          # 延迟导入，避免循环依赖
